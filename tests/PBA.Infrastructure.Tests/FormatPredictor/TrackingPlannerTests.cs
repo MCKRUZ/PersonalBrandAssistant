@@ -38,6 +38,19 @@ public class TrackingPlannerTests
     }
 
     [Fact]
+    public void OrderStats_Day7DeadlinePassedWithoutRow_UsesSettleBy()
+    {
+        // The day-7 deadline lapsed before its row was written, so no reading can help it now; the day-14
+        // deadline hours away is the one a starved bucket must serve first.
+        var lapsed7 = Stats("vLapsed", earlyInDays: -1, settleInDays: 6);
+        var day14Soon = Stats("v14", earlyInDays: -6, settleInDays: 0.25, hasEarlyRow: true);
+
+        var ordered = TrackingPlanner.OrderStats([lapsed7, day14Soon], 2, Now);
+
+        Assert.Equal(["v14", "vLapsed"], ordered.Select(c => c.VideoId));
+    }
+
+    [Fact]
     public void OrderStats_Ties_VideoIdOrdinal()
     {
         var ordered = TrackingPlanner.OrderStats(

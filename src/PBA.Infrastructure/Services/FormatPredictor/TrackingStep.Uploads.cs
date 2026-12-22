@@ -9,114 +9,6 @@ namespace PBA.Infrastructure.Services.FormatPredictor;
 
 public sealed partial class TrackingStep
 {
-    // Gap 8: channels with a pending absence marker not yet checked today. Run twice: before the uploads checks
-    // and again after them, when the same query picks up the channels those checks just marked.
-    private async Task CheckChannelsAsync(RunState run, CancellationToken ct)
-    {
-        var today = run.Today;
-        var channels = EligibleChannelIds(run);
-        var pending = await db.CohortChannelTracking.AsNoTracking()
-            .Where(t => t.AbsentSince != null && (t.LastChannelCheckOn == null || t.LastChannelCheckOn != today)
-                && channels.Contains(t.CohortChannelId))
-            .Join(db.CohortChannels.AsNoTracking(), t => t.CohortChannelId, c => c.Id,
-                (t, c) => new { c.Id, c.ChannelId, t.AbsentSince })
-            .ToListAsync(ct);
-        var ordered = pending.OrderBy(p => p.AbsentSince).ThenBy(p => p.ChannelId, StringComparer.Ordinal)
-            .Select(p => (p.Id, p.ChannelId)).ToList();
-
-        foreach (var chunk in ordered.Chunk(VideosPerCall))
-        {
-            var (found, code) = await ReadChannelsAsync([.. chunk.Select(c => c.ChannelId)], ct);
-            if (StoppedShared(run, SplittingBatchCaller.IsStop(code) ? code : null))
-            {
-                return;
-            }
-
-            if (found is null)
-            {
-                logger.LogWarning("Tracking channel check for {Count} channels failed with {Code}; retried next run", chunk.Length, code);
-                continue;
-            }
-
-            foreach (var (id, channelId) in chunk)
-            {
-                await ApplyChannelCheckAsync(run, id, found.GetValueOrDefault(channelId), ct);
-            }
-        }
-    }
-
-    // Null facts with a code on failure. A not-found answer means every channel was omitted.
-    private async Task<(IReadOnlyDictionary<string, ChannelFacts>? Found, string? Code)> ReadChannelsAsync(
-        IReadOnlyList<string> channelIds, CancellationToken ct)
-    {
-        Result<IReadOnlyList<ChannelFacts>> result;
-        try
-        {
-            result = await dataSource.GetChannelsAsync(channelIds, ct);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogError(ex, "Tracking could not read {Count} channels", channelIds.Count);
-            return (null, PublicChannelErrorCodes.Upstream);
-        }
-
-        if (result.IsSuccess)
-        {
-            return (result.Value!.ToDictionary(f => f.ChannelId, StringComparer.Ordinal), null);
-        }
-
-        var code = PublicChannelErrorCodes.CodeOf(result) ?? PublicChannelErrorCodes.Upstream;
-        return code == PublicChannelErrorCodes.NotFound
-            ? (new Dictionary<string, ChannelFacts>(StringComparer.Ordinal), null)
-            : (null, code);
-    }
-
-    // The tracker is empty here: the vanish rule saves everything staged, for this channel only, then clears it.
-    private async Task ApplyChannelCheckAsync(RunState run, Guid cohortChannelId, ChannelFacts? found, CancellationToken ct)
-    {
-        var countedUploads = found is not null && await StageReturnedChannelAsync(run, cohortChannelId, found, ct);
-        var outcome = await vanishRule.ApplyAsync(cohortChannelId,
-            found is null ? ChannelObservation.Omitted : ChannelObservation.Returned, run.T, run.Now, ct);
-        if (outcome == ChannelCheckOutcome.SaveFailed)
-        {
-            return;
-        }
-
-        run.Totals.UploadsChecksSucceeded += countedUploads ? 1 : 0;
-        run.Totals.MissesCounted += outcome is ChannelCheckOutcome.MissCounted or ChannelCheckOutcome.Vanished ? 1 : 0;
-        run.Totals.ChannelsVanished += outcome == ChannelCheckOutcome.Vanished ? 1 : 0;
-    }
-
-    // Gap 9: a live channel whose uploads check today was not found had a successful check that found nothing.
-    // A marker from an earlier day, or a day that already counted a success, is just cleared, never back-counted.
-    private async Task<bool> StageReturnedChannelAsync(RunState run, Guid cohortChannelId, ChannelFacts found, CancellationToken ct)
-    {
-        var metadata = await db.CohortChannelMetadata.FindAsync([cohortChannelId], ct);
-        if (metadata is null)
-        {
-            metadata = new CohortChannelMetadata { CohortChannelId = cohortChannelId, UploadsPlaylistId = found.UploadsPlaylistId };
-            db.CohortChannelMetadata.Add(metadata);
-        }
-
-        metadata.AccountCreatedAt = found.AccountCreatedAt;
-        metadata.UploadsPlaylistId = found.UploadsPlaylistId;
-        metadata.RefreshedAt = run.Now;
-        metadata.Source = run.Source;
-
-        var tracking = await db.CohortChannelTracking.FindAsync([cohortChannelId], ct);
-        var notFoundToday = tracking is { AbsentSince: { } absent } && tracking.LastUploadsCheckOn == run.Today
-            && QuotaDay.For(absent) == run.Today
-            && (tracking.LastSuccessfulCheckAt is not { } last || QuotaDay.For(last) != run.Today);
-        if (!notFoundToday)
-        {
-            return false;
-        }
-
-        tracking!.UploadsChecksSucceeded++;
-        tracking.LastSuccessfulCheckAt = run.Now;
-        return true;
-    }
-
     // Gaps 10, 11 and 13: one uploads check a day per open channel, never-succeeded first; one save per channel.
     private async Task CheckUploadsAsync(RunState run, CancellationToken ct)
     {
@@ -183,7 +75,7 @@ public sealed partial class TrackingStep
     }
 
     // Gap 11: every attempted check sets the check day. NotApproved ends Shared work and counts nothing;
-    // NotFound counts nothing and marks the channel for a channel check; every other failure counts failed.
+    // NotFound is decided by the channel's presence (gap 9); every other failure counts failed.
     private async Task CheckOneUploadsAsync(RunState run, UploadsChannel target, CancellationToken ct)
     {
         var (items, code) = await ReadUploadsAsync(run, target, ct);
@@ -208,7 +100,7 @@ public sealed partial class TrackingStep
             }
             else if (code == PublicChannelErrorCodes.NotFound)
             {
-                tracking.AbsentSince ??= run.Now;
+                StageUploadsNotFound(run, tracking, tally);
             }
             else
             {
@@ -231,6 +123,23 @@ public sealed partial class TrackingStep
         }
 
         StoppedShared(run, SplittingBatchCaller.IsStop(code) ? code : null);
+    }
+
+    // Gap 9: a channel already confirmed present this quota day (checked today, no marker) needs no second check,
+    // so the not-found playlist counts now as a successful check that found nothing. It sets no marker, so the
+    // post-uploads channel check can't count the day again; the uploads check itself runs once a quota day. Any
+    // other channel is marked, and the channel check queued after the uploads checks decides.
+    private static void StageUploadsNotFound(RunState run, CohortChannelTracking tracking, Tally tally)
+    {
+        if (tracking.LastChannelCheckOn != run.Today || tracking.AbsentSince is not null)
+        {
+            tracking.AbsentSince ??= run.Now;
+            return;
+        }
+
+        tracking.UploadsChecksSucceeded++;
+        tracking.LastSuccessfulCheckAt = run.Now;
+        tally.UploadsChecksSucceeded++;
     }
 
     private async Task RecordFailedUploadsCheckAsync(RunState run, Guid cohortChannelId, CancellationToken ct)
@@ -322,7 +231,8 @@ public sealed partial class TrackingStep
         }
     }
 
-    // Gap 15: non-vanished videos with no flags row, oldest first seen first. An omission does nothing here.
+    // Gap 15: non-vanished videos with no flags row, oldest first seen first. An omission does nothing here; a
+    // returned video is alive (plan point 8), so it is marked seen like any other videos.list answer.
     private async Task FetchDetailsAsync(RunState run, CancellationToken ct)
     {
         var channels = EligibleChannelIds(run);
@@ -352,8 +262,7 @@ public sealed partial class TrackingStep
         foreach (var video in videos.Where(v => outcome.Returned.ContainsKey(v.VideoId)))
         {
             await VideoRowWriter.UpsertDetailsAsync(db, video, outcome.Returned[video.VideoId], run.Now, run.Source, ct);
-            video.LastSeenAt = run.Now;
-            video.LastConfirmedAt = run.Now;
+            VideoRowWriter.MarkSeen(video, run.Now);
             tally.DetailsWritten++;
         }
 

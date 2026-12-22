@@ -57,6 +57,24 @@ public class TrackingStepFailureTests
         }
     }
 
+    // Stands in for one database failure on the first channel metadata read of the run, which is the staging of
+    // the returned channel's refresh in the first channel check phase.
+    private sealed class ThrowOnFirstChannelMetadataRead : IMaterializationInterceptor
+    {
+        private bool _thrown;
+
+        public object InitializedInstance(MaterializationInterceptionData materializationData, object entity)
+        {
+            if (entity is not CohortChannelMetadata || _thrown)
+            {
+                return entity;
+            }
+
+            _thrown = true;
+            throw new InvalidOperationException("simulated metadata read failure");
+        }
+    }
+
     private (SyntheticWorld World, CohortChannel Channel) Tracked(params SyntheticVideo[] videos)
     {
         var world = World(Channel("A", videos));
@@ -138,6 +156,32 @@ public class TrackingStepFailureTests
         Assert.Null(_h.Video(videos[1].VideoId).LikelyShort);
         Assert.Single(_h.Snapshots(videos[0].VideoId));
         Assert.Single(_h.Snapshots(videos[2].VideoId));
+    }
+
+    [Fact]
+    public async Task Tracking_ReturnedChannelStagingThrows_ChannelSkipped_RestOfRunAndSettlePassStillRun()
+    {
+        var late = Video("late", Start.AddDays(-29));
+        var (world, channel) = Tracked(late);
+        var yesterday = Start.AddDays(-1);
+        _h.Seed(new CohortChannelTracking
+        {
+            CohortChannelId = channel.Id, StartedAt = yesterday.AddDays(-5), Source = DataSource.Fixture,
+            AbsentSince = yesterday, LastChannelCheckOn = QuotaDay.For(yesterday),
+        });
+
+        await _h.RunAsync(_h.Fixture(world),
+            _h.Factory.CreateDbContext(b => b.AddInterceptors(new ThrowOnFirstChannelMetadataRead())));
+
+        Assert.Equal(ReadingStatus.Missing, _h.Outcome(late.VideoId, 7)?.Status);
+        Assert.Equal(ReadingStatus.Missing, _h.Outcome(late.VideoId, 14)?.Status);
+        // The skipped check left the marker pending, so the uploads check still ran and the post-uploads channel
+        // check retried the channel in the same pass.
+        var tracking = _h.Tracking("FIXTURE_UCA")!;
+        Assert.Equal(QuotaDay.For(Start), tracking.LastUploadsCheckOn);
+        Assert.Equal(1, tracking.UploadsChecksSucceeded);
+        Assert.Equal(QuotaDay.For(Start), tracking.LastChannelCheckOn);
+        Assert.Null(tracking.AbsentSince);
     }
 
     [Fact]

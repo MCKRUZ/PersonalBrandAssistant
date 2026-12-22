@@ -248,4 +248,31 @@ public class TrackingStepUploadsTests
         Assert.Equal(_h.Video(live.VideoId).Id, flags.CohortVideoId);
         Assert.Equal(live.Title, Assert.Single(_h.All<CohortVideoText>()).Title);
     }
+
+    [Fact]
+    public async Task Details_ReturnedVideoWithPendingMiss_IsAlive_AbsenceAndMissesCleared()
+    {
+        // Already confirm-checked today (one miss counted), finished so no stats read: only the details fetch sees it.
+        var absent = Video("absent", Start.AddDays(-25));
+        var world = World(Channel("A", absent));
+        var channel = _h.EnrolledChannel(world, "FIXTURE_UCA", Start.AddDays(-30));
+        var row = _h.TrackedVideo(channel, absent);
+        _h.Update(db => db.CohortVideos.Single(v => v.Id == row.Id), v =>
+        {
+            v.Status = VideoTrackingStatus.Finished;
+            v.AbsentSince = Start.AddHours(-2);
+            v.ConsecutiveMisses = 1;
+            v.LastMissAt = Start.AddHours(-2);
+            v.LastConfirmCheckOn = QuotaDay.For(Start);
+        });
+
+        var result = await _h.RunAsync(_h.Fixture(world));
+
+        var video = _h.Video(absent.VideoId);
+        Assert.Equal(1, result.DetailsWritten);
+        Assert.Null(video.AbsentSince);
+        Assert.Equal(0, video.ConsecutiveMisses);
+        Assert.Equal(Start, video.LastSeenAt);
+        Assert.Equal(Start.AddHours(-2), video.LastMissAt);
+    }
 }

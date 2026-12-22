@@ -111,6 +111,45 @@ public class TrackingStepSharedTests
         Assert.Empty(_h.All<CohortVideoFlags>());
     }
 
+    [Fact]
+    public async Task Partial_StatsOmittedOnly_ConfirmReturnsIt_NoMiss_SetsSeen()
+    {
+        var video = Video("1", Start.AddDays(-3));
+        var (world, channel) = OneChannel(video);
+        _h.TrackedVideo(channel, video);
+
+        var result = await _h.RunAsync(_h.Fixture(world, Withheld(true, false, video)));
+
+        var row = _h.Video(video.VideoId);
+        Assert.Equal(1, result.Omitted);
+        Assert.Equal(0, result.MissesCounted);
+        Assert.Equal(0, row.ConsecutiveMisses);
+        Assert.Null(row.LastMissAt);
+        Assert.Null(row.AbsentSince);
+        Assert.Equal(Start, row.LastSeenAt);
+        Assert.Equal(1, result.ConfirmChecks);
+    }
+
+    [Fact]
+    public async Task Partial_SecondMissSameQuotaDay_OverTwentyHoursLater_NotCounted()
+    {
+        // 00:30 then 23:00 Pacific on the same quota day: 22.5 h apart, but one day can hold only one miss.
+        _h.Clock.Advance(TimeSpan.FromHours(12));
+        var gone = Video("1", Start.AddDays(-3));
+        var (world, channel) = OneChannel(gone);
+        _h.TrackedVideo(channel, gone);
+        var lastMiss = Start.AddHours(-10.5);
+        SeedAbsence(gone.VideoId, 1, lastMiss, lastMiss);
+
+        var result = await _h.RunAsync(_h.Fixture(world, Withheld(true, true, gone)));
+
+        Assert.Equal(QuotaDay.For(lastMiss), QuotaDay.For(_h.Clock.GetUtcNow()));
+        var video = _h.Video(gone.VideoId);
+        Assert.Equal(1, video.ConsecutiveMisses);
+        Assert.Equal(lastMiss, video.LastMissAt);
+        Assert.Equal(0, result.MissesCounted);
+    }
+
     [Theory]
     [InlineData(-2)]  // 09:00 Pacific, same quota day
     [InlineData(-19)] // 16:00 Pacific the day before, under 20 h
