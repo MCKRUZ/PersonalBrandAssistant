@@ -11,10 +11,11 @@ public sealed class FormatPredictorRetentionOptions
     /// <summary>Metadata refresh clock. Approval never lengthens it.</summary>
     public int MetadataDays { get; init; } = 30;
 
-    /// <summary>Text rows (from slice 3 or 4). Always 30.</summary>
+    /// <summary>Text rows (video titles). Always 30; approval never lengthens it.</summary>
     public int TextDays { get; init; } = 30;
 
-    /// <summary>Approved statistics survive only while the parent channel was confirmed within this window.</summary>
+    /// <summary>Approved statistics survive only while their parent (the channel for channel snapshots, the video for
+    /// video snapshots) was confirmed within this window.</summary>
     public int ConfirmationDays { get; init; } = 30;
 
     /// <summary>Derived and statistics rows once approved.</summary>

@@ -12,17 +12,21 @@ internal static class RetentionTestData
 {
     public static Task TruncateAsync(ApplicationDbContext db) => db.Database.ExecuteSqlRawAsync(
         """
-        TRUNCATE "DiscoveryHits", "DiscoveryRuns", "EnrolmentDecisions", "CohortChannelMetadata",
+        TRUNCATE "CohortVideoOutcomes", "CohortVideoSnapshots", "CohortVideoText", "CohortVideoFlags",
+                 "CohortVideoMetadata", "CohortVideos", "CohortChannelTracking",
+                 "DiscoveryHits", "DiscoveryRuns", "EnrolmentDecisions", "CohortChannelMetadata",
                  "CohortChannelSnapshots", "CohortChannels", "FormatDefinitions",
                  "QuotaLedgerEntries", "RetentionRuns" CASCADE
         """);
 
-    public static TestOptionsMonitor<FormatPredictorOptions> Options(bool approved = false, bool confirmRevoked = false) =>
+    public static TestOptionsMonitor<FormatPredictorOptions> Options(bool approved = false, bool confirmRevoked = false,
+        FormatPredictorRetentionOptions? retention = null) =>
         new(new FormatPredictorOptions
         {
             DerivedMetricsApproved = approved,
             ApprovalReference = approved ? "2027-03-01 ticket 12345" : null,
             ConfirmApprovalRevoked = confirmRevoked,
+            Retention = retention ?? new(),
         });
 
     public static FormatDefinition Format(DateTimeOffset createdAt) => new()
@@ -66,6 +70,61 @@ internal static class RetentionTestData
         DiscoveryRunId = run.Id, Rank = 1, VideoId = "FIXTURE_v1", ChannelId = $"FIXTURE_UC{Guid.NewGuid():N}",
         FoundAt = foundAt, Source = run.Source,
     };
+
+    public static CohortVideo Video(CohortChannel channel, DateTimeOffset firstSeenAt,
+        VideoTrackingStatus status = VideoTrackingStatus.Tracking, DateTimeOffset? lastConfirmedAt = null) => new()
+    {
+        VideoId = $"{(channel.Source == DataSource.Fixture ? "FIXTURE_" : "")}v{Guid.NewGuid():N}",
+        CohortChannelId = channel.Id, FirstSeenAt = firstSeenAt, SettleBy = firstSeenAt.AddDays(16),
+        EarlySettleBy = firstSeenAt.AddDays(9), Status = status, LastConfirmedAt = lastConfirmedAt, Source = channel.Source,
+    };
+
+    public static CohortVideoMetadata VideoMetadata(CohortVideo video, DateTimeOffset refreshedAt) => new()
+    {
+        CohortVideoId = video.Id, PublishedAt = video.FirstSeenAt.AddHours(-1), DurationSeconds = 120,
+        RefreshedAt = refreshedAt, Source = video.Source,
+    };
+
+    public static CohortVideoFlags VideoFlags(CohortVideo video, DateTimeOffset refreshedAt) => new()
+    {
+        CohortVideoId = video.Id, MadeForKids = false, CategoryId = "22", RefreshedAt = refreshedAt, Source = video.Source,
+    };
+
+    public static CohortVideoText VideoText(CohortVideo video, DateTimeOffset refreshedAt) => new()
+    {
+        CohortVideoId = video.Id, Title = "Fixture title", RefreshedAt = refreshedAt, Source = video.Source,
+    };
+
+    public static CohortVideoSnapshot VideoSnapshot(CohortVideo video, DateTimeOffset capturedAt) => new()
+    {
+        CohortVideoId = video.Id, CapturedOn = DateOnly.FromDateTime(capturedAt.UtcDateTime), CapturedAt = capturedAt,
+        Views = 1000, Likes = 10, Comments = 1, Source = video.Source,
+    };
+
+    // A Missing reading has no age and no level flags, as CK_CohortVideoOutcomes_MissingHasNoReading demands.
+    public static CohortVideoOutcome Outcome(CohortVideo video, int day, DateTimeOffset settledAt,
+        ReadingStatus status = ReadingStatus.OnTime)
+    {
+        var read = status != ReadingStatus.Missing;
+        return new CohortVideoOutcome
+        {
+            CohortVideoId = video.Id, Day = day, SettledAt = settledAt, DueAt = settledAt, Status = status,
+            AgeHours = read ? day * 24.0 : null, Level1 = 1_000, Level2 = 10_000, Level3 = 100_000,
+            ReachedLevel1 = read ? true : null, ReachedLevel2 = read ? false : null, ReachedLevel3 = read ? false : null,
+            Source = video.Source,
+        };
+    }
+
+    public static CohortChannelTracking Tracking(CohortChannel channel, DateTimeOffset startedAt) => new()
+    {
+        CohortChannelId = channel.Id, StartedAt = startedAt, Source = channel.Source,
+    };
+
+    /// <summary>One metadata, flags, text, snapshot and day-7 outcome row for the video, all at the same instant.</summary>
+    public static object[] Tree(CohortVideo video, DateTimeOffset at) =>
+    [
+        VideoMetadata(video, at), VideoFlags(video, at), VideoText(video, at), VideoSnapshot(video, at), Outcome(video, 7, at),
+    ];
 
     public static QuotaLedgerEntry Ledger(DateTimeOffset at) => new()
     {

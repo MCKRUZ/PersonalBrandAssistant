@@ -1,4 +1,6 @@
 using PBA.Application.Features.FormatPredictor.Retention;
+using PBA.Domain.Entities.FormatPredictor;
+using PBA.Domain.Enums;
 using PBA.Infrastructure.Data;
 using Xunit;
 
@@ -19,7 +21,7 @@ public class RetentionCoverageTests
             .Where(t => t.Namespace == EntityNamespace)
             .ToList();
 
-        Assert.Equal(9, entities.Count);
+        Assert.Equal(16, entities.Count);
         foreach (var type in entities)
         {
             Assert.True(RetentionRegistry.Rules.TryGetValue(type, out var rule), $"{type.Name} has no retention rule");
@@ -29,5 +31,22 @@ public class RetentionCoverageTests
         }
 
         Assert.All(RetentionRegistry.Rules.Keys, key => Assert.Contains(key, entities));
+    }
+
+    // The slice 3 tables' classes decide which clock and which approval rule applies, so each is pinned.
+    [Theory]
+    [InlineData(typeof(CohortVideo), RetentionClass.Derived, nameof(CohortVideo.FirstSeenAt))]
+    [InlineData(typeof(CohortVideoMetadata), RetentionClass.Metadata, nameof(CohortVideoMetadata.RefreshedAt))]
+    [InlineData(typeof(CohortVideoFlags), RetentionClass.Metadata, nameof(CohortVideoFlags.RefreshedAt))]
+    [InlineData(typeof(CohortVideoText), RetentionClass.Text, nameof(CohortVideoText.RefreshedAt))]
+    [InlineData(typeof(CohortVideoSnapshot), RetentionClass.Statistics, nameof(CohortVideoSnapshot.CapturedAt))]
+    [InlineData(typeof(CohortVideoOutcome), RetentionClass.Derived, nameof(CohortVideoOutcome.SettledAt))]
+    [InlineData(typeof(CohortChannelTracking), RetentionClass.Derived, nameof(CohortChannelTracking.StartedAt))]
+    public void RetentionRegistry_TrackingTables_PinClassAndClock(Type entity, RetentionClass expectedClass, string expectedClock)
+    {
+        Assert.True(RetentionRegistry.Rules.TryGetValue(entity, out var rule), $"{entity.Name} has no retention rule");
+        Assert.Equal(expectedClass, rule.Class);
+        Assert.Equal(expectedClock, rule.TimestampProperty);
+        Assert.False(rule.KeptIndefinitely);
     }
 }
