@@ -56,7 +56,16 @@ public sealed class FormatPredictorOptionsValidator(
         {
             failures.Add($"{Prefix}:Retention:SafetyMarginDays ({r.SafetyMarginDays}) must be below {clock} ({days}).");
         }
+
+        // The approved clock counts calendar months, so its shortest span is 28 days per month (February).
+        if (r.ApprovedMonths >= 1 && r.SafetyMarginDays >= r.ApprovedMonths * ShortestMonthDays)
+        {
+            failures.Add($"{Prefix}:Retention:SafetyMarginDays ({r.SafetyMarginDays}) must be below the shortest "
+                         + $"span of ApprovedMonths ({r.ApprovedMonths} x {ShortestMonthDays} days).");
+        }
     }
+
+    private const int ShortestMonthDays = 28;
 
     private static void ValidateQuota(FormatPredictorQuotaOptions q, List<string> failures)
     {

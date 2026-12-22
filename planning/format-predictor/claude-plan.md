@@ -320,9 +320,9 @@ There is exactly one registration of `IPublicChannelDataSource`, built by a fact
 
 A table that fails is logged, added to `FailedTables`, and the run continues. `CompletedAt` is written last.
 
-**Downgrade guard.** Suppose the last completed run had `ApprovedAtRun = true` and current config says unapproved. Then the sweeper still runs the clocks that don't depend on approval (metadata, and the vanished-parent rule), skips the approval-dependent deletes, records `ApprovalDependentDeletesSkipped = true`, and logs an error. It keeps doing this until `ConfirmApprovalRevoked = true`. A dropped environment variable can then never wipe months of history.
+**Downgrade guard.** Suppose the last completed run had `ApprovedAtRun = true` and current config says unapproved. Then the sweeper still runs the clocks that don't depend on approval (metadata, and the vanished-parent rule), runs the approval-dependent deletes at the **approved** limits instead of the 30-day ones (so the 36-month cap and the re-confirmation rule still apply), records `ApprovalDependentDeletesSkipped = true`, and logs an error. It keeps doing this until `ConfirmApprovalRevoked = true`. A dropped environment variable can then never wipe months of history.
 
-The cost is that while unconfirmed, approval-dependent data can outlive the unapproved 30-day clock. That's deliberate. Real revocation by YouTube is rare and comes with notice. A config slip is common and silent. The status endpoint makes the skipped state impossible to miss.
+The cost is that while unconfirmed, approval-dependent data can outlive the unapproved 30-day clock, but never the approved limits. That's deliberate. (Revised at the slice 1 review: the first version skipped these deletes outright, which left the data with no upper bound at all.) Real revocation by YouTube is rare and comes with notice. A config slip is common and silent. The status endpoint makes the skipped state impossible to miss.
 
 **Hosted service** (`FormatPredictorRetentionService`): runs **at startup, then hourly**, with `TimeProvider` and the poller's loop shape. It runs **regardless of `Enabled`**: switching the feature off must never stop expiry.
 

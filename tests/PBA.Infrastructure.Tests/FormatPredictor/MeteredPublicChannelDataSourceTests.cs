@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using PBA.Application.Common.Interfaces;
 using PBA.Domain.Common;
 using PBA.Domain.Entities.FormatPredictor;
@@ -178,6 +180,25 @@ public class MeteredPublicChannelDataSourceTests
         Assert.Equal(QuotaCallOutcome.Succeeded, Ledger().Single().Outcome);
         await using var fresh = _factory.CreateDbContext();
         Assert.Empty(fresh.FormatDefinitions);
+    }
+
+    // If the ledger write also fails (the database is down), the caller must still see why the call failed.
+    [Fact]
+    public async Task InnerThrows_AndLedgerWriteFails_OriginalExceptionSurfaces()
+    {
+        var guard = new Mock<IQuotaGuard>();
+        guard.Setup(g => g.ReserveAsync(It.IsAny<QuotaBucket>(), It.IsAny<string>(), It.IsAny<int>(),
+                It.IsAny<DataSource>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<Guid>.Success(Guid.NewGuid()));
+        guard.Setup(g => g.CompleteAsync(It.IsAny<Guid>(), It.IsAny<QuotaCallOutcome>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new TimeoutException("ledger unreachable"));
+        _inner.OnGetChannels = _ => throw new HttpRequestException("upstream reset");
+        var logger = new ListLogger<MeteredPublicChannelDataSource>();
+        var meter = new MeteredPublicChannelDataSource(_inner, guard.Object, logger);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => meter.GetChannelsAsync(["FIXTURE_UC1"], default));
+
+        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Error && e.Exception is TimeoutException);
     }
 
     private sealed class ThrowingSaveInterceptor : SaveChangesInterceptor

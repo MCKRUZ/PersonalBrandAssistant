@@ -298,4 +298,27 @@ public class RetentionSweeperTests(ChannelAnalyticsDbFixture fixture) : IClassFi
         Assert.False(run.ApprovalDependentDeletesSkipped);
         Assert.DoesNotContain(oldRun.Id, await IdsAsync<DiscoveryRun>(r => r.Id));
     }
+
+    // The guard holds history at the approved limits; it must never hold it forever. Unconfirmed channels'
+    // statistics and rows past the 36-month cap still go while the guard is on.
+    [Fact]
+    public async Task Sweep_GuardActive_StillAppliesApprovedLimits()
+    {
+        var (kept, keptStats, keptRun) = await SeedGuardScenarioAsync(CompletedRun(Now.AddHours(-1), approvedAtRun: true));
+        var format = Format(Now.AddDays(-2000));
+        var unconfirmed = Channel(format.Id, Now.AddDays(-60), CohortStatus.Enrolled, lastConfirmedAt: Now.AddDays(-40));
+        var unconfirmedStats = Snapshot(unconfirmed, Now.AddDays(-5));
+        var ancient = Channel(format.Id, Now.AddMonths(-37), CohortStatus.Enrolled, lastConfirmedAt: Now.AddDays(-1));
+        var ancientRun = SearchRun(format.Id, Now.AddMonths(-37));
+        await SeedAsync(format, unconfirmed, unconfirmedStats, ancient, ancientRun);
+
+        var run = await SweepAsync(approved: false);
+
+        Assert.True(run.ApprovalDependentDeletesSkipped);
+        Assert.Equal([keptStats.Id], await IdsAsync<CohortChannelSnapshot>(s => s.Id));
+        Assert.Equal([keptRun.Id], await IdsAsync<DiscoveryRun>(r => r.Id));
+        var channels = await IdsAsync<CohortChannel>(c => c.Id);
+        Assert.Contains(kept.Id, channels);
+        Assert.DoesNotContain(ancient.Id, channels);
+    }
 }

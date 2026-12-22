@@ -50,7 +50,17 @@ public sealed class MeteredPublicChannelDataSource(
         catch
         {
             // None, so a cancelled call still leaves a terminal row; it counts toward the ceiling either way.
-            await guard.CompleteAsync(reservation.Value, QuotaCallOutcome.Failed, CancellationToken.None);
+            // A failed ledger write is logged, not thrown, so the caller still sees why the call failed.
+            try
+            {
+                await guard.CompleteAsync(reservation.Value, QuotaCallOutcome.Failed, CancellationToken.None);
+            }
+            catch (Exception ledgerError)
+            {
+                logger.LogError(ledgerError, "Could not mark ledger row {Id} for {Method} as failed; it stays Reserved and still counts",
+                    reservation.Value, method);
+            }
+
             throw;
         }
 

@@ -14,8 +14,10 @@ namespace PBA.Infrastructure.Services.FormatPredictor;
 /// transaction. A failing table is logged, recorded in FailedTables, and the pass continues. Every predicate
 /// is a strict "older than the cutoff" and none mentions Source: fixture rows expire exactly like live rows.
 /// <para>Downgrade guard: if the last completed run saw approval or skipped for it, and the config is now
-/// unapproved without FormatPredictor:ConfirmApprovalRevoked, the approval-dependent deletes are skipped,
-/// so a dropped config value cannot mass-delete history. The skip carries forward until confirmed.</para>
+/// unapproved without FormatPredictor:ConfirmApprovalRevoked, the approval-dependent deletes run at the
+/// approved limits instead of the 30-day ones, so a dropped config value cannot mass-delete history. They
+/// still run: the 36-month cap and the re-confirmation rule keep applying. The guard carries forward until
+/// confirmed, recorded as ApprovalDependentDeletesSkipped.</para>
 /// </summary>
 public sealed class RetentionSweeper(
     ApplicationDbContext db,
@@ -33,8 +35,8 @@ public sealed class RetentionSweeper(
         var guardActive = await IsGuardActiveAsync(approved, options.ConfirmApprovalRevoked, ct);
         if (guardActive)
         {
-            logger.LogError("Retention is skipping approval-dependent deletes: an earlier run saw approval and the "
-                + "config is now unapproved. Set FormatPredictor:ConfirmApprovalRevoked=true once revocation is confirmed.");
+            logger.LogError("Retention is holding approval-dependent rows at the approved limits: an earlier run saw approval "
+                + "and the config is now unapproved. Set FormatPredictor:ConfirmApprovalRevoked=true once revocation is confirmed.");
         }
 
         // Saved at once, so a crash mid-pass leaves visible evidence of an incomplete run.
@@ -42,18 +44,12 @@ public sealed class RetentionSweeper(
         db.RetentionRuns.Add(run);
         await db.SaveChangesAsync(ct);
 
+        var approvedLimits = approved || guardActive;
         var tally = new RetentionTally();
         await DeleteVanishedParentSnapshotsAsync(tally, ct);
-        if (!guardActive)
-        {
-            await DeleteExpiredStatisticsAsync(tally, approved, limits, now, ct);
-        }
-
+        await DeleteExpiredStatisticsAsync(tally, approvedLimits, limits, now, ct);
         await DeleteStaleMetadataAsync(tally, limits, now, ct);
-        if (!guardActive)
-        {
-            await DeleteExpiredDerivedAsync(tally, approved, limits, now, ct);
-        }
+        await DeleteExpiredDerivedAsync(tally, approvedLimits, limits, now, ct);
 
         await DeleteExpiredOwnAsync(tally, limits, now, ct);
 

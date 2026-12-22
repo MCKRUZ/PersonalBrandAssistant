@@ -336,7 +336,7 @@ public sealed class RetentionSweeper(
    - `!options.ConfirmApprovalRevoked`;
    - that run exists and has `ApprovedAtRun || ApprovalDependentDeletesSkipped`.
 
-   When the guard is active, log at **Error** level that approval-dependent deletes are being skipped until `FormatPredictor:ConfirmApprovalRevoked` is set. The skip flag carries forward, which is what keeps the guard on until the owner confirms.
+   When the guard is active, log at **Error** level that approval-dependent rows are held at the approved limits until `FormatPredictor:ConfirmApprovalRevoked` is set. Steps 2 and 4 still run, with `approved: true`, so the 36-month cap and the re-confirmation rule keep applying (revised at the slice 1 review; skipping them left the data unbounded). The skip flag carries forward, which is what keeps the guard on until the owner confirms.
 4. Insert the new `RetentionRun` (`StartedAt = now`, `ApprovedAtRun = approved`, `CompletedAt = null`) and **save it at once**. That way a crash mid-pass leaves visible evidence of an incomplete run, which health and the guard both ignore.
 
 **Steps.** Each table's statement or statements run through one helper. The helper:
@@ -362,7 +362,7 @@ Every predicate is a strict `<` against the cutoff, and **no predicate mentions 
 
 - Set `ApprovalDependentDeletesSkipped = guardActive`, then `DeletedByTable`, `FailedTables` and `CompletedAt = timeProvider.GetUtcNow()`, **last**. Save, and return the run.
 - `DeletedByTable` and `FailedTables` are read-only interfaces on the entity. Accumulate in a local `Dictionary` and `List`, then assign.
-- In a clean, unguarded run, every non-kept registry entry has a `DeletedByTable` key (0 when nothing expired). Steps skipped by the guard add no keys.
+- In a clean, unguarded run, every non-kept registry entry has a `DeletedByTable` key (0 when nothing expired). A guarded run has the same keys, because steps 2 and 4 still run at the approved limits.
 
 Keep `SweepAsync` itself short. One private method per step, plus the isolation helper, keeps the file well under 400 lines.
 

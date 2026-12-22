@@ -67,6 +67,14 @@ public class OptionsValidationTests
         Assert.True(Validate(WithRetention(new FormatPredictorRetentionOptions { SafetyMarginDays = 30 })).Failed);
     }
 
+    // February has 28 days: a one-month approved clock with a 28-day margin puts the cutoff at "now".
+    [Fact]
+    public void Validate_MarginAtOrAboveShortestApprovedClock_Fails()
+    {
+        Assert.True(Validate(WithRetention(new FormatPredictorRetentionOptions { ApprovedMonths = 1, SafetyMarginDays = 28 })).Failed);
+        Assert.True(Validate(WithRetention(new FormatPredictorRetentionOptions { ApprovedMonths = 1, SafetyMarginDays = 27 })).Succeeded);
+    }
+
     [Fact]
     public void Validate_CeilingAboveGoogleLimit_Fails()
     {
