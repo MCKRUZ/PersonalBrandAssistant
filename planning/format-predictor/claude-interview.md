@@ -49,6 +49,8 @@ The handoff wants both shown beside each format's probability, never blended int
 - **Default:** the plan seeds about 40 formats with a proposed rating (a 1–5 scale for each) and marks every rating `proposed`. You confirm or change each one in slice 2, before any results are shown.
 - **Affects:** the format seed data (slice 1) and the review step at the end of slice 2.
 
+**Outcome (2026-12-22):** the owner reviewed all 45 proposed ratings and confirmed them unchanged. `scripts/confirm-format-ratings.sql` applies the confirmation in the database after the first deploy.
+
 ## Q7. If YouTube says IDs can't be kept 36 months
 
 - **Default:** replace the IDs with a keyed hash on day 30. The key lives in the vault. Joins keep working, but a row can no longer be traced back to the channel.

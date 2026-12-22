@@ -1,6 +1,8 @@
 # Format ratings to confirm (owner question Q6)
 
-These are my proposed ratings for the 45 formats the Format Predictor will track. They are shown beside each format's odds later and are never mixed into the odds. Nothing is confirmed until you say so.
+**Confirmed by the owner on 2026-12-22, unchanged.** The database records this when `scripts/confirm-format-ratings.sql` is run once after the first deploy.
+
+These are the ratings for the 45 formats the Format Predictor will track. They are shown beside each format's odds later and are never mixed into the odds.
 
 - **AI feasibility (1 to 5):** 5 means today's AI tools can make nearly the whole video. 1 means it needs real filming or a person's hands on camera.
 - **Work per video (1 to 5):** 1 means minutes of your time per video. 5 means days.
