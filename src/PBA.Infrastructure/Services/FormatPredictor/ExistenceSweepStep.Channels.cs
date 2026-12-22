@@ -105,7 +105,8 @@ public sealed partial class ExistenceSweepStep
         s.Totals.ChannelSaveFailures += outcome == ChannelCheckOutcome.SaveFailed ? 1 : 0;
     }
 
-    // Exactly as enrolment stages a refresh: metadata upsert, one snapshot per quota day, LastConfirmedAt.
+    // As enrolment stages a refresh: metadata upsert and one snapshot per quota day. LastConfirmedAt is set by
+    // ChannelVanishRule when it applies the Returned observation, in the same save.
     private async Task StageChannelRefreshAsync(SweepState s, Guid cohortChannelId, ChannelFacts found, CancellationToken ct)
     {
         var metadata = await db.CohortChannelMetadata.FindAsync([cohortChannelId], ct);
@@ -129,8 +130,5 @@ public sealed partial class ExistenceSweepStep
                 VideoCount = found.VideoCount, CapturedAt = s.Now, Source = s.Source,
             });
         }
-
-        var channel = await db.CohortChannels.FindAsync([cohortChannelId], ct);
-        channel!.LastConfirmedAt = s.Now;
     }
 }

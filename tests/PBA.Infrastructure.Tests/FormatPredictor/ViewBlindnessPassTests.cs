@@ -64,6 +64,8 @@ public class ViewBlindnessPassTests
 
         Assert.Equal(a.Channels, b.Channels);
         Assert.Equal(a.Decisions, b.Decisions);
+        Assert.Contains(a.ChannelFacts, f => f.StartsWith("snapshot", StringComparison.Ordinal));
+        Assert.Equal(a.ChannelFacts, b.ChannelFacts);
         Assert.Equal(a.Log, b.Log);
         Assert.Equal(a.Videos, b.Videos);
         Assert.Equal(a.Outcomes, b.Outcomes);
@@ -86,7 +88,9 @@ public class ViewBlindnessPassTests
 
     private sealed record OutcomeRow(string VideoId, int Day, ReadingStatus Status, double? AgeHours);
 
-    private sealed record WorldRun(List<ChannelRow> Channels, List<string> Decisions, IReadOnlyList<string> Log,
+    // ChannelFacts: every stored channel snapshot and metadata row, the facts enrolment and the sweep read.
+    private sealed record WorldRun(List<ChannelRow> Channels, List<string> Decisions, List<string> ChannelFacts,
+        IReadOnlyList<string> Log,
         List<VideoRow> Videos, List<OutcomeRow> Outcomes, Dictionary<(string, DateOnly), long> Views, int ReadingDay)
     {
         public static WorldRun From(CollectorPassHarness h)
@@ -101,6 +105,11 @@ public class ViewBlindnessPassTests
                 [.. h.All<EnrolmentDecision>().OrderBy(d => d.DecidedAt).ThenBy(d => channelOf[d.CohortChannelId], StringComparer.Ordinal)
                     .Select(d => $"{channelOf[d.CohortChannelId]} {d.Outcome} {d.DecidedAt:O} "
                         + string.Join(",", d.Reasons.Select(r => $"{r.Rule}:{r.Result}")))],
+                [.. h.All<CohortChannelSnapshot>().Select(x => $"snapshot {channelOf[x.CohortChannelId]} {x.CapturedOn} "
+                        + $"{x.Subscribers} {x.VideoCount} {x.CapturedAt:O}")
+                    .Concat(h.All<CohortChannelMetadata>().Select(m => $"metadata {channelOf[m.CohortChannelId]} "
+                        + $"{m.AccountCreatedAt:O} {m.UploadsPlaylistId} {m.RefreshedAt:O}"))
+                    .Order(StringComparer.Ordinal)],
                 h.Recording.Log,
                 [.. videos.Select(v => new VideoRow(channelOf[v.CohortChannelId], v.VideoId, v.Status, v.FirstSeenAt, v.SettleBy,
                     v.EarlySettleBy, v.VanishedAt)).OrderBy(v => v.VideoId, StringComparer.Ordinal)],
