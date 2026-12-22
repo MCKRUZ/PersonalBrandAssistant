@@ -43,7 +43,7 @@ public static class GetFormatPredictorStatus
             var warnings = new List<string>();
             if (!verdict.IsHealthy && verdict.Reason is not null)
             {
-                warnings.Add($"{PublicChannelErrorCodes.RetentionUnhealthy}: {verdict.Reason}");
+                warnings.Add($"Retention unhealthy: {verdict.Reason}");
             }
 
             if (retention.ApprovalDependentDeletesSkipped)
@@ -98,9 +98,9 @@ public static class GetFormatPredictorStatus
                     .Where(d => rejectedIds.Contains(d.CohortChannelId))
                     .ToListAsync(ct))
                 .GroupBy(d => d.CohortChannelId)
-                .ToDictionary(g => g.Key, g => g.MaxBy(d => d.DecidedAt));
+                .ToDictionary(g => g.Key, g => g.OrderByDescending(d => d.DecidedAt).ThenByDescending(d => d.Id).First());
 
-            var withChannels = channels.Select(c => c.StratumFormatId).ToHashSet();
+            var withChannels = channels.Select(c => c.StratumFormatId).Distinct().ToList();
             var formats = await db.FormatDefinitions.AsNoTracking()
                 .Where(f => f.IsActive || withChannels.Contains(f.Id))
                 .ToListAsync(ct);

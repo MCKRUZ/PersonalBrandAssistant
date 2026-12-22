@@ -226,6 +226,26 @@ public class DiscoveryStepTests
         Assert.Equal(2, All<DiscoveryRun>().Count);
     }
 
+    // A page that could not be saved is lost. Following its token would skip it for good, and re-fetching it
+    // would spend scarce search calls, so that query rests until tomorrow's pass starts it again from page one.
+    [Fact]
+    public async Task Discovery_PageNotSaved_QueryNotPagedFurtherThisPass()
+    {
+        Seed(Format("a"));
+        var tokens = new List<string?>();
+        _source.OnSearch = r =>
+        {
+            tokens.Add(r.PageToken);
+            return Task.FromResult(Page("t" + (tokens.Count), ("FIXTURE_v" + tokens.Count, "FIXTURE_UC" + tokens.Count)));
+        };
+        var context = _factory.CreateDbContext(o => o.AddInterceptors(new FailFirstSave()));
+
+        await RunAsync(searchCalls: 3, context: context);
+
+        Assert.Equal([null], tokens);
+        Assert.Empty(All<DiscoveryRun>());
+    }
+
     [Fact]
     public async Task Discovery_InactiveFormat_NeverSearched()
     {

@@ -214,6 +214,9 @@ public class EnrolmentRulesTests
         { EnrolmentOutcome.Rejected, [Passed, Passed, Passed, Passed, Failed, NotEvaluated], EnrolmentRejectionLabel.TooOld },
         { EnrolmentOutcome.Rejected, [Passed, NotEvaluated, Passed, Passed, Failed, Passed], EnrolmentRejectionLabel.TooOld },
         { EnrolmentOutcome.Rejected, [NotEvaluated, NotEvaluated, NotEvaluated, NotEvaluated, NotEvaluated, NotEvaluated], EnrolmentRejectionLabel.EvaluationError },
+        // A rejection the rules cannot produce has no label, so the status report shows it as Unclassified
+        // instead of hiding a data slip among real evaluation errors.
+        { EnrolmentOutcome.Rejected, [Passed, Passed, Passed, Passed, Passed, Failed], null },
         { EnrolmentOutcome.Enrolled, [Passed, Passed, Passed, Passed, Passed, Passed], null },
         { EnrolmentOutcome.Deferred, [Passed, Passed, Passed, Passed, Passed, Failed], null },
         { EnrolmentOutcome.Vanished, [NotEvaluated, NotEvaluated, NotEvaluated, NotEvaluated, NotEvaluated, NotEvaluated], null },

@@ -106,13 +106,14 @@ public sealed class DiscoveryStep(
             return true;
         }
 
+        // An unsaved page is lost: following its token would skip it for good, so the query rests until the next pass.
         var page = result.Value!;
-        tokens[key] = page.NextPageToken ?? Exhausted;
-        await SaveSearchAsync(planned, publishedAfter, ranAt, page.Hits, ct);
+        var saved = await SaveSearchAsync(planned, publishedAfter, ranAt, page.Hits, ct);
+        tokens[key] = saved ? page.NextPageToken ?? Exhausted : Exhausted;
         return true;
     }
 
-    private async Task SaveSearchAsync(PlannedSearch planned, DateTimeOffset publishedAfter, DateTimeOffset ranAt,
+    private async Task<bool> SaveSearchAsync(PlannedSearch planned, DateTimeOffset publishedAfter, DateTimeOffset ranAt,
         IReadOnlyList<SearchHit> hits, CancellationToken ct)
     {
         var src = source.Source;
@@ -130,10 +131,12 @@ public sealed class DiscoveryStep(
             }));
             await AddNewCandidatesAsync(planned.FormatDefinitionId, ranAt, hits, ct);
             await db.SaveChangesAsync(ct);
+            return true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogError(ex, "Discovery could not save the search for {Query}; continuing", planned.Query);
+            return false;
         }
         finally
         {

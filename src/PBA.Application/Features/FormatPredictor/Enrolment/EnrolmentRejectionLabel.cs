@@ -16,7 +16,7 @@ public static class EnrolmentRejectionLabel
     public const string NeverReachedMinimumUploads = "NeverReachedMinimumUploads";
     public const string EvaluationError = "EvaluationError";
 
-    /// <summary>Null unless the outcome is Rejected.</summary>
+    /// <summary>Null unless the outcome is Rejected, and null for a rejected shape the rules cannot produce.</summary>
     public static string? Of(EnrolmentOutcome outcome, IReadOnlyList<EnrolmentReasonResult> reasons)
     {
         if (outcome != EnrolmentOutcome.Rejected)
@@ -33,7 +33,8 @@ public static class EnrolmentRejectionLabel
             _ when failed.Contains(EnrolmentRule.StratumCapacity) => StratumFull,
             _ when failed.Contains(EnrolmentRule.Age) && failed.Contains(EnrolmentRule.MinimumUploads) => NeverReachedMinimumUploads,
             _ when failed.Contains(EnrolmentRule.Age) => TooOld,
-            _ => EvaluationError,
+            _ when failed.Count == 0 => EvaluationError,
+            _ => null,
         };
     }
 }
