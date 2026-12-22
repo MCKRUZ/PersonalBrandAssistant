@@ -71,4 +71,25 @@ public class FormatPredictorCompositionTests
         var guard = Assert.Single(services, d => d.ServiceType == typeof(IQuotaGuard));
         Assert.Equal(ServiceLifetime.Singleton, guard.Lifetime);
     }
+
+    // The fixture world must answer the queries discovery actually sends, or fixture mode finds nothing.
+    [Fact]
+    public void Composition_FixtureWorld_QueriesComeFromFormatSeed()
+    {
+        var services = new ServiceCollection();
+        services.AddInfrastructureDependencies(Configuration(new()
+        {
+            ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Database=pba_unit_test",
+        }));
+        using var provider = services.BuildServiceProvider();
+
+        var world = provider.GetRequiredService<SyntheticWorld>();
+
+        var seedQueries = new JsonFormatDefinitionSource().Load().SelectMany(f => f.SearchQueries)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var used = world.Channels.SelectMany(c => c.Queries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Assert.NotEmpty(used);
+        Assert.Subset(seedQueries, used);
+        Assert.Equal(10 * seedQueries.Count, world.Channels.Count);
+    }
 }

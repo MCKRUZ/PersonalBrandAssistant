@@ -23,21 +23,36 @@ public static partial class DependencyInjection
         services.AddFormatPredictorOptions(configuration);
         services.AddSingleton<IQuotaGuard, QuotaGuard>();
 
-        // Built on first resolve, which only happens when Source = Fixture and something asks for the data
-        // source. Slice 2 (section 08) replaces the placeholder query with the seeded format queries.
-        services.AddSingleton(sp => SyntheticWorld.Generate(new SyntheticWorldSpec
+        // Built on first resolve, which only happens when Source = Fixture and a collector pass asks for the
+        // data source. Its channels answer the seeded format queries, ten per distinct query, so every
+        // stratum can find candidates in fixture mode.
+        services.AddSingleton(sp =>
         {
-            Seed = PublicChannelDataSourceFactory.FixtureWorldSeed,
-            Anchor = sp.GetRequiredService<TimeProvider>().GetUtcNow(),
-            Queries = ["fixture"],
-        }));
+            var queries = sp.GetRequiredService<IFormatDefinitionSource>().Load()
+                .SelectMany(f => f.SearchQueries)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            return SyntheticWorld.Generate(new SyntheticWorldSpec
+            {
+                Seed = PublicChannelDataSourceFactory.FixtureWorldSeed,
+                Anchor = sp.GetRequiredService<TimeProvider>().GetUtcNow(),
+                Queries = queries,
+                ChannelCount = 10 * queries.Count,
+            });
+        });
 
         // Scoped: the collector resolves it once per pass inside a scope.
         services.AddScoped<IPublicChannelDataSource>(PublicChannelDataSourceFactory.Create);
 
+        // Collector steps run in this order within each pass.
+        services.AddScoped<ICollectorStep, DiscoveryStep>();
+        services.AddHostedService<FormatPredictorCollectorService>();
+
         // Retention runs whether or not the feature is enabled.
         services.AddScoped<RetentionSweeper>();
         services.AddScoped<IRetentionHealth, RetentionHealth>();
+        services.AddSingleton<IFormatDefinitionSource, JsonFormatDefinitionSource>();
+        services.AddScoped<IFormatDefinitionSeedService, FormatDefinitionSeedService>();
         services.AddHostedService<FormatPredictorRetentionService>();
         return services;
     }
