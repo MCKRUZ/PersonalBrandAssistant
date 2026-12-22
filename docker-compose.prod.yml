@@ -46,8 +46,9 @@ services:
       # the database, scoped to upload rather than read, seeded by consenting once at
       # /api/auth/youtube/authorize?purpose=publishing. No token here: it rotates.
       #
-      # An upload costs 1,600 of Google's 10,000-unit daily quota, shared with the analytics polling
-      # against this same project. Four a day leaves headroom; raise it only if the quota is raised.
+      # Each upload is one call against videos.insert's own daily quota bucket (100 a day by default
+      # since 2026-06-01), separate from the 10,000-unit pool the analytics polling uses. Four a day
+      # is a chosen pace, well under that limit, not the quota's ceiling.
       Publishing__YouTubeUpload__Enabled: "true"
       # The channel uploads must land on: @matthewkruczek. Consent grants whichever channel was
       # picked in Google's chooser, and this account owns a SECOND channel with the same display
