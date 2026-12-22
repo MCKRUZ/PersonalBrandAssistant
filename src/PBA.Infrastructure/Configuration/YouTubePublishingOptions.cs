@@ -20,10 +20,15 @@ public sealed class YouTubePublishingOptions
     public string? ChannelId { get; init; }
 
     /// <summary>
-    /// How many videos PBA will upload in one YouTube quota day. Each upload costs 1,600 units of
-    /// 10,000, so six is the arithmetic ceiling — four leaves headroom for the analytics polling,
-    /// thumbnail sets and list calls that share the same project allowance. Raise it only alongside
-    /// a granted quota increase in the Google console, not to make a launch go out faster.
+    /// How many videos PBA will upload in one YouTube quota day (midnight to midnight Pacific).
+    ///
+    /// Since 2026-06-01 each upload is one call against videos.insert's own quota bucket, 100 calls
+    /// a day by default (check the project's actual limit under YouTube Data API v3 quotas in the
+    /// Google Cloud console). Uploads no longer spend the 10,000-unit pool the analytics polling
+    /// uses; the only shared-pool cost of an upload is the one-unit channel check before it. So the
+    /// quota is not what sets this number. It is a chosen pace: a bad batch fails a few videos, not
+    /// a launch's worth, and each day of slack is a day for a failed upload to be noticed.
+    /// A clip that cannot find a day with room before its go-live is refused, not queued.
     /// </summary>
     public int DailyUploadBudget { get; init; } = 4;
 

@@ -7,13 +7,14 @@ using PBA.Infrastructure.Configuration;
 namespace PBA.Infrastructure.Publishing;
 
 /// <summary>
-/// Spreads YouTube uploads across days so a batch cannot exhaust the day's API quota.
+/// Spreads YouTube uploads across days at a deliberate pace rather than racing to empty the queue.
 ///
-/// An upload costs 1,600 units of a 10,000-unit daily allowance shared with everything else on the
-/// same Google project — including PBA's own analytics polling. Overrun does not fail politely: the
-/// API returns quotaExceeded for the REST OF THE DAY, so on a launch day the long-form video that
-/// matters most is the one that cannot be uploaded. Hence a deliberate budget with headroom rather
-/// than racing to empty the queue.
+/// Since 2026-06-01 videos.insert draws on its own per-project quota bucket: one call per upload,
+/// 100 calls a day by default, and a rejected call still spends one. It no longer touches the
+/// 10,000-unit pool the analytics polling uses. Overrun still does not fail politely: the API
+/// returns quotaExceeded for the REST OF THE DAY, so the video that matters most can be the one
+/// that cannot be uploaded. <see cref="YouTubePublishingOptions.DailyUploadBudget"/> sits well
+/// under that ceiling, so the budget is a pace PBA chooses, not the quota's limit.
 ///
 /// Capacity is counted from the clips already booked onto each day rather than a spend ledger. A
 /// ledger would be a second source of truth that drifts the first time an upload fails, is retried,

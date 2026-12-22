@@ -11,10 +11,10 @@ using Xunit;
 namespace PBA.Infrastructure.Tests.Publishing;
 
 /// <summary>
-/// What this protects: a YouTube upload costs 1,600 units of a 10,000-unit daily allowance shared
-/// with the analytics polling. Overrun does not fail one video politely — the API returns
-/// quotaExceeded for the rest of the day, so everything after it fails too. Handing a launch's
-/// worth of clips over at once is exactly how that happens.
+/// What this protects: each YouTube upload spends a call from videos.insert's own daily quota
+/// bucket (100 a day by default since 2026-06-01). Overrun does not fail one video politely — the
+/// API returns quotaExceeded for the rest of the day, so everything after it fails too. The pacer
+/// keeps uploads to a chosen daily budget well under that, and refuses a clip it cannot fit.
 /// </summary>
 public class YouTubeUploadPacerTests : IDisposable
 {

@@ -23,8 +23,9 @@ namespace PBA.Infrastructure.Connectors;
 ///
 /// 1. YouTube takes BYTES — it will not fetch from a URL like Buffer and Meta do. When PBA has been
 ///    holding the clip, the bytes are on R2 and this connector pulls them back down before pushing.
-/// 2. An upload costs 1,600 of a 10,000-unit daily quota shared with the analytics polling, so the
-///    handover is paced elsewhere (see <see cref="PlatformCapabilities.RequiresPacedHandover"/>).
+/// 2. An upload spends one call from videos.insert's own daily quota bucket (100 a day by default
+///    since 2026-06-01), so the handover is paced elsewhere
+///    (see <see cref="PlatformCapabilities.RequiresPacedHandover"/>).
 ///    Nothing here rations anything; by the time this runs, the decision has been made.
 ///
 /// There are no retries, for the same reason the Buffer lane has none: videos.insert is not
@@ -59,7 +60,8 @@ public sealed class YouTubeConnector(
                 return Fail("YouTube publishing requires a video (mp4/mov). The attachment is not a video.");
 
             // A publish time already gone by is not something YouTube accepts: it rejects a publishAt
-            // in the past outright. Say so here rather than letting the upload burn quota first.
+            // in the past outright. Say so here rather than letting the rejected upload burn one of
+            // the day's insert calls first.
             if (request.ScheduledAt is { } at && at <= clock.GetUtcNow())
                 return Fail($"The requested publish time ({at:u}) has already passed. " +
                             "YouTube only accepts a future publish time on a scheduled upload.");
@@ -76,10 +78,10 @@ public sealed class YouTubeConnector(
 
             using var service = CreateService(token.Value!);
 
-            // Check WHERE this is about to go before spending 1,600 quota units finding out. An
-            // upload to the wrong channel cannot be undone from here and leaves no visible trace on
-            // the channel anyone is watching. Costs one quota unit, and runs after the free local
-            // checks so a missing clip does not surface as a Google error.
+            // Check WHERE this is about to go before spending an upload finding out. An upload to
+            // the wrong channel cannot be undone from here and leaves no visible trace on the
+            // channel anyone is watching. Costs one unit of the shared 10,000-unit pool, and runs
+            // after the free local checks so a missing clip does not surface as a Google error.
             var wrongChannel = await CheckChannelAsync(service, ct);
             if (wrongChannel is not null)
                 return Fail(wrongChannel);
@@ -127,7 +129,7 @@ public sealed class YouTubeConnector(
         SupportsScheduling: true,
         SupportsThreads: false,
         SupportedMediaTypes: ["video/mp4", "video/quicktime"],
-        // ...but accepting the video costs a rationed daily quota, so the handover is paced.
+        // ...but each upload spends a call from a rationed daily bucket, so the handover is paced.
         RequiresPacedHandover: true
     );
 

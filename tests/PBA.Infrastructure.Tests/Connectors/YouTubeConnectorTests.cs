@@ -73,8 +73,8 @@ public class YouTubeConnectorTests : IDisposable
         Assert.True(capabilities.RequiresPacedHandover);
     }
 
-    // YouTube rejects a publish time already gone by. Finding that out from the API costs the 1,600
-    // quota units of the attempt, and on a launch day those are the units the long-form needs.
+    // YouTube rejects a publish time already gone by. Finding that out from the API still spends one
+    // of the day's videos.insert calls, and on a launch day that may be the call the long-form needs.
     [Fact]
     public async Task Publish_WithAPublishTimeAlreadyPast_FailsBeforeSpendingQuota()
     {
