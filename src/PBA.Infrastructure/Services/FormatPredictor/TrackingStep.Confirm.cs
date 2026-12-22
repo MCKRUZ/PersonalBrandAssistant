@@ -43,8 +43,8 @@ public sealed partial class TrackingStep
             if (outcome.Returned.TryGetValue(video.VideoId, out var details))
             {
                 // Every column comes from this one call, so flags and text are refreshed too.
-                MarkSeen(video, run.Now);
-                await UpsertDetailsAsync(run, video, details, ct);
+                VideoRowWriter.MarkSeen(video, run.Now);
+                await VideoRowWriter.UpsertDetailsAsync(db, video, details, run.Now, run.Source, ct);
                 tally.ConfirmChecks++;
             }
             else if (outcome.Omitted.Contains(video.VideoId))
@@ -77,32 +77,6 @@ public sealed partial class TrackingStep
             tally.VideosVanished++;
             logger.LogInformation("Video {VideoId} vanished after {Misses} counted misses", video.VideoId, video.ConsecutiveMisses);
         }
-    }
-
-    private async Task UpsertDetailsAsync(RunState run, CohortVideo video, VideoDetails details, CancellationToken ct)
-    {
-        var flags = await db.CohortVideoFlags.FindAsync([video.Id], ct);
-        if (flags is null)
-        {
-            flags = new CohortVideoFlags { CohortVideoId = video.Id, CategoryId = details.CategoryId };
-            db.CohortVideoFlags.Add(flags);
-        }
-
-        flags.MadeForKids = details.MadeForKids;
-        flags.CategoryId = details.CategoryId;
-        flags.RefreshedAt = run.Now;
-        flags.Source = run.Source;
-
-        var text = await db.CohortVideoText.FindAsync([video.Id], ct);
-        if (text is null)
-        {
-            text = new CohortVideoText { CohortVideoId = video.Id, Title = details.Title };
-            db.CohortVideoText.Add(text);
-        }
-
-        text.Title = details.Title;
-        text.RefreshedAt = run.Now;
-        text.Source = run.Source;
     }
 
     private bool StoppedShared(RunState run, string? stopCode)

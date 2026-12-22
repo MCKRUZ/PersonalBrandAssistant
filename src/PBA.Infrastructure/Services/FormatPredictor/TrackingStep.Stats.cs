@@ -74,7 +74,7 @@ public sealed partial class TrackingStep
     // flags a shift over one hour. Later responses re-apply deadlines without re-flagging.
     private void ApplyStats(RunState run, CohortVideo video, CohortVideoMetadata? metadata, VideoStats stats)
     {
-        MarkSeen(video, run.Now);
+        VideoRowWriter.MarkSeen(video, run.Now);
         if (metadata is null)
         {
             db.CohortVideoMetadata.Add(new CohortVideoMetadata
@@ -114,15 +114,5 @@ public sealed partial class TrackingStep
             CapturedAt = run.Now, Source = run.Source,
         });
         return 1;
-    }
-
-    /// <summary>The API returned the video: it is seen and confirmed now, its absence ends and its misses reset.
-    /// LastMissAt is kept, since only a counted miss writes it.</summary>
-    private static void MarkSeen(CohortVideo video, DateTimeOffset now)
-    {
-        video.LastSeenAt = now;
-        video.LastConfirmedAt = now;
-        video.AbsentSince = null;
-        video.ConsecutiveMisses = 0;
     }
 }

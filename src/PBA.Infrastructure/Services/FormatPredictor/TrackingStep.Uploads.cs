@@ -351,7 +351,7 @@ public sealed partial class TrackingStep
         var videos = await db.CohortVideos.Where(v => videoIds.Contains(v.VideoId) && v.Source == run.Source).ToListAsync(ct);
         foreach (var video in videos.Where(v => outcome.Returned.ContainsKey(v.VideoId)))
         {
-            await UpsertDetailsAsync(run, video, outcome.Returned[video.VideoId], ct);
+            await VideoRowWriter.UpsertDetailsAsync(db, video, outcome.Returned[video.VideoId], run.Now, run.Source, ct);
             video.LastSeenAt = run.Now;
             video.LastConfirmedAt = run.Now;
             tally.DetailsWritten++;

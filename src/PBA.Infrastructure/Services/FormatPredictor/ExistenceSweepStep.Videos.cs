@@ -67,7 +67,7 @@ public sealed partial class ExistenceSweepStep
         {
             if (outcome.Returned.TryGetValue(video.VideoId, out var stats))
             {
-                MarkSeen(video, s.Now);
+                VideoRowWriter.MarkSeen(video, s.Now);
                 UpsertMetadata(s, video, metadata.GetValueOrDefault(video.Id), stats);
                 if (!capturedToday.Contains(video.Id))
                 {
@@ -151,28 +151,8 @@ public sealed partial class ExistenceSweepStep
         foreach (var video in videos.Where(v => outcome.Returned.ContainsKey(v.VideoId)))
         {
             var details = outcome.Returned[video.VideoId];
-            MarkSeen(video, s.Now);
-            var flags = await db.CohortVideoFlags.FindAsync([video.Id], ct);
-            if (flags is null)
-            {
-                flags = new CohortVideoFlags { CohortVideoId = video.Id, CategoryId = details.CategoryId };
-                db.CohortVideoFlags.Add(flags);
-            }
-
-            flags.MadeForKids = details.MadeForKids;
-            flags.CategoryId = details.CategoryId;
-            flags.RefreshedAt = s.Now;
-            flags.Source = s.Source;
-            var text = await db.CohortVideoText.FindAsync([video.Id], ct);
-            if (text is null)
-            {
-                text = new CohortVideoText { CohortVideoId = video.Id, Title = details.Title };
-                db.CohortVideoText.Add(text);
-            }
-
-            text.Title = details.Title;
-            text.RefreshedAt = s.Now;
-            text.Source = s.Source;
+            VideoRowWriter.MarkSeen(video, s.Now);
+            await VideoRowWriter.UpsertDetailsAsync(db, video, details, s.Now, s.Source, ct);
             tally.DetailsRefreshed++;
         }
 
@@ -182,13 +162,4 @@ public sealed partial class ExistenceSweepStep
     /// <summary>The older of two clocks; a missing clock (row absent) is the most overdue of all.</summary>
     private static DateTimeOffset Older(DateTimeOffset? a, DateTimeOffset? b) =>
         a is null || b is null ? DateTimeOffset.MinValue : a < b ? a.Value : b.Value;
-
-    /// <summary>Section 16's seen bookkeeping: seen and confirmed now, absence ended, misses reset, LastMissAt kept.</summary>
-    private static void MarkSeen(CohortVideo video, DateTimeOffset now)
-    {
-        video.LastSeenAt = now;
-        video.LastConfirmedAt = now;
-        video.AbsentSince = null;
-        video.ConsecutiveMisses = 0;
-    }
 }

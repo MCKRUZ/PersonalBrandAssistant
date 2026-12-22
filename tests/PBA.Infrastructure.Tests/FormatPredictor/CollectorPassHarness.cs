@@ -43,6 +43,14 @@ internal sealed class CollectorPassHarness : IAsyncDisposable
         services.AddSingleton<TimeProvider>(Clock);
         services.RemoveAll<IOptionsMonitor<FormatPredictorOptions>>();
         services.AddSingleton<IOptionsMonitor<FormatPredictorOptions>>(Options);
+        // The production pacer waits with Task.Delay on the TimeProvider; TestClock has no timers, so a pass over
+        // the per-minute limit would never return. The same pacer, with a wait that advances the test clock.
+        services.RemoveAll<PerMinutePacer>();
+        services.AddSingleton(new PerMinutePacer(Options, Clock, (wait, _) =>
+        {
+            Clock.Advance(wait);
+            return Task.CompletedTask;
+        }));
         services.RemoveAll<IPublicChannelDataSource>();
         services.AddScoped<IPublicChannelDataSource>(sp => new MeteredPublicChannelDataSource(Recording,
             sp.GetRequiredService<IQuotaGuard>(), sp.GetRequiredService<PerMinutePacer>(),
