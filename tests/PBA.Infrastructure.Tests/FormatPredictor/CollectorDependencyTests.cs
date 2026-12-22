@@ -40,9 +40,12 @@ public class CollectorDependencyTests
     public void Collector_IsOnlyHostedServiceDependingOnDataSource()
     {
         var takers = ProductionAssemblies.SelectMany(a => a.GetTypes()).Where(TakesDataSource).ToHashSet();
-        HashSet<Type> expected = [.. Wrappers, typeof(DiscoveryStep), typeof(TrackingStep), typeof(EnrolmentEvaluator)];
+        HashSet<Type> expected =
+            [.. Wrappers, typeof(DiscoveryStep), typeof(TrackingStep), typeof(ExistenceSweepStep), typeof(EnrolmentEvaluator)];
         Assert.Contains(typeof(DiscoveryStep), takers);
         Assert.Contains(typeof(TrackingStep), takers);
+        Assert.Contains(typeof(ExistenceSweepStep), takers);
+        Assert.DoesNotContain(typeof(ChannelVanishRule), takers);
         Assert.Contains(typeof(EnrolmentEvaluator), takers);
         Assert.Equal(expected, takers);
         Assert.All(takers.Except(Wrappers), t => Assert.True(typeof(ICollectorStep).IsAssignableFrom(t), t.Name));
@@ -65,11 +68,13 @@ public class CollectorDependencyTests
         Assert.Single(services, d => d.ServiceType == typeof(VideoSettler));
         Assert.Single(services, d => d.ServiceType == typeof(ChannelVanishRule));
 
-        // Registration order is run order: discovery, tracking, then enrolment (resolved through its factory).
+        // Registration order is run order: discovery, tracking, existence sweep, then enrolment (resolved through
+        // its factory). CollectorStepOrderTests resolves the instances.
         var steps = services.Where(d => d.ServiceType == typeof(ICollectorStep)).ToList();
-        Assert.Equal(3, steps.Count);
-        Assert.Equal([typeof(DiscoveryStep), typeof(TrackingStep)], steps.Take(2).Select(d => d.ImplementationType));
-        Assert.NotNull(steps[2].ImplementationFactory);
+        Assert.Equal(4, steps.Count);
+        Assert.Equal([typeof(DiscoveryStep), typeof(TrackingStep), typeof(ExistenceSweepStep)],
+            steps.Take(3).Select(d => d.ImplementationType));
+        Assert.NotNull(steps[3].ImplementationFactory);
     }
 
     [Fact]

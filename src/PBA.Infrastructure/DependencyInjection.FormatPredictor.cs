@@ -47,11 +47,12 @@ public static partial class DependencyInjection
         // Scoped: the collector resolves it once per pass inside a scope.
         services.AddScoped<IPublicChannelDataSource>(PublicChannelDataSourceFactory.Create);
 
-        // Collector steps run in this order within each pass.
+        // Collector steps run in this order within each pass: discovery, tracking, existence sweep, enrolment.
         services.AddScoped<ICollectorStep, DiscoveryStep>();
         services.AddScoped<VideoSettler>();
         services.AddScoped<ChannelVanishRule>();
         services.AddScoped<ICollectorStep, TrackingStep>();
+        services.AddScoped<ICollectorStep, ExistenceSweepStep>();
         services.AddScoped<EnrolmentEvaluator>();
         services.AddScoped<ICollectorStep>(sp => sp.GetRequiredService<EnrolmentEvaluator>());
         services.AddHostedService<FormatPredictorCollectorService>();
