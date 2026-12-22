@@ -23,6 +23,9 @@ public static partial class DependencyInjection
         services.AddFormatPredictorOptions(configuration);
         services.AddSingleton<IQuotaGuard, QuotaGuard>();
 
+        // Singleton: the per-minute window spans passes.
+        services.AddSingleton<PerMinutePacer>();
+
         // Built on first resolve, which only happens when Source = Fixture and a collector pass asks for the
         // data source. Its channels answer the seeded format queries, ten per distinct query, so every
         // stratum can find candidates in fixture mode.

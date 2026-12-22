@@ -46,6 +46,33 @@ public class FormatPredictorCompositionTests
         Assert.Equal((QuotaBucket.Shared, QuotaCallOutcome.Succeeded, DataSource.Fixture), (row.Bucket, row.Outcome, row.Source));
     }
 
+    // The data source is built per pass, so a pacer it owned would forget the last minute every pass.
+    [Fact]
+    public async Task Composition_PacerIsOneSingleton_SharedByEveryPassScope()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<TimeProvider>(new TestClock(Now));
+        services.AddSingleton<IHostEnvironment>(new TestHostEnvironment("Development"));
+        services.AddSingleton<IDbContextFactory<ApplicationDbContext>>(new InMemoryContextFactory());
+        services.AddFormatPredictorDependencies(Configuration(new() { ["FormatPredictor:Source"] = "Fixture" }));
+        await using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+        await using var first = provider.CreateAsyncScope();
+        await using var second = provider.CreateAsyncScope();
+
+        Assert.Same(first.ServiceProvider.GetRequiredService<PerMinutePacer>(),
+            second.ServiceProvider.GetRequiredService<PerMinutePacer>());
+        foreach (var scope in new[] { first, second })
+        {
+            var metered = Assert.IsType<MeteredPublicChannelDataSource>(
+                scope.ServiceProvider.GetRequiredService<IPublicChannelDataSource>());
+            Assert.IsType<FixturePublicChannelDataSource>(metered.Inner);
+        }
+
+        var pacer = Assert.Single(services, d => d.ServiceType == typeof(PerMinutePacer));
+        Assert.Equal(ServiceLifetime.Singleton, pacer.Lifetime);
+    }
+
     [Fact]
     public void Composition_NoUnwrappedLiveSourceRegistered()
     {

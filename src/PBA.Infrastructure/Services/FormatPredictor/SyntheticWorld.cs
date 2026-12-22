@@ -4,9 +4,10 @@ namespace PBA.Infrastructure.Services.FormatPredictor;
 
 /// <summary>
 /// A seeded, deterministic generator of obviously fake <c>FIXTURE_</c> channels: the only data any test
-/// or pre-approval run sees. Views are held internally so the view-blindness test can vary them, even
-/// though <c>IPublicChannelDataSource</c> never exposes them. Time-dependent facts (whether a channel
-/// exists, which uploads are public) are not stored: the fixture source derives them from its clock.
+/// or pre-approval run sees. Each video holds a final view count and a growth curve; the fixture source
+/// reports views only through <c>GetVideoStatsAsync</c>, and the view-blindness test varies them to prove
+/// discovery and enrolment never depend on them. Time-dependent facts (whether a channel exists, which
+/// uploads are public, current views) are not stored: the fixture source derives them from its clock.
 /// Subscribers are reported exactly as configured, without the live API's rounding.
 /// </summary>
 public sealed class SyntheticWorld
@@ -15,6 +16,7 @@ public sealed class SyntheticWorld
 
     private readonly IReadOnlyDictionary<string, SyntheticChannel> _byChannelId;
     private readonly IReadOnlyDictionary<string, SyntheticChannel> _byPlaylistId;
+    private readonly IReadOnlyDictionary<string, (SyntheticChannel Channel, SyntheticVideo Video)> _byVideoId;
 
     private SyntheticWorld(IReadOnlyList<SyntheticChannel> channels, int seed)
     {
@@ -22,6 +24,8 @@ public sealed class SyntheticWorld
         Channels = channels;
         _byChannelId = channels.ToDictionary(c => c.ChannelId, StringComparer.Ordinal);
         _byPlaylistId = channels.ToDictionary(c => c.UploadsPlaylistId, StringComparer.Ordinal);
+        _byVideoId = channels.SelectMany(c => c.Uploads.Select(v => (Channel: c, Video: v)))
+            .ToDictionary(p => p.Video.VideoId, StringComparer.Ordinal);
     }
 
     /// <summary>Logged by tests so a failure can be reproduced.</summary>
@@ -41,8 +45,11 @@ public sealed class SyntheticWorld
         // Views draw from their own stream, so changing them never shifts any other trait.
         var traits = new Random(spec.Seed);
         var views = new Random(unchecked(spec.Seed * 31 + 7));
+
+        // New slice 3 traits: own stream, so slice 2 draws never move.
+        var extras = new Random(unchecked(spec.Seed * 53 + 19));
         var channels = Enumerable.Range(0, spec.ChannelCount)
-            .Select(i => SyntheticChannelGenerator.Generate(spec, i, traits, views))
+            .Select(i => SyntheticChannelGenerator.Generate(spec, i, traits, views, extras))
             .ToList();
         return FromChannels(channels, spec.Seed);
     }
@@ -65,6 +72,7 @@ public sealed class SyntheticWorld
     /// <summary>
     /// Twin world for the view-blindness test: everything identical except each video's Views, multiplied
     /// by a factor in [0, 1000] drawn from Random(viewSeed), with roughly zeroFraction of videos set to 0.
+    /// Only the final count is scaled; the growth curve's shape is kept.
     /// </summary>
     public SyntheticWorld WithScaledViews(int viewSeed, double zeroFraction)
     {
@@ -92,6 +100,9 @@ public sealed class SyntheticWorld
     public SyntheticChannel? FindByUploadsPlaylist(string uploadsPlaylistId) =>
         _byPlaylistId.GetValueOrDefault(uploadsPlaylistId);
 
+    public (SyntheticChannel Channel, SyntheticVideo Video)? FindVideo(string videoId) =>
+        _byVideoId.TryGetValue(videoId, out var found) ? found : null;
+
     private static void Validate(IReadOnlyList<SyntheticChannel> channels)
     {
         var channelIds = new HashSet<string>(StringComparer.Ordinal);
@@ -104,7 +115,26 @@ public sealed class SyntheticWorld
             foreach (var video in channel.Uploads)
             {
                 Require(video.VideoId, videoIds, "video");
+                RequireValidTraits(video);
             }
+        }
+    }
+
+    private static void RequireValidTraits(SyntheticVideo video)
+    {
+        if (video.GrowthTauDays <= 0)
+        {
+            throw new ArgumentException($"Synthetic video '{video.VideoId}' needs a positive GrowthTauDays.");
+        }
+
+        if (video.DurationSeconds < 0)
+        {
+            throw new ArgumentException($"Synthetic video '{video.VideoId}' has a negative DurationSeconds.");
+        }
+
+        if (video.VanishedAt <= video.PublishedAt)
+        {
+            throw new ArgumentException($"Synthetic video '{video.VideoId}' must vanish after it is published.");
         }
     }
 

@@ -25,7 +25,7 @@ public class FormatPredictorArchitectureTests
     [
         typeof(IPublicChannelDataSource), typeof(IQuotaGuard), typeof(PublicChannelErrorCodes),
         typeof(SearchRequest), typeof(SearchPage), typeof(SearchHit), typeof(ChannelFacts),
-        typeof(UploadsPage), typeof(UploadItem),
+        typeof(UploadsPage), typeof(UploadItem), typeof(VideoStats), typeof(VideoDetails),
         typeof(FormatPredictorOptions), typeof(FormatPredictorQuotaOptions), typeof(FormatPredictorRetentionOptions),
         typeof(FormatPredictorEnrolmentOptions), typeof(FormatPredictorDiscoveryOptions),
         typeof(FormatPredictorTrackingOptions),
