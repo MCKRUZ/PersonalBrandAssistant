@@ -40,8 +40,9 @@ public class CollectorDependencyTests
     public void Collector_IsOnlyHostedServiceDependingOnDataSource()
     {
         var takers = ProductionAssemblies.SelectMany(a => a.GetTypes()).Where(TakesDataSource).ToHashSet();
-        HashSet<Type> expected = [.. Wrappers, typeof(DiscoveryStep), typeof(EnrolmentEvaluator)];
+        HashSet<Type> expected = [.. Wrappers, typeof(DiscoveryStep), typeof(TrackingStep), typeof(EnrolmentEvaluator)];
         Assert.Contains(typeof(DiscoveryStep), takers);
+        Assert.Contains(typeof(TrackingStep), takers);
         Assert.Contains(typeof(EnrolmentEvaluator), takers);
         Assert.Equal(expected, takers);
         Assert.All(takers.Except(Wrappers), t => Assert.True(typeof(ICollectorStep).IsAssignableFrom(t), t.Name));
@@ -58,9 +59,17 @@ public class CollectorDependencyTests
             .Where(t => t is not null && t != typeof(FormatPredictorCollectorService) && TakesCollectorDependency(t))
             .ToList();
         Assert.Empty(offenders);
-        Assert.All(services.Where(d => d.ServiceType == typeof(ICollectorStep) || d.ServiceType == typeof(EnrolmentEvaluator)),
+        Assert.All(services.Where(d => d.ServiceType == typeof(ICollectorStep) || d.ServiceType == typeof(EnrolmentEvaluator)
+                || d.ServiceType == typeof(VideoSettler) || d.ServiceType == typeof(ChannelVanishRule)),
             d => Assert.Equal(ServiceLifetime.Scoped, d.Lifetime));
-        Assert.Equal(2, services.Count(d => d.ServiceType == typeof(ICollectorStep)));
+        Assert.Single(services, d => d.ServiceType == typeof(VideoSettler));
+        Assert.Single(services, d => d.ServiceType == typeof(ChannelVanishRule));
+
+        // Registration order is run order: discovery, tracking, then enrolment (resolved through its factory).
+        var steps = services.Where(d => d.ServiceType == typeof(ICollectorStep)).ToList();
+        Assert.Equal(3, steps.Count);
+        Assert.Equal([typeof(DiscoveryStep), typeof(TrackingStep)], steps.Take(2).Select(d => d.ImplementationType));
+        Assert.NotNull(steps[2].ImplementationFactory);
     }
 
     [Fact]

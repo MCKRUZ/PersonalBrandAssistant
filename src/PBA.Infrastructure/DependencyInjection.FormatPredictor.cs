@@ -49,6 +49,9 @@ public static partial class DependencyInjection
 
         // Collector steps run in this order within each pass.
         services.AddScoped<ICollectorStep, DiscoveryStep>();
+        services.AddScoped<VideoSettler>();
+        services.AddScoped<ChannelVanishRule>();
+        services.AddScoped<ICollectorStep, TrackingStep>();
         services.AddScoped<EnrolmentEvaluator>();
         services.AddScoped<ICollectorStep>(sp => sp.GetRequiredService<EnrolmentEvaluator>());
         services.AddHostedService<FormatPredictorCollectorService>();
