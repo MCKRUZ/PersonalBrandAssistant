@@ -40,8 +40,9 @@ public class CollectorDependencyTests
     public void Collector_IsOnlyHostedServiceDependingOnDataSource()
     {
         var takers = ProductionAssemblies.SelectMany(a => a.GetTypes()).Where(TakesDataSource).ToHashSet();
-        HashSet<Type> expected = [.. Wrappers, typeof(DiscoveryStep)];
+        HashSet<Type> expected = [.. Wrappers, typeof(DiscoveryStep), typeof(EnrolmentEvaluator)];
         Assert.Contains(typeof(DiscoveryStep), takers);
+        Assert.Contains(typeof(EnrolmentEvaluator), takers);
         Assert.Equal(expected, takers);
         Assert.All(takers.Except(Wrappers), t => Assert.True(typeof(ICollectorStep).IsAssignableFrom(t), t.Name));
 
@@ -57,8 +58,9 @@ public class CollectorDependencyTests
             .Where(t => t is not null && t != typeof(FormatPredictorCollectorService) && TakesCollectorDependency(t))
             .ToList();
         Assert.Empty(offenders);
-        Assert.All(services.Where(d => d.ServiceType == typeof(ICollectorStep)),
+        Assert.All(services.Where(d => d.ServiceType == typeof(ICollectorStep) || d.ServiceType == typeof(EnrolmentEvaluator)),
             d => Assert.Equal(ServiceLifetime.Scoped, d.Lifetime));
+        Assert.Equal(2, services.Count(d => d.ServiceType == typeof(ICollectorStep)));
     }
 
     [Fact]

@@ -46,6 +46,8 @@ public static partial class DependencyInjection
 
         // Collector steps run in this order within each pass.
         services.AddScoped<ICollectorStep, DiscoveryStep>();
+        services.AddScoped<EnrolmentEvaluator>();
+        services.AddScoped<ICollectorStep>(sp => sp.GetRequiredService<EnrolmentEvaluator>());
         services.AddHostedService<FormatPredictorCollectorService>();
 
         // Retention runs whether or not the feature is enabled.

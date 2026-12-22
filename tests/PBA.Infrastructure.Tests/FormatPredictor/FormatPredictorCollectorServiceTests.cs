@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using PBA.Application.Common.Interfaces;
 using PBA.Domain.Common;
 using PBA.Domain.Entities.FormatPredictor;
+using PBA.Domain.Enums;
 using PBA.Infrastructure.Configuration;
 using PBA.Infrastructure.Data;
 using PBA.Infrastructure.Services.FormatPredictor;
@@ -56,14 +57,16 @@ public class FormatPredictorCollectorServiceTests
         db.SaveChanges();
     }
 
-    private void SeedFormat()
+    private Guid SeedFormat()
     {
         using var db = _factory.CreateDbContext();
-        db.FormatDefinitions.Add(new FormatDefinition
+        var format = new FormatDefinition
         {
             Key = "a", Name = "A", Description = "A", IsActive = true, CreatedAt = Now, SearchQueries = ["a query"],
-        });
+        };
+        db.FormatDefinitions.Add(format);
         db.SaveChanges();
+        return format.Id;
     }
 
     [Fact]
@@ -101,7 +104,17 @@ public class FormatPredictorCollectorServiceTests
     public async Task Collector_Enabled_RunsDiscoveryThenEnrolment()
     {
         SeedRetentionRun(Now);
-        SeedFormat();
+        var stratum = SeedFormat();
+        using (var db = _factory.CreateDbContext())
+        {
+            db.CohortChannels.Add(new CohortChannel
+            {
+                ChannelId = "FIXTURE_UCfound", StratumFormatId = stratum, FirstFoundAt = Now.AddDays(-1),
+                Status = CohortStatus.Candidate, Source = DataSource.Fixture,
+            });
+            db.SaveChanges();
+        }
+
         _source.OnSearch = _ =>
         {
             _calls.Add("search");
@@ -112,11 +125,13 @@ public class FormatPredictorCollectorServiceTests
             _calls.Add("channels");
             return Task.FromResult(Result<IReadOnlyList<ChannelFacts>>.Success([]));
         };
-        await using var provider = Build(typeof(DiscoveryStep), typeof(ChannelsLookupStep));
+        await using var provider = Build(typeof(DiscoveryStep), typeof(EnrolmentEvaluator));
 
         Assert.Equal(CollectorPassOutcome.Ran, await Collector(provider).RunPassAsync(default));
 
         Assert.Equal(["search", "channels"], _calls);
+        using var check = _factory.CreateDbContext();
+        Assert.Single(check.EnrolmentDecisions);
     }
 
     [Fact]
