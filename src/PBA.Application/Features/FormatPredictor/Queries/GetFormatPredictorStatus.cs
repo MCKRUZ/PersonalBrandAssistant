@@ -91,7 +91,7 @@ public static class GetFormatPredictorStatus
         {
             var channels = await db.CohortChannels.AsNoTracking()
                 .Where(c => c.Source == source)
-                .Select(c => new ChannelRow(c.Id, c.StratumFormatId, c.Status))
+                .Select(c => new ChannelRow(c.Id, c.StratumFormatId, c.Status, c.EnrolledAt))
                 .ToListAsync(ct);
             var rejectedIds = channels.Where(c => c.Status == CohortStatus.Rejected).Select(c => c.Id).ToList();
             var latest = (await db.EnrolmentDecisions.AsNoTracking()
@@ -113,7 +113,7 @@ public static class GetFormatPredictorStatus
                     .ToList();
                 return new StratumCountsDto(f.Id, f.Key, f.Name, f.IsActive, target,
                     Count(mine, CohortStatus.Candidate), Count(mine, CohortStatus.Deferred),
-                    Count(mine, CohortStatus.Enrolled), Count(mine, CohortStatus.Vanished),
+                    mine.Count(r => r.EnrolledAt != null), mine.Count(r => r.Status == CohortStatus.Vanished && r.EnrolledAt == null),
                     buckets.Count, ByRule(buckets));
             })];
 
@@ -156,6 +156,6 @@ public static class GetFormatPredictorStatus
                 run is null ? new Dictionary<string, int>() : new Dictionary<string, int>(run.DeletedByTable));
         }
 
-        private sealed record ChannelRow(Guid Id, Guid StratumFormatId, CohortStatus Status);
+        private sealed record ChannelRow(Guid Id, Guid StratumFormatId, CohortStatus Status, DateTimeOffset? EnrolledAt);
     }
 }

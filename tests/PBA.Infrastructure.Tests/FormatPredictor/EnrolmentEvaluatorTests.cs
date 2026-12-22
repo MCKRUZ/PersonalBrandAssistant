@@ -212,6 +212,27 @@ public class EnrolmentEvaluatorTests
     }
 
     [Fact]
+    public async Task Enrolment_VanishedEnrolledChannel_FreesNoSlot()
+    {
+        _h.Configure(new FormatPredictorEnrolmentOptions { StratumTarget = 2 });
+        var world = SyntheticWorld.FromChannels([Channel("a"), Channel("b"), Channel("c")]);
+        _h.SeedCandidates(SyntheticWorld.FromChannels([Channel("a"), Channel("b")]));
+        await _h.RunAsync(_h.Fixture(world));
+        Assert.All(new[] { "a", "b" }, id => Assert.Equal(CohortStatus.Enrolled, _h.Row($"FIXTURE_UC{id}").Status));
+        await using (var db = _h.Factory.CreateDbContext())
+        {
+            (await db.CohortChannels.SingleAsync(c => c.ChannelId == "FIXTURE_UCa")).Status = CohortStatus.Vanished;
+            await db.SaveChangesAsync();
+        }
+
+        _h.Seed(Candidate("FIXTURE_UCc"));
+        await _h.RunAsync(_h.Fixture(world));
+
+        var decision = Assert.Single(_h.Decisions("FIXTURE_UCc"));
+        Assert.Equal(EnrolmentRejectionLabel.StratumFull, EnrolmentRejectionLabel.Of(decision.Outcome, decision.Reasons));
+    }
+
+    [Fact]
     public async Task Evaluator_ChannelDisappears_Vanished_StaysInCounts()
     {
         var world = SyntheticWorld.FromChannels([Channel("a", uploads: 2, firstUploadDaysAgo: 10, vanishedAt: Start.AddDays(3))]);

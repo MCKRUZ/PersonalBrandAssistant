@@ -38,6 +38,7 @@ public class GetFormatPredictorStatusHandlerTests
     {
         ChannelId = (source == DataSource.Fixture ? "FIXTURE_UC" : "UC") + Interlocked.Increment(ref _channelNumber),
         StratumFormatId = stratum, Status = status, FirstFoundAt = Now.AddDays(-3), Source = source,
+        EnrolledAt = status == CohortStatus.Enrolled ? Now.AddDays(-2) : null,
     };
 
     /// <summary>Rules before the first failed one passed, the failed ones failed, the rest were not evaluated.</summary>
@@ -143,6 +144,24 @@ public class GetFormatPredictorStatusHandlerTests
         Assert.Equal(GetFormatPredictorStatus.CountsLabel, status.CountsLabel);
         Assert.Empty(status.Warnings);
         Assert.Equal(6, await db.QuotaLedgerEntries.CountAsync());
+    }
+
+    [Fact]
+    public async Task Handle_EnrolledThenVanished_CountsEnrolledNotVanished()
+    {
+        await using var db = CreateContext();
+        var format = Format("a");
+        db.FormatDefinitions.Add(format);
+        var enrolledThenVanished = Channel(format.Id, CohortStatus.Vanished);
+        enrolledThenVanished.EnrolledAt = Now.AddDays(-2);
+        db.CohortChannels.AddRange(
+            Channel(format.Id, CohortStatus.Enrolled), enrolledThenVanished, Channel(format.Id, CohortStatus.Vanished));
+        await db.SaveChangesAsync();
+
+        var status = await RunAsync(db, Settings(), Healthy());
+
+        var s = Assert.Single(status.Strata);
+        Assert.Equal((2, 1), (s.Enrolled, s.Vanished));
     }
 
     [Fact]

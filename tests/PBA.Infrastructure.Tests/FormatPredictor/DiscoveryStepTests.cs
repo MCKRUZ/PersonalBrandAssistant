@@ -58,7 +58,7 @@ public class DiscoveryStepTests
     private static CohortChannel Enrolled(Guid formatId, string channelId, DataSource source = DataSource.Fixture) => new()
     {
         ChannelId = channelId, StratumFormatId = formatId, Status = CohortStatus.Enrolled, FirstFoundAt = Now.AddDays(-3),
-        Source = source,
+        EnrolledAt = Now.AddDays(-2), Source = source,
     };
 
     [Fact]
@@ -279,6 +279,25 @@ public class DiscoveryStepTests
         await RunAsync(stratumTarget: 2);
 
         Assert.Equal(["a query"], queries);
+    }
+
+    [Fact]
+    public async Task Discovery_VanishedEnrolledChannel_StillFillsStratum()
+    {
+        var a = Format("a");
+        var vanished = Enrolled(a.Id, "FIXTURE_UC2");
+        vanished.Status = CohortStatus.Vanished;
+        Seed(a, Enrolled(a.Id, "FIXTURE_UC1"), vanished);
+        var queries = new List<string>();
+        _source.OnSearch = r =>
+        {
+            queries.Add(r.Query);
+            return Task.FromResult(Page(null));
+        };
+
+        await RunAsync(stratumTarget: 2);
+
+        Assert.Empty(queries);
     }
 
     private sealed class FailFirstSave : SaveChangesInterceptor
