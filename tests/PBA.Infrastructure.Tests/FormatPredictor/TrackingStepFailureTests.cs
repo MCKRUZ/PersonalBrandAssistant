@@ -61,16 +61,16 @@ public class TrackingStepFailureTests
     // the returned channel's refresh in the first channel check phase.
     private sealed class ThrowOnFirstChannelMetadataRead : IMaterializationInterceptor
     {
-        private bool _thrown;
+        public bool Thrown { get; private set; }
 
         public object InitializedInstance(MaterializationInterceptionData materializationData, object entity)
         {
-            if (entity is not CohortChannelMetadata || _thrown)
+            if (entity is not CohortChannelMetadata || Thrown)
             {
                 return entity;
             }
 
-            _thrown = true;
+            Thrown = true;
             throw new InvalidOperationException("simulated metadata read failure");
         }
     }
@@ -170,8 +170,10 @@ public class TrackingStepFailureTests
             AbsentSince = yesterday, LastChannelCheckOn = QuotaDay.For(yesterday),
         });
 
-        await _h.RunAsync(_h.Fixture(world),
-            _h.Factory.CreateDbContext(b => b.AddInterceptors(new ThrowOnFirstChannelMetadataRead())));
+        var failure = new ThrowOnFirstChannelMetadataRead();
+        await _h.RunAsync(_h.Fixture(world), _h.Factory.CreateDbContext(b => b.AddInterceptors(failure)));
+
+        Assert.True(failure.Thrown, "the staging failure never fired, so this test proves nothing");
 
         Assert.Equal(ReadingStatus.Missing, _h.Outcome(late.VideoId, 7)?.Status);
         Assert.Equal(ReadingStatus.Missing, _h.Outcome(late.VideoId, 14)?.Status);
