@@ -7,6 +7,7 @@ using PBA.Application.Features.FormatPredictor.Queries;
 using PBA.Application.Features.FormatPredictor.Retention;
 using PBA.Domain.Entities.FormatPredictor;
 using PBA.Domain.Enums;
+using PBA.Infrastructure.Configuration;
 using PBA.Infrastructure.Data;
 using Xunit;
 
@@ -16,25 +17,27 @@ namespace PBA.Application.Tests.FormatPredictor;
 // labels, the review would be against wrong numbers, so it is checked against both conventions here.
 public class GetFormatPredictorStatusHandlerTests
 {
-    private static readonly DateOnly Today = new(2026, 7, 1);
-    private static readonly DateTimeOffset Now = new(2026, 7, 1, 19, 0, 0, TimeSpan.Zero);
+    internal static readonly DateOnly Today = new(2026, 7, 1);
+    internal static readonly DateTimeOffset Now = new(2026, 7, 1, 19, 0, 0, TimeSpan.Zero);
+    internal static readonly DateTimeOffset TodayStartedAt = new(2026, 7, 1, 7, 0, 0, TimeSpan.Zero); // Pacific midnight
 
-    private static ApplicationDbContext CreateContext() =>
+    internal static ApplicationDbContext CreateContext() =>
         new(new DbContextOptionsBuilder<ApplicationDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
 
-    private static FormatPredictorSettingsView Settings(bool enabled = true, FormatPredictorSource source = FormatPredictorSource.Fixture,
+    internal static FormatPredictorSettingsView Settings(bool enabled = true, FormatPredictorSource source = FormatPredictorSource.Fixture,
         bool approved = false, bool hasReference = false, bool confirmRevoked = false) =>
-        new(enabled, approved, hasReference, confirmRevoked, source, Today, 4000, 90, 5000, 50);
+        new(enabled, approved, hasReference, confirmRevoked, source, Today, 4000, 90, 5000, 50,
+            Now, TodayStartedAt, new FormatPredictorTrackingOptions().ToThresholds());
 
-    private static RetentionHealthVerdict Healthy(RetentionRun? run = null) =>
+    internal static RetentionHealthVerdict Healthy(RetentionRun? run = null) =>
         new(true, null, run ?? new RetentionRun { StartedAt = Now.AddHours(-1), CompletedAt = Now.AddHours(-1) });
 
-    private static FormatDefinition Format(string key, bool active = true) =>
+    internal static FormatDefinition Format(string key, bool active = true) =>
         new() { Key = key, Name = key.ToUpperInvariant(), Description = key, IsActive = active, CreatedAt = Now };
 
     private static int _channelNumber;
 
-    private static CohortChannel Channel(Guid stratum, CohortStatus status, DataSource source = DataSource.Fixture) => new()
+    internal static CohortChannel Channel(Guid stratum, CohortStatus status, DataSource source = DataSource.Fixture) => new()
     {
         ChannelId = (source == DataSource.Fixture ? "FIXTURE_UC" : "UC") + Interlocked.Increment(ref _channelNumber),
         StratumFormatId = stratum, Status = status, FirstFoundAt = Now.AddDays(-3), Source = source,
@@ -58,11 +61,11 @@ public class GetFormatPredictorStatusHandlerTests
         };
     }
 
-    private static QuotaLedgerEntry Ledger(QuotaBucket bucket, int units, QuotaCallOutcome outcome, DateOnly day,
+    internal static QuotaLedgerEntry Ledger(QuotaBucket bucket, int units, QuotaCallOutcome outcome, DateOnly day,
         DataSource source = DataSource.Fixture) =>
         new() { QuotaDay = day, Bucket = bucket, Method = "test", Units = units, Source = source, Outcome = outcome, At = Now };
 
-    private static async Task<FormatPredictorStatusDto> RunAsync(ApplicationDbContext db, FormatPredictorSettingsView s, RetentionHealthVerdict v)
+    internal static async Task<FormatPredictorStatusDto> RunAsync(ApplicationDbContext db, FormatPredictorSettingsView s, RetentionHealthVerdict v)
     {
         var settings = new Mock<IFormatPredictorSettingsReader>();
         settings.Setup(r => r.Read()).Returns(s);
@@ -126,7 +129,7 @@ public class GetFormatPredictorStatusHandlerTests
         Assert.Equal((2, 1, 3, 1), (sa.Candidates, sa.Deferred, sa.Enrolled, sa.Vanished));
         Assert.Equal(new RejectedByRuleDto(1, 1, 1, 1, 1, 2, 1, 0), sa.RejectedByRule);
         Assert.Equal(8, sa.RejectedTotal);
-        Assert.Equal(new StratumCountsDto(b.Id, "b", "B", true, 50, 0, 0, 0, 0, 0, new RejectedByRuleDto(0, 0, 0, 0, 0, 0, 0, 0)),
+        Assert.Equal(new StratumCountsDto(b.Id, "b", "B", true, 50, 0, 0, 0, 0, 0, 0, new RejectedByRuleDto(0, 0, 0, 0, 0, 0, 0, 0)),
             status.Strata[1]);
         Assert.All(status.Strata, x => Assert.Equal(50, x.Target));
 
@@ -162,6 +165,40 @@ public class GetFormatPredictorStatusHandlerTests
 
         var s = Assert.Single(status.Strata);
         Assert.Equal((2, 1), (s.Enrolled, s.Vanished));
+    }
+
+    // A channel that enrolled and later vanished is still part of the sample's history; the owner needs to see
+    // how many there are without them hiding inside Enrolled or inflating the never-enrolled Vanished count.
+    [Fact]
+    public async Task Handle_EnrolledThenVanished_CountedInOwnField()
+    {
+        await using var db = CreateContext();
+        var format = Format("a");
+        db.FormatDefinitions.Add(format);
+        var enrolledThenVanished = Channel(format.Id, CohortStatus.Vanished);
+        enrolledThenVanished.EnrolledAt = Now.AddDays(-2);
+        db.CohortChannels.AddRange(Channel(format.Id, CohortStatus.Enrolled), Channel(format.Id, CohortStatus.Enrolled),
+            enrolledThenVanished, Channel(format.Id, CohortStatus.Vanished));
+        await db.SaveChangesAsync();
+
+        var status = await RunAsync(db, Settings(), Healthy());
+
+        var s = Assert.Single(status.Strata);
+        Assert.Equal((3, 1, 1), (s.Enrolled, s.Vanished, s.EnrolledThenVanished));
+    }
+
+    // Tracking's day-14 readings spend this bucket; the report must show it like the others, against its own ceiling.
+    [Fact]
+    public async Task Handle_QuotaReportsBatchGetStatsBucket()
+    {
+        await using var db = CreateContext();
+        db.QuotaLedgerEntries.Add(Ledger(QuotaBucket.BatchGetStats, 3, QuotaCallOutcome.Succeeded, Today));
+        await db.SaveChangesAsync();
+
+        var status = await RunAsync(db, Settings(), Healthy());
+
+        Assert.Equal(new QuotaBucketStatusDto(QuotaBucket.BatchGetStats, 3, 5000, 4997, false),
+            status.Quota.Buckets.Single(b => b.Bucket == QuotaBucket.BatchGetStats));
     }
 
     [Fact]

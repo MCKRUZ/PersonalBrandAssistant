@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using PBA.Application.Features.FormatPredictor.Queries;
 using PBA.Domain.Entities.FormatPredictor;
 using PBA.Domain.Enums;
 using PBA.Infrastructure.Configuration;
@@ -61,6 +62,26 @@ public class TrackingStepPostgresTests(ChannelAnalyticsDbFixture fixture) : ICla
         Assert.True(await check.CohortVideoFlags.AnyAsync(f => f.CohortVideoId == ids[fresh.VideoId]));
         Assert.Equal(Start, (await check.CohortVideoFlags.SingleAsync(f => f.CohortVideoId == ids[stale.VideoId])).RefreshedAt);
         Assert.Equal(Start, (await check.CohortChannels.SingleAsync(c => c.Id == channelId)).LastConfirmedAt);
+        await AssertStatusReadsOnPostgresAsync(snapshots.Count);
+    }
+
+    // The status report's tracking queries (Any subqueries, nullable comparisons) are otherwise proven only on
+    // InMemory. Run the real handler over the rows the two passes just wrote.
+    private async Task AssertStatusReadsOnPostgresAsync(int snapshotCount)
+    {
+        await using var db = fixture.CreateContext();
+        var handler = new GetFormatPredictorStatus.Handler(db, new FormatPredictorSettingsReader(_options, _clock),
+            new RetentionHealth(db, _clock));
+
+        var result = await handler.Handle(new GetFormatPredictorStatus.Query(), CancellationToken.None);
+
+        Assert.True(result.IsSuccess, string.Join("; ", result.Errors));
+        var tracking = result.Value!.Tracking;
+        Assert.Equal(4, tracking.Videos.Tracking + tracking.Videos.Finished);
+        Assert.True(tracking.Outcomes.Sum(o => o.Count) >= 2, string.Join(", ", tracking.Outcomes));
+        Assert.True(snapshotCount >= 2);
+        Assert.Equal(0, tracking.ExistenceBacklog.VideoFlags);
+        Assert.Equal(0, tracking.ExistenceBacklog.ChannelConfirmation);
     }
 
     // An enrolled channel 26 days unconfirmed; a tracked video due its day-14 reading, a tracked video past its

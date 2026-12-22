@@ -11,7 +11,7 @@ namespace PBA.Application.Features.FormatPredictor.Queries;
 
 /// <summary>
 /// Read-only report on the Format Predictor for the owner's review: gates, today's quota, retention, whether the
-/// collector would run, and per-stratum sample counts for the active source. Calls no data source, reserves no
+/// collector would run, per-stratum sample counts and the tracking block (TrackingStatusReader) for the active source. Calls no data source, reserves no
 /// quota and writes nothing. Quota is read from the ledger by the same rules as QuotaGuard, never from the guard.
 /// </summary>
 public static class GetFormatPredictorStatus
@@ -37,6 +37,7 @@ public static class GetFormatPredictorStatus
             var verdict = await retentionHealth.CheckAsync(ct);
             var quota = await ReadQuotaAsync(s, source, ct);
             var strata = await ReadStrataAsync(s.StratumTarget, source, ct);
+            var tracking = await TrackingStatusReader.ReadAsync(db, s, source, ct);
             var retention = Retention(verdict);
             var blockedBy = BlockedBy(s.Enabled, verdict);
 
@@ -54,7 +55,7 @@ public static class GetFormatPredictorStatus
             return Result<FormatPredictorStatusDto>.Success(new FormatPredictorStatusDto(
                 CountsLabel,
                 new FlagsDto(s.Enabled, s.DerivedMetricsApproved, s.HasApprovalReference, s.ConfirmApprovalRevoked, s.Source),
-                quota, retention, new CollectorHealthDto(blockedBy.Count == 0, blockedBy), strata, warnings));
+                quota, retention, new CollectorHealthDto(blockedBy.Count == 0, blockedBy), strata, tracking, warnings));
         }
 
         private async Task<QuotaStatusDto> ReadQuotaAsync(FormatPredictorSettingsView s, DataSource source, CancellationToken ct)
@@ -114,6 +115,7 @@ public static class GetFormatPredictorStatus
                 return new StratumCountsDto(f.Id, f.Key, f.Name, f.IsActive, target,
                     Count(mine, CohortStatus.Candidate), Count(mine, CohortStatus.Deferred),
                     mine.Count(r => r.EnrolledAt != null), mine.Count(r => r.Status == CohortStatus.Vanished && r.EnrolledAt == null),
+                    mine.Count(r => r.Status == CohortStatus.Vanished && r.EnrolledAt != null),
                     buckets.Count, ByRule(buckets));
             })];
 
