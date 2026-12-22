@@ -28,6 +28,7 @@ public class FormatPredictorArchitectureTests
         typeof(UploadsPage), typeof(UploadItem),
         typeof(FormatPredictorOptions), typeof(FormatPredictorQuotaOptions), typeof(FormatPredictorRetentionOptions),
         typeof(FormatPredictorEnrolmentOptions), typeof(FormatPredictorDiscoveryOptions),
+        typeof(FormatPredictorTrackingOptions),
         typeof(FormatPredictorOptionsValidator),
     ];
 
