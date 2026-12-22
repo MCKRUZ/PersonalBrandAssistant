@@ -1,0 +1,226 @@
+using Microsoft.EntityFrameworkCore;
+using Moq;
+using PBA.Application.Common.Interfaces;
+using PBA.Application.Features.FormatPredictor.Dtos;
+using PBA.Application.Features.FormatPredictor.Enrolment;
+using PBA.Application.Features.FormatPredictor.Queries;
+using PBA.Application.Features.FormatPredictor.Retention;
+using PBA.Domain.Entities.FormatPredictor;
+using PBA.Domain.Enums;
+using PBA.Infrastructure.Data;
+using Xunit;
+
+namespace PBA.Application.Tests.FormatPredictor;
+
+// The owner reviews slice 2 against this report. If it disagreed with the quota guard or with enrolment's
+// labels, the review would be against wrong numbers, so it is checked against both conventions here.
+public class GetFormatPredictorStatusHandlerTests
+{
+    private static readonly DateOnly Today = new(2026, 7, 1);
+    private static readonly DateTimeOffset Now = new(2026, 7, 1, 19, 0, 0, TimeSpan.Zero);
+
+    private static ApplicationDbContext CreateContext() =>
+        new(new DbContextOptionsBuilder<ApplicationDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+
+    private static FormatPredictorSettingsView Settings(bool enabled = true, FormatPredictorSource source = FormatPredictorSource.Fixture,
+        bool approved = false, bool hasReference = false, bool confirmRevoked = false) =>
+        new(enabled, approved, hasReference, confirmRevoked, source, Today, 4000, 90, 5000, 50);
+
+    private static RetentionHealthVerdict Healthy(RetentionRun? run = null) =>
+        new(true, null, run ?? new RetentionRun { StartedAt = Now.AddHours(-1), CompletedAt = Now.AddHours(-1) });
+
+    private static FormatDefinition Format(string key, bool active = true) =>
+        new() { Key = key, Name = key.ToUpperInvariant(), Description = key, IsActive = active, CreatedAt = Now };
+
+    private static int _channelNumber;
+
+    private static CohortChannel Channel(Guid stratum, CohortStatus status, DataSource source = DataSource.Fixture) => new()
+    {
+        ChannelId = (source == DataSource.Fixture ? "FIXTURE_UC" : "UC") + Interlocked.Increment(ref _channelNumber),
+        StratumFormatId = stratum, Status = status, FirstFoundAt = Now.AddDays(-3), Source = source,
+    };
+
+    /// <summary>Rules before the first failed one passed, the failed ones failed, the rest were not evaluated.</summary>
+    private static EnrolmentDecision Decision(Guid channelId, EnrolmentOutcome outcome, DateTimeOffset at, params EnrolmentRule[] failed)
+    {
+        var firstFailed = failed.Length == 0
+            ? -1
+            : failed.Min(r => EnrolmentRules.EvaluationOrder.ToList().IndexOf(r));
+        var reasons = EnrolmentRules.EvaluationOrder.Select((rule, i) => new EnrolmentReasonResult(rule,
+            failed.Contains(rule) ? RuleResult.Failed
+            : firstFailed >= 0 && i < firstFailed ? RuleResult.Passed
+            : RuleResult.NotEvaluated));
+        return new EnrolmentDecision
+        {
+            CohortChannelId = channelId, Outcome = outcome, DecidedAt = at, Reasons = [.. reasons],
+            RulesVersion = "test", Source = DataSource.Fixture,
+        };
+    }
+
+    private static QuotaLedgerEntry Ledger(QuotaBucket bucket, int units, QuotaCallOutcome outcome, DateOnly day,
+        DataSource source = DataSource.Fixture) =>
+        new() { QuotaDay = day, Bucket = bucket, Method = "test", Units = units, Source = source, Outcome = outcome, At = Now };
+
+    private static async Task<FormatPredictorStatusDto> RunAsync(ApplicationDbContext db, FormatPredictorSettingsView s, RetentionHealthVerdict v)
+    {
+        var settings = new Mock<IFormatPredictorSettingsReader>();
+        settings.Setup(r => r.Read()).Returns(s);
+        var health = new Mock<IRetentionHealth>();
+        health.Setup(h => h.CheckAsync(It.IsAny<CancellationToken>())).ReturnsAsync(v);
+        var result = await new GetFormatPredictorStatus.Handler(db, settings.Object, health.Object)
+            .Handle(new GetFormatPredictorStatus.Query(), CancellationToken.None);
+        Assert.True(result.IsSuccess);
+        return result.Value!;
+    }
+
+    private static void AddRejected(ApplicationDbContext db, Guid stratum, params EnrolmentRule[] failed)
+    {
+        var channel = Channel(stratum, CohortStatus.Rejected);
+        db.CohortChannels.Add(channel);
+        db.EnrolmentDecisions.Add(Decision(channel.Id, EnrolmentOutcome.Rejected, Now, failed));
+    }
+
+    [Fact]
+    public async Task Status_CountsByRule_QuotaPerBucket_RetentionHealth()
+    {
+        await using var db = CreateContext();
+        var (a, b, c) = (Format("a"), Format("b"), Format("c", active: false));
+        db.FormatDefinitions.AddRange(a, b, c);
+        db.CohortChannels.AddRange(
+            Channel(a.Id, CohortStatus.Candidate), Channel(a.Id, CohortStatus.Candidate), Channel(a.Id, CohortStatus.Deferred),
+            Channel(a.Id, CohortStatus.Enrolled), Channel(a.Id, CohortStatus.Enrolled), Channel(a.Id, CohortStatus.Enrolled));
+        var vanished = Channel(a.Id, CohortStatus.Vanished);
+        db.CohortChannels.Add(vanished);
+        db.EnrolmentDecisions.Add(Decision(vanished.Id, EnrolmentOutcome.Vanished, Now));
+        AddRejected(db, a.Id, EnrolmentRule.Subscribers);
+        AddRejected(db, a.Id, EnrolmentRule.SubscribersVisible);
+        AddRejected(db, a.Id, EnrolmentRule.UploadHistoryAffordable);
+        AddRejected(db, a.Id, EnrolmentRule.StratumCapacity);
+        AddRejected(db, a.Id, EnrolmentRule.Age);
+        AddRejected(db, a.Id, EnrolmentRule.Age, EnrolmentRule.MinimumUploads);
+        AddRejected(db, a.Id);
+        var agedOut = Channel(a.Id, CohortStatus.Rejected);
+        db.CohortChannels.Add(agedOut);
+        db.EnrolmentDecisions.AddRange(
+            Decision(agedOut.Id, EnrolmentOutcome.Deferred, Now.AddDays(-14), EnrolmentRule.MinimumUploads),
+            Decision(agedOut.Id, EnrolmentOutcome.Rejected, Now, EnrolmentRule.Age, EnrolmentRule.MinimumUploads));
+        db.QuotaLedgerEntries.AddRange(
+            Ledger(QuotaBucket.Shared, 1, QuotaCallOutcome.Reserved, Today),
+            Ledger(QuotaBucket.Shared, 2, QuotaCallOutcome.Succeeded, Today),
+            Ledger(QuotaBucket.Shared, 1, QuotaCallOutcome.Failed, Today),
+            Ledger(QuotaBucket.Search, 1, QuotaCallOutcome.Succeeded, Today),
+            Ledger(QuotaBucket.Search, 1, QuotaCallOutcome.QuotaExceeded, Today),
+            Ledger(QuotaBucket.Shared, 50, QuotaCallOutcome.Succeeded, Today.AddDays(-1)));
+        await db.SaveChangesAsync();
+        var run = new RetentionRun
+        {
+            StartedAt = Now.AddHours(-1), CompletedAt = Now.AddHours(-1),
+            DeletedByTable = new Dictionary<string, int> { ["CohortChannels"] = 3 },
+        };
+
+        var status = await RunAsync(db, Settings(), Healthy(run));
+
+        Assert.Equal(["a", "b"], status.Strata.Select(x => x.FormatKey));
+        var sa = status.Strata[0];
+        Assert.Equal((2, 1, 3, 1), (sa.Candidates, sa.Deferred, sa.Enrolled, sa.Vanished));
+        Assert.Equal(new RejectedByRuleDto(1, 1, 1, 1, 1, 2, 1, 0), sa.RejectedByRule);
+        Assert.Equal(8, sa.RejectedTotal);
+        Assert.Equal(new StratumCountsDto(b.Id, "b", "B", true, 50, 0, 0, 0, 0, 0, new RejectedByRuleDto(0, 0, 0, 0, 0, 0, 0, 0)),
+            status.Strata[1]);
+        Assert.All(status.Strata, x => Assert.Equal(50, x.Target));
+
+        Assert.Equal(Today, status.Quota.QuotaDay);
+        Assert.Equal(
+            [
+                new QuotaBucketStatusDto(QuotaBucket.Shared, 4, 4000, 3996, false),
+                new QuotaBucketStatusDto(QuotaBucket.Search, 2, 90, 88, true),
+                new QuotaBucketStatusDto(QuotaBucket.BatchGetStats, 0, 5000, 5000, false),
+            ],
+            status.Quota.Buckets);
+
+        Assert.True(status.Retention.IsHealthy);
+        Assert.Equal(3, status.Retention.DeletedByTable["CohortChannels"]);
+        Assert.Equal(GetFormatPredictorStatus.CountsLabel, status.CountsLabel);
+        Assert.Empty(status.Warnings);
+        Assert.Equal(6, await db.QuotaLedgerEntries.CountAsync());
+    }
+
+    [Fact]
+    public async Task Status_FiltersByActiveSource()
+    {
+        await using var db = CreateContext();
+        var format = Format("a");
+        db.FormatDefinitions.Add(format);
+        db.CohortChannels.AddRange(
+            Channel(format.Id, CohortStatus.Enrolled), Channel(format.Id, CohortStatus.Enrolled),
+            Channel(format.Id, CohortStatus.Enrolled, DataSource.YouTubeApi),
+            Channel(format.Id, CohortStatus.Candidate, DataSource.YouTubeApi),
+            Channel(format.Id, CohortStatus.Candidate, DataSource.YouTubeApi),
+            Channel(format.Id, CohortStatus.Candidate, DataSource.YouTubeApi));
+        AddRejected(db, format.Id, EnrolmentRule.Age);
+        db.QuotaLedgerEntries.AddRange(
+            Ledger(QuotaBucket.Shared, 5, QuotaCallOutcome.Succeeded, Today),
+            Ledger(QuotaBucket.Shared, 7, QuotaCallOutcome.Succeeded, Today, DataSource.YouTubeApi));
+        await db.SaveChangesAsync();
+
+        var fixture = await RunAsync(db, Settings(), Healthy());
+        var live = await RunAsync(db, Settings(source: FormatPredictorSource.YouTubeApi), Healthy());
+
+        var f = Assert.Single(fixture.Strata);
+        Assert.Equal((2, 1, 0, 1), (f.Enrolled, f.RejectedByRule.TooOld, f.Candidates, f.RejectedTotal));
+        Assert.Equal(5, fixture.Quota.Buckets[0].Used);
+        Assert.Equal(FormatPredictorSource.Fixture, fixture.Flags.ActiveSource);
+
+        var l = Assert.Single(live.Strata);
+        Assert.Equal((1, 3, 0), (l.Enrolled, l.Candidates, l.RejectedTotal));
+        Assert.Equal(7, live.Quota.Buckets[0].Used);
+        Assert.Equal(FormatPredictorSource.YouTubeApi, live.Flags.ActiveSource);
+    }
+
+    [Fact]
+    public async Task Status_ShowsSkippedApprovalDependentDeletes()
+    {
+        await using var db = CreateContext();
+        var run = new RetentionRun
+        {
+            StartedAt = Now.AddHours(-1), CompletedAt = Now.AddHours(-1),
+            ApprovedAtRun = false, ApprovalDependentDeletesSkipped = true,
+        };
+
+        var status = await RunAsync(db, Settings(approved: false, confirmRevoked: false), Healthy(run));
+
+        Assert.True(status.Retention.IsHealthy);
+        Assert.True(status.Retention.ApprovalDependentDeletesSkipped);
+        Assert.Contains(status.Warnings, w => w.Contains("FormatPredictor:ConfirmApprovalRevoked", StringComparison.Ordinal));
+        Assert.True(status.Collector.WouldRunNow);
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    public async Task Status_CollectorVerdict_ReflectsEnabledAndRetentionHealth(bool enabled, bool healthy)
+    {
+        await using var db = CreateContext();
+        const string reason = "no completed retention run";
+        var verdict = healthy ? Healthy() : new RetentionHealthVerdict(false, reason, null);
+
+        var status = await RunAsync(db, Settings(enabled: enabled), verdict);
+
+        Assert.Equal(enabled && healthy, status.Collector.WouldRunNow);
+        Assert.Equal(enabled ? 0 : 1, status.Collector.BlockedBy.Count(b => b.StartsWith("Disabled", StringComparison.Ordinal)));
+        var retentionBlocks = status.Collector.BlockedBy
+            .Where(b => b.StartsWith(PublicChannelErrorCodes.RetentionUnhealthy, StringComparison.Ordinal)).ToList();
+        Assert.Equal(healthy ? 0 : 1, retentionBlocks.Count);
+        Assert.Equal((enabled ? 0 : 1) + (healthy ? 0 : 1), status.Collector.BlockedBy.Count);
+        if (!healthy)
+        {
+            Assert.Contains(reason, retentionBlocks[0], StringComparison.Ordinal);
+            Assert.Contains(status.Warnings, w => w.Contains(reason, StringComparison.Ordinal));
+            Assert.Equal((null, null, null), (status.Retention.LastRunStartedAt, status.Retention.LastRunCompletedAt, status.Retention.ApprovedAtRun));
+            Assert.Empty(status.Retention.FailedTables);
+            Assert.Empty(status.Retention.DeletedByTable);
+        }
+    }
+}

@@ -91,6 +91,7 @@ app.MapPlatformEndpoints();
 app.MapFeedEndpoints();
 app.MapAnalyticsEndpoints();
 app.MapChannelAnalyticsEndpoints();
+app.MapFormatPredictorEndpoints();
 app.MapDigestEndpoints();
 app.MapBrandRankingProfileEndpoints();
 app.MapExternalEndpoints();

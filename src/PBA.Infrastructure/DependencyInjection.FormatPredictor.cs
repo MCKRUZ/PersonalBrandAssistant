@@ -53,6 +53,7 @@ public static partial class DependencyInjection
         // Retention runs whether or not the feature is enabled.
         services.AddScoped<RetentionSweeper>();
         services.AddScoped<IRetentionHealth, RetentionHealth>();
+        services.AddSingleton<IFormatPredictorSettingsReader, FormatPredictorSettingsReader>();
         services.AddSingleton<IFormatDefinitionSource, JsonFormatDefinitionSource>();
         services.AddScoped<IFormatDefinitionSeedService, FormatDefinitionSeedService>();
         services.AddHostedService<FormatPredictorRetentionService>();
