@@ -59,6 +59,26 @@ using (var scope = app.Services.CreateScope())
     }
 }
 
+// Format Predictor formats are PBA's own configuration, so they are seeded whether or not the feature is
+// enabled. Only missing keys are inserted; the owner's edits to existing rows are never touched.
+using (var scope = app.Services.CreateScope())
+{
+    var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+    try
+    {
+        var inserted = await scope.ServiceProvider.GetRequiredService<IFormatDefinitionSeedService>().SeedAsync();
+        if (inserted > 0)
+        {
+            logger.LogInformation("FormatDefinition seed inserted {Count} formats", inserted);
+        }
+    }
+    catch (Exception ex)
+    {
+        logger.LogWarning(ex,
+            "FormatDefinition seed skipped at startup (schema may not be migrated yet, or the seed file is invalid).");
+    }
+}
+
 app.UseCors();
 
 app.MapGet("/api/health", () => Results.Ok(new { status = "healthy", timestamp = DateTimeOffset.UtcNow }));
@@ -71,6 +91,7 @@ app.MapPlatformEndpoints();
 app.MapFeedEndpoints();
 app.MapAnalyticsEndpoints();
 app.MapChannelAnalyticsEndpoints();
+app.MapFormatPredictorEndpoints();
 app.MapDigestEndpoints();
 app.MapBrandRankingProfileEndpoints();
 app.MapExternalEndpoints();

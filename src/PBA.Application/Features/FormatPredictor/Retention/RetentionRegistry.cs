@@ -1,0 +1,21 @@
+using PBA.Domain.Entities.FormatPredictor;
+using PBA.Domain.Enums;
+
+namespace PBA.Application.Features.FormatPredictor.Retention;
+
+/// <summary>Every Format Predictor entity and how it expires. The coverage test fails if one is missing.</summary>
+public static class RetentionRegistry
+{
+    public static IReadOnlyDictionary<Type, RetentionRule> Rules { get; } = new Dictionary<Type, RetentionRule>
+    {
+        [typeof(FormatDefinition)] = new(RetentionClass.Own, nameof(FormatDefinition.CreatedAt), KeptIndefinitely: true),
+        [typeof(QuotaLedgerEntry)] = new(RetentionClass.Own, nameof(QuotaLedgerEntry.At)),
+        [typeof(RetentionRun)] = new(RetentionClass.Own, nameof(RetentionRun.StartedAt)),
+        [typeof(CohortChannel)] = new(RetentionClass.Derived, nameof(CohortChannel.FirstFoundAt)),
+        [typeof(EnrolmentDecision)] = new(RetentionClass.Derived, nameof(EnrolmentDecision.DecidedAt)),
+        [typeof(DiscoveryRun)] = new(RetentionClass.Derived, nameof(DiscoveryRun.RanAt)),
+        [typeof(DiscoveryHit)] = new(RetentionClass.Derived, nameof(DiscoveryHit.FoundAt)),
+        [typeof(CohortChannelMetadata)] = new(RetentionClass.Metadata, nameof(CohortChannelMetadata.RefreshedAt)),
+        [typeof(CohortChannelSnapshot)] = new(RetentionClass.Statistics, nameof(CohortChannelSnapshot.CapturedAt)),
+    }.AsReadOnly();
+}

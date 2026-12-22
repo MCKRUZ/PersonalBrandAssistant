@@ -21,7 +21,7 @@ using Pgvector.EntityFrameworkCore;
 
 namespace PBA.Infrastructure;
 
-public static class DependencyInjection
+public static partial class DependencyInjection
 {
     public static IServiceCollection AddInfrastructureDependencies(
         this IServiceCollection services,
@@ -33,12 +33,18 @@ public static class DependencyInjection
         dataSourceBuilder.UseVector(); // pgvector type mapping at the Npgsql data-source level
         var dataSource = dataSourceBuilder.Build();
 
-        services.AddDbContext<ApplicationDbContext>(options =>
+        void ConfigureDb(DbContextOptionsBuilder options) =>
             options.UseNpgsql(
                 dataSource,
                 npgsql => npgsql
                     .UseVector()
-                    .MigrationsAssembly(typeof(ApplicationDbContext).Assembly.FullName)));
+                    .MigrationsAssembly(typeof(ApplicationDbContext).Assembly.FullName));
+
+        // The context stays scoped. Its options are singleton so the singleton factory below (used only by
+        // the Format Predictor's quota guard, which commits its ledger through its own context) never
+        // depends on a scoped service. Options are immutable and built over the singleton data source.
+        services.AddDbContext<ApplicationDbContext>(ConfigureDb, optionsLifetime: ServiceLifetime.Singleton);
+        services.AddDbContextFactory<ApplicationDbContext>(ConfigureDb);
 
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<ApplicationDbContext>());
 
@@ -96,6 +102,7 @@ public static class DependencyInjection
         services.AddScoped<IDigestWriter, PBA.Infrastructure.Services.Radar.DigestWriter>();
 
         services.Configure<ChannelAnalyticsOptions>(configuration.GetSection(ChannelAnalyticsOptions.SectionName));
+        services.AddFormatPredictorDependencies(configuration);
 
         services.AddHostedService<PBA.Infrastructure.Services.Radar.IdeaScoringService>();
         services.AddHostedService<PBA.Infrastructure.Services.Radar.IdeaDedupService>();
