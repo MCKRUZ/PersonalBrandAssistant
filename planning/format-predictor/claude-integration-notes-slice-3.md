@@ -82,3 +82,22 @@ Final round allowed. The reviewer confirmed R2-2, R2-5, R2-6, R2-7, R2-8 and R2-
 ## Not integrated (round 3)
 
 None. Revision 4 has not been reviewed: the three-round limit was reached, so the owner decides whether a fourth round runs.
+
+# Round 4 (owner-allowed, deletion handling only; revision 4 to revision 5)
+
+The owner allowed one more round after round 3. It was aimed only at how a deletion is detected and what happens around it, and found 5 important gaps and 1 nit. Every one came from the same coupling: a video's result was only right if its deletion was confirmed before its deadline, in the same save, ahead of quota stops, restarts and retention runs. Revision 5 removes the coupling. Results and disappearances are recorded separately and combined in slice 5 by one rule.
+
+| # | Finding | Resolution in revision 5 |
+| --- | --- | --- |
+| R4-1 (important) | Pending confirm checks lived only in memory and ran after the uploads checks, so a Shared quota stop or a restart dropped them and a deleted video settled `Missing`. | `AbsentSince` stored in the stats save; confirm checks are the first Shared work. A late confirmation no longer changes any result anyway (removed by construction). |
+| R4-2 (important) | `SettleBy` could pass with one miss pending; the write-once outcome then said `Missing` forever. | Removed by construction: no reading status depends on a vanish. Slice 5 classifies from `AbsentSince` and `VanishedAt`, whenever they were written. Test: deletion confirmed after the day-14 row. |
+| R4-3 (important) | A failed channel-vanish save meeting the per-video retry could leave videos neither tracked nor settled; outcome key collisions were likely. | Channel vanish writes no outcomes, only statuses, in one all-or-nothing save retried next run. `VideoSettler` writes a row only if none exists (database and unsaved changes). |
+| R4-4 (important) | A not-found error for a batch of deleted IDs counted as a failed call, so no miss, and triggered the split. | Empty result or not-found = all omitted, sent to the confirm check; only transport, server, rate and quota errors are failures. Fixture models both; slice 6 confirms which is real. Split applies to confirm calls. |
+| R4-5 (important) | Details fetch was not limited to non-vanished channels, so finished videos of vanished channels were re-fetched daily and raw rows rewritten. | Channel vanish marks all its videos `Vanished`; details fetch limited to non-vanished videos of non-vanished channels. |
+| R4-6 (nit) | Confirm-check returns unspecified; private and unlisted cases unaddressed. | Return sets `LastSeenAt` and `LastConfirmedAt`; "exists but no stats" counted; "vanished" reported as "removed or made private" (risk 8, Q10 note). |
+
+Also from the redesign: outcome rows are now one per (video, day), each written in the same save as the reading that resolves it, which removes the round 3 R3-2 and R3-3 machinery (`VideoVanished` reading status dropped).
+
+## Not integrated (round 4)
+
+None. Revision 5 has not been reviewed.

@@ -84,6 +84,7 @@ Both remove outcomes from the sample: the first removes early winners, the secon
 - **Why it matters:** the headline outcome is "the channel's median video has at least 10,000 views at 14 days". Slice 3 stores, per video, whether it reached each level, not the view count. With an even number of videos the two usual medians disagree. Two videos at 2,000 and 17,000 views: the averaged median is 9,500 (fails 10,000); the upper median is 17,000 (passes).
 - **Default in the plan:** a channel reaches a level when at least half of its settled videos reach it (upper median). Missing results are left out of the count and shown beside it. A video deleted before day 14 counts as not reaching the level.
 - **Alternatives:** (a) "more than half" (lower median), which is stricter for channels with an even number of videos; (b) store raw 14-day view counts in the outcome row so any median can be computed later. (b) breaks the rule that only our derived result may outlive a vanished video (`policy-notes.md` 2.2), so it is not offered as a default.
+- **Note (revision 5):** "deleted" here means removed from public view: the API answers the same way for a deleted video and one made private. A result counts as deleted before day 14 only when the video was confirmed gone and its first missed reading was at or before day 14; otherwise it stays missing.
 - **Affects:** what the outcome row stores (slice 3) and the channel-level rate in slice 5.
 - **Status:** open, waiting on the owner.
 
