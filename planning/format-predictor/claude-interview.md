@@ -108,3 +108,11 @@ Both remove outcomes from the sample: the first removes early winners, the secon
 - **Options offered:** (a) keep following them weekly, only to learn whether they reach 3 videos or quit, never tracked or labelled, about 1-2 quota units per channel per week; (b) count quitters only until a format fills and warn that fast-filling formats undercount quitting.
 - **Owner decision (2026-12-23): (a).**
 - **Affects:** slice 2's enrolment rules (capacity checked last) and slice 5's two-part rate.
+- **Superseded by Q23 (2026-12-23).** No channel waits any more, so this question no longer arises.
+
+## Q23. When does a channel take one of its format's 50 slots? (slice 5, changes slice 2)
+
+- **Why it matters:** with slots given only after a channel posts 3 videos, each slot goes to whichever channel posts fastest. Posting is tied to success, so the sample leans toward channels likely to succeed, and the review found leak after leak in fixing it afterwards (round 2, I1 and I2).
+- **Options offered:** (a) slot at first sight: a young, small channel takes its slot when found, in found order, and posting becomes something we observe; quitters are ordinary failures; (b) keep the 3-upload rule and patch the estimate (Q21's design).
+- **Owner decision (2026-12-23): (a).** The tradeoff accepted: each format's 50 slots now include its quitters, so fewer channels that kept posting are watched, and "if I keep posting" ranges are wider. This changes the handoff's literal enrolment rule.
+- **Affects:** slice 2's enrolment (the minimum-uploads rule, deferral and re-checks are removed), and every slice 5 rate. Replaces Q21.

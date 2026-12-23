@@ -32,3 +32,32 @@ The reviewer hit its context limit before three checks; I made them myself:
 | R5 | `source: "ours"` marker. | On every rate object (5). The status DTO's lack of it is pre-existing and left alone. |
 | R6 | The owner can't see the page with data. | Screenshots from a planted world loaded into a throwaway local database; no demo mode in the app (7.4). |
 | Nits | The date-order test reword; agreement denominator; inactive formats; age at discovery; epoch default; loader scale; file sizes. | All folded in: sections 1, 3, 4.3, 4.7, 4.8 and 5. |
+
+## Round 2 (independent plan review of revision 2, 2026-12-23): verdict "not ready"
+
+**Root cause.** Most of round 2's findings, and round 1's D1, D2, D3 and D8, come from one design choice: a channel got its slot only after posting 3 videos. Posting is tied to success, so the slots leaned toward fast posters, and the two-part model (q times s) kept leaking around the edges. I checked three things in the code before proposing a structural change:
+- a slot is counted only on an `Enrolled` outcome (`RunState.Count`);
+- tracking cost per channel doesn't depend on when it enrolled;
+- "at least 3 uploads" is the handoff's own rule, so changing it is the owner's call.
+
+The owner chose **slot at first sight** (Q23, replacing Q21). Revision 3 is built on it, and drops the two-part model: one group of enrolled channels, quitters as ordinary failures.
+
+| # | Finding | Action in revision 3 |
+| --- | --- | --- |
+| I1 | Slots go to whichever channel reaches 3 uploads first, so enrolled channels lean toward fast posters. | Gone: the slot is taken at first sight, in found order, before any posting is observed (plan section 2). |
+| I2 | q leaks: incomplete 120-day cut-off, Age-failed re-checks labelled TooOld, SubscribersVisible on re-checks, EvaluationError. | Gone with q and re-checks. Evaluation errors are a funnel row outside the rate (section 1). |
+| I3 | Spread test cost (about 360 million log-gamma calls per request). | Precomputed log tables, headline view only, run count set from measured runtime (4.3, 4.4, 7.1). |
+| I4 | μ grid spacing too coarse. | Logit grid centred on B0, ±6 standard deviations, 60 points; verified by the prototype (4.3). |
+| I5 | The extremes coverage floor would likely fail. | Thresholds now come from measured prototype results, with the extremes reported separately and the reason stated (7.1). |
+| I6 | Quitters are under-found by video search. | Stated limit on the page and in risks (section 1, risk 3); can't be corrected from the data. |
+| I7 | The headline rate has no defined denominator. | One group: N is enrolled channels in complete cohorts, less the listed exclusions; Successes + Failures = N (section 5). |
+| N1 | RulesVersion bump. | Done (section 2). |
+| N2 | Old StratumFull rows. | No live data exists; developer databases are reset, as the migration script header says (section 2). |
+| N3 | EvaluationOrder. | Found order is the enrolment order; no new column (section 1). |
+| N4 | Pace divide by zero. | 2-week minimum (section 2). |
+| N5 | EnrolmentEvaluator is 353 lines. | Split first (section 2). |
+| N6 | Planted-world details. | Spelled out (7.2). |
+| N7 | ±5 points for the product q times s. | No product any more; ±5 is on each format's own Jeffreys range (4.6). |
+| N8 | Drift assumption. | Stated limit (section 1). |
+
+**Prototype evidence** (`prototypes/b1_prototype.py`, 200 seeds, 40 formats): the measured figures are in plan section 7.1. The prototype first used a flat belief on log M, and its ranges caught the truth only 72% of the time at 5 channels per format (37% for the extremes). With the standard prior from *Bayesian Data Analysis* they caught it 94%. The plan uses that prior.
