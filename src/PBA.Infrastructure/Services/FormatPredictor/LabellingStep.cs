@@ -76,13 +76,13 @@ public sealed partial class LabellingStep(
                 return run.Result(stop);
             }
 
-            await LabelOneAsync(run, candidate, ct);
+            var called = await LabelOneAsync(run, candidate, ct);
             if (run.ConsecutiveFailures >= run.L.ConsecutiveFailureStop)
             {
                 return run.Result(LabellingRunResult.ConsecutiveFailures);
             }
 
-            if (live && run.L.DelayMs > 0)
+            if (called && live && run.L.DelayMs > 0)
             {
                 await Task.Delay(TimeSpan.FromMilliseconds(run.L.DelayMs), timeProvider, ct);
             }
@@ -101,37 +101,40 @@ public sealed partial class LabellingStep(
         return run.Live && await CallsTodayAsync(run.Source, ct) >= run.L.MaxCallsPerDay ? LabellingRunResult.DailyCap : null;
     }
 
-    private async Task LabelOneAsync(Run run, Guid videoId, CancellationToken ct)
+    // True when the labeller was called.
+    private async Task<bool> LabelOneAsync(Run run, Guid videoId, CancellationToken ct)
     {
         var input = await LoadInputAsync(videoId, ct);
         if (input is null)
         {
-            return;
+            return false;
         }
 
         var label = await RecordCallAsync(run, videoId, ct);
         if (label is null)
         {
-            return;
+            return false;
         }
 
         var labeller = run.Live ? (IVideoLabeller)llmLabeller : fixtureLabeller;
         var attempt = await labeller.LabelAsync(input, run.Context(label.Calls), ct);
         Apply(run, label, attempt, input.VideoId);
         await SaveAsync(run, input.VideoId, ct);
+        return true;
     }
 
-    // The call is counted and saved before it is made. If that save fails, the call is not made. A label already at
-    // the per-video cap (a crash or failed save after its last call left no answer applied) is exhausted, not called.
+    // The call is counted and saved before it is made. If that save fails, the call is not made. A label already at a
+    // limit (a crash or failed save after its last call left no answer applied, or a limit lowered in config) is
+    // exhausted, not called.
     private async Task<VideoLabel?> RecordCallAsync(Run run, Guid videoId, CancellationToken ct)
     {
         var now = timeProvider.GetUtcNow();
         var label = await FindLabelAsync(videoId, run.L.LabellerVersion, ct);
-        if (label is not null && label.Calls >= run.L.MaxCallsPerVideo)
+        if (label is not null && AtALimit(run, label))
         {
             label.ExhaustedAt = now;
             run.Exhausted++;
-            await SaveAsync(run, videoId: null, ct);
+            await SaveAsync(run, $"the exhaustion of {videoId}", ct);
             return null;
         }
 
@@ -184,12 +187,15 @@ public sealed partial class LabellingStep(
         }
 
         label.LastError = attempt.Code;
-        if (label.Attempts >= run.L.MaxAttempts || label.Calls >= run.L.MaxCallsPerVideo)
+        if (AtALimit(run, label))
         {
             label.ExhaustedAt = now;
             run.Exhausted++;
         }
     }
+
+    private static bool AtALimit(Run run, VideoLabel label) =>
+        label.Attempts >= run.L.MaxAttempts || label.Calls >= run.L.MaxCallsPerVideo;
 
     private async Task<bool> SaveAsync(Run run, string? videoId, CancellationToken ct)
     {

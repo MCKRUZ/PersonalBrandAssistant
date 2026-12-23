@@ -82,7 +82,46 @@ public class LabellingStepLimitTests
         Assert.Equal((0, 1), (h.CallsFor("a"), h.CallsFor("b")));
         Assert.Equal(6, h.LabelOf(a).Calls);
         Assert.NotNull(h.LabelOf(a).ExhaustedAt);
+        Assert.Equal(1, result.Exhausted);
         Assert.Null(result.StopCode);
+    }
+
+    // Lowering MaxAttempts in config must not buy a label that already meets the new limit one more call.
+    [Fact]
+    public async Task AttemptsAtTheLimitWithoutAnAnswer_AreExhaustedWithoutAnotherCall()
+    {
+        var h = new LabellingStepHarness();
+        var a = h.AddVideo("a");
+        h.Seed(new VideoLabel
+        {
+            CohortVideoId = a.Id, LabellerVersion = "v1", RequestedModel = "m", PromptHash = "h", Calls = 3, Attempts = 3,
+            FirstAttemptAt = Start.AddDays(-1), Source = a.Source,
+        });
+
+        var result = await h.RunAsync();
+
+        Assert.Equal(0, h.CallsFor("a"));
+        Assert.Equal((3, 3), (h.LabelOf(a).Calls, h.LabelOf(a).Attempts));
+        Assert.NotNull(h.LabelOf(a).ExhaustedAt);
+        Assert.Equal(1, result.Exhausted);
+    }
+
+    // The pause between calls is for the model provider; a video that made no call gets none. The pause runs on real
+    // time (TestClock makes no timers), so a 60-second pause would outlast the 10-second limit.
+    [Fact]
+    public async Task VideoThatMakesNoCall_IsNotFollowedByThePause()
+    {
+        var h = new LabellingStepHarness { Labelling = new() { Enabled = true, DelayMs = 60_000 } };
+        var a = h.AddVideo("a");
+        h.Seed(new VideoLabel
+        {
+            CohortVideoId = a.Id, LabellerVersion = "v1", RequestedModel = "m", PromptHash = "h", Calls = 6,
+            FirstAttemptAt = Start.AddDays(-1), Source = a.Source,
+        });
+
+        var result = await h.RunAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(1, result.Exhausted);
     }
 
     [Fact]
