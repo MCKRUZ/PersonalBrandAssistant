@@ -61,3 +61,34 @@ The owner chose **slot at first sight** (Q23, replacing Q21). Revision 3 is buil
 | N8 | Drift assumption. | Stated limit (section 1). |
 
 **Prototype evidence** (`prototypes/b1_prototype.py`, 200 seeds, 40 formats): the measured figures are in plan section 7.1. The prototype first used a flat belief on log M, and its ranges caught the truth only 72% of the time at 5 channels per format (37% for the extremes). With the standard prior from *Bayesian Data Analysis* they caught it 94%. The plan uses that prior.
+
+## Round 3 (independent plan review of revision 3, 2026-12-23): verdict "not ready as written"
+
+This was the last review round allowed. The reviewer said none of its findings argues against slot at first sight; each is a wording, test-design or local fix. All seven important findings were taken. Each fix is below, and so is how I checked the claim first. There is no round 4: the owner decides whether these fixes are enough.
+
+The reviewer confirmed against the code:
+- views never decide entry;
+- slots fill in found order;
+- a vanish closes the window once;
+- vanished videos still get their day-14 rows;
+- the 78-day cut-off has 2 days' slack;
+- emptied uploads don't count as poorly watched.
+
+| # | Finding | Checked | Action |
+| --- | --- | --- | --- |
+| 1 | The planted world can't produce its planted rates: a "success" that posts nothing more, or vanishes, is scored a failure. | Yes: `TrackingStep.Uploads.cs` registers only videos published from `EnrolledAt`. | Planted successes always post a window video and never vanish; quits and vanishes are drawn among failures only (7.2). |
+| 2 | The starting belief isn't the textbook one: BDA's (a+b)^(−5/2) is M^(−1/2) on our scale, not M^(−3/2). | Yes, by the change of variables. | Kept M^(−3/2) as a measured choice and said so. Measured both: with 5 channels per format, ours covered 94% overall and 83% at the extremes; the textbook prior covered 89% and 69% (4.3, 7.1). |
+| 3 | Every prototype world had equal channels per format. Leader compared with the runner-up only. μ grid may be too narrow. | Yes: max edge weight reached 1.9% (uneven world) and 7.3% (rare world). | Leader must beat every other format at 90% (4.5). Uneven worlds added for coverage and no-effect naming. The grid doubles its μ range until the outer rows hold under 0.1% of the weight, and a test pins that (4.3, 7.1). |
+| 4 | The bootstrap rebuilt the grid on every replicate, so the cost model was wrong. | Yes: the old `lr_stat` called `grid`. | Every replicate reuses the observed grid and tables, in the plan and the prototype; spread calibration re-measured on that code (4.4, 7.1). |
+| 5 | "Too many missing" drops low-posting channels, mostly failures. | Logic check: one missed reading empties a 1-video channel. | Missing broken down by window-video count; worst-case B0 with missing counted as failures; 7.2 asserts the gap (section 3 rule 7). |
+| 6 | The view-blindness test can't run unchanged. | Yes: `EnrolmentViewBlindnessTests.cs` lines 50 to 80 use `DeferredRecheckDays` and assert `Deferred`. | Its replacement is spelled out and broken once on purpose (section 2 point 5). |
+| 7 | Rule 2's "never left out" could be read as exempting vanished channels from the epoch rule. | Wording. | The exemption covers rule 3 only (rule 4 text). |
+
+Nits taken:
+- the bias column is relabelled "overall bias";
+- `EnrolmentVerdict.cs` is added to the file list;
+- `UploadsSeenAtEnrolment` counts only uploads before `EnrolledAt`;
+- a best format is named on the default epoch only;
+- the Q8 row says plainly that the proposed reading departs from the owner's words.
+
+One nit was not taken as stated. The reviewer said the 88% and 95% full-rule figures were measured with 200 bootstrap runs. The run that produced them set 100 runs explicitly, in a scratch script. The committed prototype now has one `calibrate` mode with 100 runs, and every spread figure in 7.1 was re-measured with it.

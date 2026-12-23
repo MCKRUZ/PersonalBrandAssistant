@@ -41,12 +41,12 @@ The handoff's own words:
 | --- | --- | --- |
 | Q16 | **Which format a channel counts under.** The headline groups channels by their **search format** (`CohortChannel.StratumFormatId`). The **labelled format** (Q14) is shown beside it, with how often the two agree, and as a second, marked table. | **Owner, 2026-12-23** |
 | Q23 | **A channel claims its slot when first found.** A young, small channel takes one of its format's 50 slots at its first evaluation, in found order. "At least 3 uploads" stops being an entry rule; posting becomes something we observe. **Replaces Q21** ("keep following waiting channels"): no channel is left waiting. Changes the handoff's literal enrolment rule and slice 2's code (section 2). | **Owner, 2026-12-23** |
-| Q8 | **Quitters.** Every rate is shown two ways: quitters counted as failures (the headline) and quitters left out (the optimistic figure). **Proposed reading under Q23:** the headline judges every enrolled channel by its own videos, and one that posts nothing in its window is a failure. The optimistic figure leaves out channels with fewer than 3 uploads by the end of their window, before discovery included. That is the handoff's own test of a real channel. A channel with 2 videos that both pass 10,000 views is a success in the headline, because we watched it happen. | Owner, 2026-12-22; **reading proposed, owner to confirm** |
+| Q8 | **Quitters.** Every rate is shown two ways: quitters counted as failures (the headline) and quitters left out (the optimistic figure). **Proposed reading under Q23:** the headline judges every enrolled channel by its own videos, and one that posts nothing in its window is a failure. The optimistic figure leaves out channels with fewer than 3 uploads by the end of their window, before discovery included. That is the handoff's own test of a real channel. A channel with 2 videos that both pass 10,000 views is a success in the headline, because we watched it happen. **This departs from the owner's words** "quitters counted as failures": under this reading a quitter that posted fewer than 3 videos fails only when its videos fail. The literal reading would mark every such channel a failure whatever its views. That makes the headline partly a measure of posting, not of the format's odds. | Owner, 2026-12-22; **reading proposed, owner to confirm** |
 | Q9 | **Day-14 reading rule.** On time to 15 days, late to 16, missing after. | Owner, 2026-12-22 |
 | Q10 | **The channel's median video.** A channel reaches a level when **at least half** of its settled videos reach it. Missing results are left out and shown beside it. A video removed or made private before day 14 counts as not reaching. | **Proposed default, still open** |
 | Q17 | **Too many missing results.** A channel whose missing results are **more than half** of its window videos has no result, counted as "missing". | **Proposed, owner to confirm** |
 | Q18 | **Poorly watched channels.** A channel is poorly watched when its successful uploads checks cover **less than 80%** of the days its window was open, counted from `EnrolledAt`. No coverage row at all counts as no checks. Such a channel is left out and counted beside every rate. The rule never applies to a channel that vanished during its window. | **Proposed, owner to confirm** |
-| Q19 | **When the page names a best format.** All of these must hold: <br>- the pre-set headline view (10,000 views, quitters as failures, search format, all lengths); <br>- the spread test (4.4) says formats differ at the 10% level; <br>- the leader beats the runner-up with at least 90% probability. <br>Splits never name one. | **Proposed, owner to confirm** |
+| Q19 | **When the page names a best format.** All of these must hold: <br>- the pre-set headline view (10,000 views, quitters as failures, search format, all lengths); <br>- the spread test (4.4) says formats differ at the 10% level; <br>- the leader beats **every** other format with at least 90% probability each. <br>Only on the default epoch; splits never name one. | **Proposed, owner to confirm** |
 | Q20 | **Posting pace.** Shown as a split, by pace **at enrolment**; not used to re-weight the rates. | **Proposed, owner to confirm** |
 | Q22 | **"No format is a good bet."** The page says so when **every** format's headline upper bound is below **10%**. A setting. | **Proposed, owner to confirm** |
 
@@ -90,7 +90,7 @@ The only discovery order ever built is date order (`Discovery_AlwaysDateOrder` p
    - Retry-on-error for candidates is unchanged.
    - **Found order is already the evaluation order.** `LoadDueAsync` sorts due channels by `FirstFoundAt`, then `ChannelId` (read 2026-12-23), and a test pins it. One known gap: a channel whose evaluation errors is retried in a later run, and a channel found after it can take the last slot meanwhile. The funnel counts evaluation errors, so the size of this gap is visible.
 2. **Two derived figures stored at enrolment** on `CohortChannel`, our own observations on the Derived clock:
-   - `UploadsSeenAtEnrolment` (int): public uploads in the history read at enrolment;
+   - `UploadsSeenAtEnrolment` (int): public uploads in the history read **published before `EnrolledAt`**. The history read happens slightly after the decision time, so a video published in between would otherwise be counted again as a window video;
    - `UploadsPerWeekAtEnrolment` (double): those uploads ÷ the weeks since the first upload, with a 2-week minimum, so a brand-new channel isn't counted as posting many videos per week.
 3. **Migration** `AddFormatPredictorResults`, with `scripts/migrate-add-format-predictor-results.sql` (idempotent, not applied).
    - It adds the two columns and drops `NextEvaluationAt`.
@@ -99,7 +99,11 @@ The only discovery order ever built is date order (`Discovery_AlwaysDateOrder` p
 5. **Effects:**
    - Quota falls, because weekly re-checks disappear.
    - Tracking quota per channel is unchanged: the daily uploads check costs the same, and the cap stays 50 per format.
-   - The twin-world test that proves views can't affect enrolment runs unchanged, and must still pass.
+   - The twin-world test that proves views can't affect enrolment keeps its purpose but not its shape. Today it advances the clock by `DeferredRecheckDays` between passes and asserts that `Deferred` and `NeverReachedMinimumUploads` occur, with uneven formats so re-checks happen (`EnrolmentViewBlindnessTests.cs`, lines 50 to 80). In its place:
+     - one pass per batch of new candidates, with no re-check clock;
+     - it asserts that `StratumFull`, `TooOld`, `AgeUndeterminable` and `Vanished` all occur, so the test can't pass by enrolling nobody;
+     - one twin pair sits exactly on a format's last slot, so a views-driven change to the order would show;
+     - it is broken once on purpose (views fed into the order) to show it fails.
    - Slice 2's enrolment tests are updated for the removed rule.
    - The status report's rejection buckets lose `NeverReachedMinimumUploads`.
 
@@ -115,13 +119,15 @@ The rules run in this order, and a test proves every channel lands in exactly on
 1. **Still running or overdue.** A channel enrolled less than 78 days ago is still running. An older one is overdue if its window hasn't closed or a window video has no day-14 row.
 2. **Vanished during the window** means `Status == Vanished` and the window closed before `EnrolledAt + ObservationDays + UploadsGraceDays`; a vanish closes the window early (`ChannelVanishRule` sets `WindowClosedAt`). A vanish after the window is ignored, so a later vanish can't change a result. A channel that vanished during its window is never left out. It is judged by the rules below on what we saw: with no window videos it fails (rule 5), and its videos removed before day 14 count as not reaching (rule 6).
 3. **Poorly watched** (Q18). Never applied to a channel that vanished during its window. The window ends at the earlier of `WindowClosedAt` and `EnrolledAt` + 62 days.
-4. **Crossed a view-count change.** The channel's span, `EnrolledAt` to `EnrolledAt` + 78 days, contains an epoch boundary. Such channels are left out of the rate and counted. The test uses the channel's dates, not its videos, so a channel that posted nothing is treated exactly like one that posted. The channel's epoch is the one in force at `EnrolledAt`.
+4. **Crossed a view-count change.** The channel's span, `EnrolledAt` to `EnrolledAt` + 78 days, contains an epoch boundary. Such channels are left out of the rate and counted. This rule applies to every channel, vanished ones included: rule 2's "never left out" covers rule 3 (poorly watched) only. The test uses the channel's dates, not its videos, so a channel that posted nothing is treated exactly like one that posted. The channel's epoch is the one in force at `EnrolledAt`.
 5. **No videos in the window:** failure. That includes a channel that vanished during the window.
 6. **Each window video's day-14 row** is classified by slice 3 point 8's rule:
    - `OnTime` or `Late`: settled. Whether it reached the level comes from its stored flag for that level.
    - `Missing`, with `VanishedAt` set and `AbsentSince` at or before the row's **`DueAt`**: removed or made private before day 14. It is settled as not reaching. The rule uses `DueAt` because a vanished video's metadata, including its publish time, is deleted at once. A test runs with that metadata gone.
    - Any other `Missing`: missing.
-7. **Too many missing** (Q17): the channel's result is missing.
+7. **Too many missing** (Q17): the channel's result is missing. This rule falls hardest on channels that post little: one missed reading leaves a 1-video channel with no result, while a 10-video channel never loses its result that way. Channels that post little mostly fail, so dropping them flatters the rate. Two guards:
+   - the funnel breaks the missing count down by window videos (1, 2, 3 or more);
+   - every B0 also comes as a **worst case** with missing channels counted as failures, shown beside the headline. The 7.2 world plants a missing-reading rate and asserts the gap between the two.
 8. Otherwise the channel is a **success** when at least half of its settled videos reached the level (Q10), and a **failure** if not.
 
 The level is matched by value against each row's stored `Level1..3`. A row that doesn't store the asked level counts as missing for that level, and those rows are counted.
@@ -141,9 +147,9 @@ A Jeffreys posterior, `Beta(k + 0.5, n − k + 0.5)`. Its 5th and 95th percentil
 
 ### 4.3 B1: a hierarchical beta-binomial, integrated over a grid
 - **The model.** Each format's rate ~ Beta(μM, (1 − μ)M), where μ is the typical rate and M sets how strongly formats are pulled toward it.
-- **Starting belief:** density ∝ μ(1 − μ) · M^(−3/2) on (logit μ, log M). This is the standard weak prior for this model, p(a, b) ∝ (a + b)^(−5/2), from Gelman et al., *Bayesian Data Analysis*, section 5.3.
+- **Starting belief:** density ∝ μ(1 − μ) · M^(−3/2) on (logit μ, log M), which is p(a, b) ∝ (a + b)^(−7/2). This is **our measured choice, not a textbook default.** The usual weak prior for this model (Gelman et al., *Bayesian Data Analysis*, section 5.3) is p(a, b) ∝ (a + b)^(−5/2), which is M^(−1/2) on this scale. Ours leans further toward formats differing. The grid's lower edge, M = 1, therefore carries real weight and is part of the model, not just a grid limit. Both priors were measured (7.1).
 - **The grid.**
-  - logit μ: **60 points**, centred on B0, spanning ±6 of B0's standard deviations on the logit scale (at least ±0.3).
+  - logit μ: **60 points**, centred on B0, spanning ±6 of B0's standard deviations on the logit scale (at least ±0.3). If the two outermost rows at either end hold 0.1% of the weight or more, the range doubles and the grid is refitted, up to 8 times the start. A test pins this. Without it the prototype found up to 7.3% of the weight at the edge in the rare-level world.
   - log M: **60 points**, evenly spaced from 0 to log 100,000.
   - Each grid point is weighted by the starting belief times the beta-binomial likelihood of every format's counts.
 - **Draws.** 8,000 draws with a fixed seed. Each draw picks a grid point by its weight, then each format's rate from Beta(μM + k_g, (1 − μ)M + n_g − k_g).
@@ -152,7 +158,12 @@ A Jeffreys posterior, `Beta(k + 0.5, n − k + 0.5)`. Its 5th and 95th percentil
   - its range runs from the 5th to the 95th percentile;
   - it also gets its chance of beating B0's point and its chance of being best;
   - the raw share is shown beside.
-- **Why this prior (measured, section 7.1).** The prototype first used a flat belief on log M. That let the pooling run too strong: with 5 channels per format, ranges caught the true rate only **72%** of the time. With the standard prior they caught it **94%** of the time.
+- **Why this prior (measured, section 7.1).** Three choices were measured on the same worlds. With 5 channels per format:
+  - a flat belief on log M let the pooling run too strong: ranges caught the true rate only **72%** of the time;
+  - the textbook M^(−1/2) caught it **89%** overall but only **69%** for the 4 highest and 4 lowest formats;
+  - ours, M^(−3/2), caught **94%** overall and **83%** at the extremes.
+
+  At 50 channels per format the two are within 2 points. Ours overestimates a rare 0.5% rate more (+27% against +20%), so the rare-world threshold allows for it.
 - **Edge cases, each tested:**
   - no format with channels: B0 only, with the reason;
   - a format with no channels: "no channels yet", and no estimate;
@@ -162,7 +173,7 @@ A Jeffreys posterior, `Beta(k + 0.5, n − k + 0.5)`. Its 5th and 95th percentil
 
 ### 4.4 Does format make any difference? (the spread test)
 - **Statistic:** the likelihood ratio between the best grid point overall and the best grid point with log M at its upper bound, where formats share one rate.
-- **p-value:** from a **parametric bootstrap**, using the same table method.
+- **p-value:** from a **parametric bootstrap**, using the same table method. Every bootstrap replicate reuses the observed data's grid and log tables, so they are built once per request. The prototype does the same, and the agreement test checks it.
   - Each fake dataset draws every format's count from the pooled rate and the real n's, with a fixed seed.
   - The page uses 500 runs; the tests use 100, the prototype's setting (7.1).
   - The textbook formula for a parameter on a boundary is unreliable at 5 channels per format and at rare levels like 100,000 views, so it isn't used.
@@ -172,7 +183,8 @@ A Jeffreys posterior, `Beta(k + 0.5, n − k + 0.5)`. Its 5th and 95th percentil
 ### 4.5 Naming a best format, or none (Q19, Q22)
 On the headline view only.
 - **The leader** is the format with the highest mean.
-- **It is named** when the spread test's p < 0.10, and at least 90% of draws put the leader above the runner-up.
+- **It is named** when the spread test's p < 0.10, and for **every** other format, at least 90% of draws put the leader above it. Comparing only with the runner-up by mean isn't enough: a lower-ranked format with few channels has a wide range and can beat the leader more often than the runner-up does.
+- **Only on the default epoch** (4.7).
 - **Otherwise** the page says the data can't tell the formats apart, and names none.
 - **Separately,** when every format's upper bound is under the Q22 threshold, the page says no format is a good bet, whatever the ranking.
 
@@ -280,33 +292,36 @@ The funnel, the format table and the labelled view are separate components. Rang
 ### 7.1 Many seeds, fast (Application, pure)
 **Setup.** `PlantedCohort` draws channel counts straight from known per-format rates and feeds the estimator. Each world runs over **200 fixed seeds**.
 
-**The prototype.** The thresholds come from a prototype of this exact method, run before any C# was written: `planning/format-predictor/prototypes/b1_prototype.py`, committed, numpy/scipy, 200 seeds, 4,000 draws. Its measured results:
+**The prototype.** The thresholds come from a prototype of this exact method, run before any C# was written: `planning/format-predictor/prototypes/b1_prototype.py`, committed, numpy/scipy, 200 seeds, 4,000 draws, with every fix from review round 3 (the grid widening, the leader-beats-every-format rule). Its measured results:
 
 | World (40 formats) | Measured | Threshold for the C# test |
 | --- | --- | --- |
 | True rates drawn from Beta(2, 14), 50 channels each | ranges contain the truth 90.3% overall, 81.0% for the 4 highest and 4 lowest formats; mean bias +1.1% | overall 85% to 95%; extremes at least 75%; bias within ±10% |
 | Same, 5 channels each | 93.6% overall, 82.6% extremes | overall 85% to 97%; extremes at least 70% |
-| True rates on an even grid from 2% to 30%, 50 each | 89.5% overall, 82.5% extremes; the leader is in the true top 3 in 51% of seeds | overall 85% to 95%; extremes at least 75%; leader in the true top 3 in at least 40% |
+| Same, **5 to 50 channels per format** (uneven, as real formats will be) | 90.9% overall, 79.5% extremes; overall bias +1.7% | overall 85% to 95%; extremes at least 70% |
+| True rates on an even grid from 2% to 30%, 50 each | 89.6% overall, 82.5% extremes; the leader is in the true top 3 in 52% of seeds | overall 85% to 95%; extremes at least 75%; leader in the true top 3 in at least 40% |
 | No effect: every rate 10%, 50 each | best format named in 0% of seeds, with the probability rule alone (200 seeds) and with the full rule of 4.5 (60 seeds) | named in at most 5% |
 | No effect, 5 each | named in 1%, probability rule alone | named in at most 5% |
-| Rare level: every rate 0.5%, 50 each | coverage 95.1%; mean overestimates by 26% (0.63% against 0.5%) | upper bound above the truth in at least 85%; bias under +40%; named in at most 5% |
+| No effect, **5 to 50 each** | named in 0%, probability rule alone | named in at most 5% |
+| Rare level: every rate 0.5%, 50 each | coverage 95.0%; mean overestimates by 27% (0.63% against 0.5%) | upper bound above the truth in at least 85%; bias under +40%; named in at most 5% |
 | Clear winner: one at 35%, 39 at 10%, 100 each | named best in 91% with the probability rule alone (200 seeds); **88% with the full rule** (60 seeds), the spread test detecting a difference in 95% | full rule: named in at least 75% |
 
-**The spread test (4.4)** was measured separately: 60 seeds per world, 100 bootstrap runs, a false alarm meaning p < 0.10 when format has no effect.
+**The spread test (4.4)** was measured separately with `calibrate` mode: 60 seeds per world (seeds 0 to 59), 100 bootstrap runs, the observed grid reused for every replicate, and the full naming rule of 4.5. A false alarm means p < 0.10 when format has no effect.
 
-| World (40 formats) | How often it says formats differ | Threshold for the C# test |
-| --- | --- | --- |
-| No effect, 10%, 50 each | 7% (seeds 1000 to 1059); 15% (seeds 0 to 59) | at most 20% |
-| No effect, 10%, 5 each | 12% | at most 20% |
-| No effect, rare level 0.5%, 50 each | 5% | at most 20% |
-| Rates drawn from Beta(2, 14), 50 each | 100% | at least 90% |
-| Clear winner, 100 each | 95% (seeds 0 to 59) | at least 85% |
+| World (40 formats) | How often it says formats differ | Full rule names a best | Threshold for the C# test |
+| --- | --- | --- | --- |
+| No effect, 10%, 50 each | 15% | 0% | differ at most 20%; named at most 5% |
+| No effect, 10%, 5 each | 8% | 0% | differ at most 20%; named at most 5% |
+| No effect, 10%, 5 to 50 each | 8% | 0% | differ at most 20%; named at most 5% |
+| No effect, rare level 0.5%, 50 each | 5% | 0% | differ at most 20%; named at most 5% |
+| Rates drawn from Beta(2, 14), 50 each | 100% | 10% | differ at least 90% |
+| Same, 5 to 50 each | 100% | 7% | differ at least 90% |
+| Same, 5 each | **32%** | 0% | reported, no threshold |
+| Clear winner, 100 each | 95% | **88%** | differ at least 85%; named at least 75% |
 
-The four no-effect samples average 10%, the stated rate. At 60 seeds a true 10% rate varies by about 4 points either way, so 20% leaves room for a different random generator in C#.
-
-**How the thresholds relate to the numbers.** Each threshold sits a few points below the prototype's figure, to allow for seed noise. None is tuned against the C# code. A separate test feeds one fixed dataset to both the prototype (its output recorded in the test) and the C# estimator, and they must agree within Monte Carlo error.
-
-**Even-grid worlds.** The extremes' lower coverage there is expected: shrinkage pulls the end formats toward the middle. The page says so (section 6).
+- **False alarms.** The four no-effect worlds average 9%, against the stated 10%. At 60 seeds a true 10% rate varies by about 4 points either way, so 20% leaves room for a different random generator in C#.
+- **Little power with few channels.** With 5 channels per format the test finds real differences only 32% of the time. The page's "can't tell the formats apart" verdict will be common until formats hold more channels, which is the honest answer.
+- **The full rule rarely names a best when rates differ only moderately** (7% to 10% in the Beta worlds). That is the 90%-against-every-format bar working as intended: it names a format only when one stands clearly apart.
 
 **Seeds and runs.** Coverage, bias and naming with the probability rule use 200 seeds per world. Anything that runs the spread test uses 60 seeds and 100 bootstrap runs, the prototype's settings. The page itself uses `BootstrapRuns` 500, so a p-value near 0.10 is known to about ±0.013.
 
@@ -314,6 +329,8 @@ The four no-effect samples average 10%, the stated rate. At 60 seeds a true 10% 
 
 ### 7.2 One world, full pipeline (Infrastructure)
 **The world.** `SyntheticWorldSpec` gains an optional planted success rate per query, with `ExtraQueryProbability` set to 0 so each channel's stratum is the query whose rate it drew. Each channel draws whether it quits (it posts nothing more, or one or two more videos) and whether it succeeds. Its videos' views are then drawn above or below the level, so that the median rule produces that result. Some channels vanish.
+- **What the planted rate means.** The discovery video is published before `EnrolledAt`, so it is never a window video. A channel that posts nothing in its window fails by rule 5, and a vanishing channel's later videos count as not reaching. So a planted success **always posts at least one window video and never vanishes during its window**. Quits and vanishes are drawn only among planted failures. The planted rate is then exactly the headline rate the code should recover.
+- **Missing readings.** A planted share of day-14 readings is skipped, to exercise Q17 and the worst-case B0.
 
 **The run.** The collector runs whole windows in approved mode on 6 formats, with `StratumTarget` set to 60.
 
@@ -321,6 +338,7 @@ The four no-effect samples average 10%, the stated rate. At 60 seeds a true 10% 
 - at least 4 of the 6 planted headline rates fall inside their ranges;
 - the planted best format, set far ahead of the rest, is named;
 - a second world with equal rates names none;
+- the worst-case B0 is below the headline B0 by the amount the planted missing readings imply;
 - the funnel adds up;
 - the format-full count is right.
 
@@ -340,7 +358,7 @@ Application:
   - the format-full check happens before the history read;
   - a channel with 1 upload is enrolled;
   - the removed rule and status are gone, and the remaining enum numbers are pinned;
-  - the view-blindness tripwire is unchanged.
+  - the view-blindness tripwire, reshaped as section 2 point 5 says and broken once on purpose.
 - **`ChannelOutcomeRuleTests`:**
   - every rule in section 3, and their order;
   - exactly one outcome per channel;
@@ -398,7 +416,7 @@ New:
 
 Changed:
 - **How the list below was made, and how it is checked.** A text search on 2026-12-23 for the removed names (`Deferred`, `NextEvaluationAt`, `MinimumUploads`, `NeverReachedMinimumUploads`, `DeferredRecheckDays`, `IsFirstEvaluation`) across `src`, `tests` and `scripts` found 32 files. Old migrations keep their history and aren't changed. The Angular app has no match. A search can miss a use, so the build's first step deletes the enum members and the setting, and the compiler lists every remaining use. Any file it names that isn't below is added.
-- **Enrolment:** `EnrolmentRules.cs`, `EnrolmentFacts.cs`, `EnrolmentThresholds.cs`, `EnrolmentRule.cs`, `EnrolmentRejectionLabel.cs`, `RejectionBucket.cs`, `RejectionClassifier.cs`, `EnrolmentEvaluator.cs`, `EnrolmentRunResult.cs` (drops its deferred count).
+- **Enrolment:** `EnrolmentRules.cs`, `EnrolmentFacts.cs`, `EnrolmentThresholds.cs`, `EnrolmentRule.cs`, `EnrolmentRejectionLabel.cs`, `RejectionBucket.cs`, `RejectionClassifier.cs`, `EnrolmentEvaluator.cs`, `EnrolmentRunResult.cs` (drops its deferred count), `EnrolmentVerdict.cs` (carries the history count and first upload date for the two new columns; new fields raise no compiler errors, so it is listed by hand).
 - **Data model:** `CohortStatus.cs`, `EnrolmentOutcome.cs`, `CohortChannel.cs`, its configuration and the model snapshot.
 - **Configuration:** `FormatPredictorEnrolmentOptions.cs`; the settings view and reader; the options and their validator.
   - The new `Results` block holds: `PoorCoverageShare` 0.8, `MissingShareLimit` 0.5, `SpreadTestAlpha` 0.10, `BestFormatProbability` 0.9, `GoodBetThreshold` 0.10, `PaceBands` [1, 3], `Draws` 8,000, and `BootstrapRuns` 500.
