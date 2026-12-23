@@ -101,3 +101,10 @@ Both remove outcomes from the sample: the first removes early winners, the secon
 - **Options offered:** (a) search format as the headline, labelled format shown beside it with how often they agree; (b) labelled format, with quitters in a separate "format unknown" group; (c) both, with no headline.
 - **Owner decision (2026-12-23): (a).** The tradeoff accepted: if searches pull in channels making other formats, real differences between formats look smaller than they are. The agreement figure measures this once labels are real.
 - **Affects:** every slice 5 rate, and B1 as the model slice 7 must beat.
+
+## Q21. Young channels waiting when a format's 50 slots fill (slice 5, changes slice 2)
+
+- **Why it matters:** the enrolment rules check "format full" before age and minimum uploads, so a deferred channel in a full format is rejected before anyone learns whether it quit. Formats that fill fast lose their quitters and look better.
+- **Options offered:** (a) keep following them weekly, only to learn whether they reach 3 videos or quit, never tracked or labelled, about 1-2 quota units per channel per week; (b) count quitters only until a format fills and warn that fast-filling formats undercount quitting.
+- **Owner decision (2026-12-23): (a).**
+- **Affects:** slice 2's enrolment rules (capacity checked last) and slice 5's two-part rate.
