@@ -203,3 +203,13 @@ No change to publishing, OAuth, existing analytics, `ISidecarClient`, `OpenRoute
 5. **No endpoint auth** in the app (pre-existing).
 6. **Reasoning tokens** may raise the cost (section 7).
 7. **Pre-existing, outside this slice:** the app's default AI models (`google/gemini-2.5-pro` for drafting, `google/gemini-2.5-flash` for idea scoring) were not in OpenRouter's public model list on 2026-12-23, while older siblings such as `google/gemini-2.5-flash-lite` were. Idea scoring is switched on in production. Not confirmed against production logs, so it may still route; reported to the owner as a check to make, not changed here.
+8. **OpenRouter error bodies are logged** (found while building, not fixed here because this slice does not change `OpenRouterClient`): on a failed reply the shared client writes the reply body to the log. A provider error that echoes its input could carry a title there. The labelling step itself logs only video IDs, error codes and exception type names. Settle before live labelling.
+
+## 11. As built: where the build differs from this plan
+
+- **`VideoLabel.ExhaustedAt`** was added. It marks a label that hit either cap (`MaxAttempts` answers or `MaxCallsPerVideo` calls), so queries don't depend on caps that may change later.
+- **The prompt builder and its input types** (`LabelFormat`, `LabelInput`, `VideoLabelPrompt`) and the active-format loader (`ActiveLabelFormats`) live in the Application layer, not Infrastructure. The status report renders the prompt to detect drift, and Application may not reference Infrastructure. The labelling step and the status report share the one loader, so they can't disagree about drift.
+- **Labelling waits for a video's length.** A new video's length arrives with its first stats reading, one pass after its title, so the step only offers videos that have a length row. Without this every new video was labelled with no length or Short signal, while the owner's hand-check (which reads the length live) would later show it: the owner would judge with more than the labeller had. Found in the local browser check. The status report gains `AwaitingLength`; `Pending` now means ready for the labeller.
+- **An answer can't change once its title is gone or changed.** An answer given while the title was visible stands; an unanswered item is dropped with its reason.
+- **The range note** says the interval assumes independent items, which one-video-per-channel drawing makes closer to true.
+- **The page** shows plain story-type names and formats sorted by name; the labeller's prompt keeps the code names.
