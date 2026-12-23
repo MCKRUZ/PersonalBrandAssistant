@@ -41,7 +41,7 @@ The handoff's own words:
 | --- | --- | --- |
 | Q16 | **Which format a channel counts under.** The headline groups channels by their **search format** (`CohortChannel.StratumFormatId`). The **labelled format** (Q14) is shown beside it, with how often the two agree, and as a second, marked table. | **Owner, 2026-12-23** |
 | Q23 | **A channel claims its slot when first found.** A young, small channel takes one of its format's 50 slots at its first evaluation, in found order. "At least 3 uploads" stops being an entry rule; posting becomes something we observe. **Replaces Q21** ("keep following waiting channels"): no channel is left waiting. Changes the handoff's literal enrolment rule and slice 2's code (section 2). | **Owner, 2026-12-23** |
-| Q8 | **Quitters.** Every rate is shown two ways: quitters counted as failures (the headline) and quitters left out (the optimistic figure). **Proposed reading under Q23:** the headline judges every enrolled channel by its own videos, and one that posts nothing in its window is a failure. The optimistic figure leaves out channels with fewer than 3 uploads by the end of their window, before discovery included. That is the handoff's own test of a real channel. A channel with 2 videos that both pass 10,000 views is a success in the headline, because we watched it happen. **This departs from the owner's words** "quitters counted as failures": under this reading a quitter that posted fewer than 3 videos fails only when its videos fail. The literal reading would mark every such channel a failure whatever its views. That makes the headline partly a measure of posting, not of the format's odds. | Owner, 2026-12-22; **reading proposed, owner to confirm** |
+| Q8 | **Quitters.** Every rate is shown two ways: quitters counted as failures (the headline) and quitters left out (the optimistic figure). A third figure, the worst case, comes from review round 3 (section 3 rule 7). **Proposed reading under Q23:** the headline judges every enrolled channel by its own videos, and one that posts nothing in its window is a failure. The optimistic figure leaves out channels with fewer than 3 uploads by the end of their window, before discovery included. That is the handoff's own test of a real channel. A channel with 2 videos that both pass 10,000 views is a success in the headline, because we watched it happen. **This departs from the owner's words** "quitters counted as failures": under this reading a quitter that posted fewer than 3 videos fails only when its videos fail. The literal reading would mark every such channel a failure whatever its views. That makes the headline partly a measure of posting, not of the format's odds. | Owner, 2026-12-22; **reading proposed, owner to confirm** |
 | Q9 | **Day-14 reading rule.** On time to 15 days, late to 16, missing after. | Owner, 2026-12-22 |
 | Q10 | **The channel's median video.** A channel reaches a level when **at least half** of its settled videos reach it. Missing results are left out and shown beside it. A video removed or made private before day 14 counts as not reaching. | **Proposed default, still open** |
 | Q17 | **Too many missing results.** A channel whose missing results are **more than half** of its window videos has no result, counted as "missing". | **Proposed, owner to confirm** |
@@ -127,7 +127,8 @@ The rules run in this order, and a test proves every channel lands in exactly on
    - Any other `Missing`: missing.
 7. **Too many missing** (Q17): the channel's result is missing. This rule falls hardest on channels that post little: one missed reading leaves a 1-video channel with no result, while a 10-video channel never loses its result that way. Channels that post little mostly fail, so dropping them flatters the rate. Two guards:
    - the funnel breaks the missing count down by window videos (1, 2, 3 or more);
-   - every B0 also comes as a **worst case** with missing channels counted as failures, shown beside the headline. The 7.2 world plants a missing-reading rate and asserts the gap between the two.
+   - every rate, B0 and each B1 row, also comes as a **worst case** with missing channels counted as failures, shown beside the headline. The 7.2 world plants a missing-reading rate and asserts the gap between the two;
+   - a format can't be named best on the strength of missing channels (4.5).
 8. Otherwise the channel is a **success** when at least half of its settled videos reached the level (Q10), and a **failure** if not.
 
 The level is matched by value against each row's stored `Level1..3`. A row that doesn't store the asked level counts as missing for that level, and those rows are counted.
@@ -185,12 +186,13 @@ On the headline view only.
 - **The leader** is the format with the highest mean.
 - **It is named** when the spread test's p < 0.10, and for **every** other format, at least 90% of draws put the leader above it. Comparing only with the runner-up by mean isn't enough: a lower-ranked format with few channels has a wide range and can beat the leader more often than the runner-up does.
 - **Only on the default epoch** (4.7).
+- **Not on missing results.** The same leader must still beat every other format at 90% when every format's missing channels are counted as failures (the worst case). Otherwise a format whose low posters lose their results more often would rank higher for that reason alone, and that is a manufactured winner.
 - **Otherwise** the page says the data can't tell the formats apart, and names none.
 - **Separately,** when every format's upper bound is under the Q22 threshold, the page says no format is a good bet, whatever the ranking.
 
 ### 4.6 What would change our minds
 - **For every format:** how many more channels, at its current raw rate, its own Jeffreys range would need to shrink to ±5 points. Pooling isn't used here, so a format can't read "0 more channels" just because the model pulled it toward the overall rate.
-- **For a named leader:** the smallest number of new channels in that format, all failing, that would drop its mean below the runner-up's.
+- **For a named leader:** the smallest number of new channels in that format, all failing, after which the naming rule of 4.5 no longer holds. It loses the name well before its mean drops below the runner-up's, so that is the figure shown.
   - It is recomputed with the grid weights held fixed, and the page says so.
 - **When no format is named:** how many channels per format would let a **comparison of two formats** tell a 10-point gap from chance (80% power, 10% level).
   - It uses the unpooled two-proportion formula at B0's rate.
@@ -240,15 +242,15 @@ Funnel counts are grouped in the database where the decision label allows it. A 
 
 **The DTO**, for the chosen epoch and level:
 - **Labelling:** `Source: "ours"` on every rate object, and the wording "Our estimate, from our own readings. Not a YouTube figure." (policy-notes 2.4).
-- **The funnel,** overall and per format: every group in section 1, plus every outcome and the quitter count from section 3.
+- **The funnel,** overall and per format: every group in section 1, plus every outcome and the quitter count from section 3, with the missing count broken down by window videos (1, 2, 3 or more).
 - **Rates:** each `RateDto` carries Estimate, Low, High, RawShare, N, Successes, Failures, Quitters and Exclusions.
   - N is the channels in the rate.
   - Successes plus Failures equals N.
   - Quitters counts the channels among N that posted fewer than 3 uploads.
   - Exclusions lists every left-out count, by reason.
   - Estimate is the pooled mean, and RawShare is Successes ÷ N, so the two can differ without looking like an error.
-- **B0** comes in two ways, headline and optimistic.
-- **Each B1 row** has its two `RateDto`s, plus:
+- **B0** comes in three ways: the headline; optimistic (quitters left out, Q8); and worst case (missing channels counted as failures, section 3 rule 7).
+- **Each B1 row** has the same three `RateDto`s, plus:
   - the chance of beating B0;
   - the chance of being best;
   - the change-our-minds figures;
@@ -267,11 +269,12 @@ It answers the handoff's three questions in order:
    - Then every format, sorted by estimate. Each row has:
      - its range bar, drawn against B0's range;
      - n, failures and quitters;
-     - the optimistic figure beside the headline;
+     - the optimistic and worst-case figures beside the headline, each labelled with what it leaves out or counts;
      - AI feasibility and work per video, beside the odds and never blended in.
 2. **How sure are we?**
    - One plain sentence per format, for example: "Our estimate: between 4% and 19% of channels like these reach 10,000 views, from 52 channels, 11 of which posted fewer than 3 videos."
    - The spread test.
+   - The funnel's missing results, broken down by how many videos the channel posted, beside the worst case.
    - A note that the formats at either end are pulled toward the middle by design.
 3. **What would change our minds?** Section 4.6's figures.
 
@@ -373,9 +376,11 @@ Application:
 - **Statistics:** `JeffreysTests`, `HierarchicalBetaBinomialTests` (every edge case in 4.3; the table method against direct log-gamma) and the MathNet reference values.
 - **`SpreadTestTests`:** equal counts give a large p; a test with all successes or all failures is skipped with p = 1; the result repeats with the same seed.
 - **`PlantedCohortTests`:** every world in 7.1, plus the agreement check against the prototype.
-- **`BestFormatRuleTests`** and **`ChangeOurMindsTests`.**
+- **`BestFormatRuleTests`** (every condition of 4.5, each broken once) and **`ChangeOurMindsTests`** (the leader's figure is where the naming rule stops holding, not where its mean crosses the runner-up's).
 - **`GetFormatPredictorResultsTests`** (in-memory):
-  - the two ways;
+  - the three ways, with worst case at or below the headline;
+  - the missing breakdown by window videos adds up to the missing count;
+  - a leader that wins only because its missing channels are left out is not named;
   - the epoch default;
   - the splits;
   - the labelled view is refused on a live version whose check didn't pass, and shown on fixtures;

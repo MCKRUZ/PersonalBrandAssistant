@@ -92,3 +92,10 @@ Nits taken:
 - the Q8 row says plainly that the proposed reading departs from the owner's words.
 
 One nit was not taken as stated. The reviewer said the 88% and 95% full-rule figures were measured with 200 bootstrap runs. The run that produced them set 100 runs explicitly, in a scratch script. The committed prototype now has one `calibrate` mode with 100 runs, and every spread figure in 7.1 was re-measured with it.
+
+A consistency pass after round 3 carried the fixes into the sections that depend on them:
+- "what would change our minds" for a named leader now counts failures until the 4.5 naming rule stops holding;
+- the worst case is a third figure on every rate, B0 and B1 alike, in the DTO, on the page and in the tests;
+- a leader is not named if it wins only because its missing channels are left out.
+
+No reviewer has checked these fixes, because the 3-round limit allows no round 4.
