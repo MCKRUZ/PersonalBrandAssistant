@@ -11,7 +11,7 @@ namespace PBA.Infrastructure.Tests.FormatPredictor;
 // The status report's existence backlog (Application) restates the sweep's selection (Infrastructure) because
 // the Application layer cannot call the sweep. If the two drift, the owner reads "nothing overdue" while rows age
 // toward the retention clocks, or chases a backlog the sweep will never work. Each case seeds one row on one
-// side of one clause, on data the two are meant to agree on (finished, non-absent videos), and checks the status
+// side of one clause, on data the two are meant to agree on (tracked or finished, non-absent videos), and checks the status
 // counts it exactly when the sweep requests it.
 public class StatusBacklogMatchesSweepTests
 {

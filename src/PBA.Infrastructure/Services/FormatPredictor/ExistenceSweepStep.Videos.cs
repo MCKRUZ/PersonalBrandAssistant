@@ -50,8 +50,8 @@ public sealed partial class ExistenceSweepStep
         }
     }
 
-    // Gaps 4 and 5: a return refreshes metadata and adds today's snapshot, never deadlines or outcomes; an
-    // omission only queues tracking's confirm check.
+    // Gaps 4 and 5: a return refreshes metadata and adds today's snapshot, and moves deadlines only for a tracked video
+    // (VideoRowWriter.ApplyStats); it never writes an outcome. An omission only queues tracking's confirm check.
     private async Task<Tally> StageStatsAsync(SweepState s, IReadOnlyList<string> videoIds, VideoBatchOutcome<VideoStats> outcome,
         CancellationToken ct)
     {
