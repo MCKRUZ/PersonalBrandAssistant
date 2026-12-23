@@ -31,6 +31,9 @@ public class VideoLabelPromptTests
         Assert.Equal(1, CountOf(user, "</video>"));
         Assert.Equal(1, CountOf(user, "<video>"));
         Assert.DoesNotContain("\nformat:", user);
+        var titleLine = user.Split('\n').Single(l => l.StartsWith("title: ", StringComparison.Ordinal));
+        Assert.DoesNotContain('<', titleLine);
+        Assert.DoesNotContain('>', titleLine);
     }
 
     [Fact]
