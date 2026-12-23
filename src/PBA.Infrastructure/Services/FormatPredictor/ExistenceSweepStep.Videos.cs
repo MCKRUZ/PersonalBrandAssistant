@@ -9,7 +9,8 @@ namespace PBA.Infrastructure.Services.FormatPredictor;
 
 public sealed partial class ExistenceSweepStep
 {
-    // Gap 3: finished, not absent (a pending confirm is tracking's), no snapshot today, and a stale confirmation
+    // Gap 3: tracked or finished (gap 2, decided 2026-12-23: a tracked video starved past the recheck interval is
+    // confirmed here too), not absent (a pending confirm is tracking's), no snapshot today, and a stale confirmation
     // or metadata clock. Oldest due clock first.
     private async Task SweepStatsAsync(SweepState s, CancellationToken ct)
     {
@@ -17,7 +18,7 @@ public sealed partial class ExistenceSweepStep
         var cutoff = s.Cutoff;
         var channels = EligibleChannelIds(s);
         var due = await db.CohortVideos.AsNoTracking()
-            .Where(v => v.Status == VideoTrackingStatus.Finished && v.AbsentSince == null && v.Source == s.Source
+            .Where(v => v.Status != VideoTrackingStatus.Vanished && v.AbsentSince == null && v.Source == s.Source
                 && channels.Contains(v.CohortChannelId)
                 && !db.CohortVideoSnapshots.Any(x => x.CohortVideoId == v.Id && x.CapturedOn == today)
                 && ((v.LastConfirmedAt ?? v.FirstSeenAt) < cutoff
@@ -67,8 +68,7 @@ public sealed partial class ExistenceSweepStep
         {
             if (outcome.Returned.TryGetValue(video.VideoId, out var stats))
             {
-                VideoRowWriter.MarkSeen(video, s.Now);
-                UpsertMetadata(s, video, metadata.GetValueOrDefault(video.Id), stats);
+                VideoRowWriter.ApplyStats(db, video, metadata.GetValueOrDefault(video.Id), stats, new(s.Now, s.T, s.Source), logger);
                 if (!capturedToday.Contains(video.Id))
                 {
                     db.CohortVideoSnapshots.Add(new CohortVideoSnapshot
@@ -88,21 +88,6 @@ public sealed partial class ExistenceSweepStep
         }
 
         return tally;
-    }
-
-    private void UpsertMetadata(SweepState s, CohortVideo video, CohortVideoMetadata? metadata, VideoStats stats)
-    {
-        if (metadata is null)
-        {
-            metadata = new CohortVideoMetadata { CohortVideoId = video.Id };
-            db.CohortVideoMetadata.Add(metadata);
-        }
-
-        metadata.PublishedAt = stats.PublishedAt;
-        metadata.DurationSeconds = stats.DurationSeconds;
-        metadata.RefreshedAt = s.Now;
-        metadata.Source = s.Source;
-        video.LikelyShort = LikelyShortRule.IsLikelyShort(stats.DurationSeconds, s.T.LikelyShortMaxSeconds);
     }
 
     // Gap 6: videos that already have a flags row (a missing one is tracking's), with stale flags or stale or

@@ -53,7 +53,7 @@ public sealed partial class TrackingStep
             if (outcome.Returned.TryGetValue(video.VideoId, out var stats))
             {
                 var stored = snapshots[video.Id].ToList();
-                ApplyStats(run, video, metadata.GetValueOrDefault(video.Id), stats);
+                VideoRowWriter.ApplyStats(db, video, metadata.GetValueOrDefault(video.Id), stats, new(run.Now, run.T, run.Source), logger);
                 tally.Readings += AddSnapshot(run, video, stored, stats);
                 var readings = stored.Select(s => new ViewReading(s.CapturedAt, s.Views))
                     .Append(new ViewReading(run.Now, stats.Views)).ToList();
@@ -68,36 +68,6 @@ public sealed partial class TrackingStep
         }
 
         return tally;
-    }
-
-    // Gap 2: the response that creates the metadata row moves both deadlines to the stats publish time and
-    // flags a shift over one hour. Later responses re-apply deadlines without re-flagging.
-    private void ApplyStats(RunState run, CohortVideo video, CohortVideoMetadata? metadata, VideoStats stats)
-    {
-        VideoRowWriter.MarkSeen(video, run.Now);
-        if (metadata is null)
-        {
-            db.CohortVideoMetadata.Add(new CohortVideoMetadata
-            {
-                CohortVideoId = video.Id, PublishedAt = stats.PublishedAt, DurationSeconds = stats.DurationSeconds,
-                RefreshedAt = run.Now, Source = run.Source,
-            });
-            var shift = VideoSettler.ApplyDeadlines(video, stats.PublishedAt, run.T);
-            if (shift > TimeSpan.FromHours(1))
-            {
-                video.PublishTimeMismatch = true;
-                logger.LogWarning("Video {VideoId}: stats publish time moved its deadlines by {Shift}", video.VideoId, shift);
-            }
-        }
-        else
-        {
-            metadata.PublishedAt = stats.PublishedAt;
-            metadata.DurationSeconds = stats.DurationSeconds;
-            metadata.RefreshedAt = run.Now;
-            VideoSettler.ApplyDeadlines(video, metadata.PublishedAt, run.T);
-        }
-
-        video.LikelyShort = LikelyShortRule.IsLikelyShort(stats.DurationSeconds, run.T.LikelyShortMaxSeconds);
     }
 
     // One snapshot per video per quota day: the first capture of the day stands.

@@ -78,14 +78,13 @@ public class ExistenceSweepStepTests
     private static List<string> Sorted(params string[] ids) => [.. ids.Order(StringComparer.Ordinal)];
 
     [Fact]
-    public async Task ExistenceSweep_SkipsCandidatesVanishedTrackingAndFlaglessRows()
+    public async Task ExistenceSweep_SkipsCandidatesVanishedAndFlaglessRows()
     {
-        SyntheticVideo[] v = [V("vanished"), V("tracking"), V("noflags")];
+        SyntheticVideo[] v = [V("vanished"), V("noflags")];
         var world = World(Channel("a", v), Channel("cand"), Channel("def"), Channel("rej"), Channel("gone"));
         var a = _rows.Enrolled(world, "a", Fresh, Fresh);
         _rows.Finished(a, v[0], Stale, Stale, Stale, Stale, VideoTrackingStatus.Vanished);
-        _rows.Finished(a, v[1], Stale, Stale, null, null, VideoTrackingStatus.Tracking);
-        _rows.Finished(a, v[2], Fresh, Fresh);
+        _rows.Finished(a, v[1], Fresh, Fresh);
         foreach (var (id, status) in new[] { ("cand", CohortStatus.Candidate), ("def", CohortStatus.Deferred),
             ("rej", CohortStatus.Rejected), ("gone", CohortStatus.Vanished) })
         {
