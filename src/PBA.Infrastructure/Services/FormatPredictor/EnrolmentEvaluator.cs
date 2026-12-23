@@ -33,8 +33,9 @@ public sealed class EnrolmentEvaluator(
     public async Task<EnrolmentRunResult> RunAsync(CancellationToken ct)
     {
         var run = new RunState(timeProvider.GetUtcNow(), options.CurrentValue.Enrolment, dataSource.Source);
+        // Was enrolled: a later vanish must not free the slot (selection by outcome).
         run.StratumCounts = await db.CohortChannels.AsNoTracking()
-            .Where(c => c.Status == CohortStatus.Enrolled && c.Source == run.Source)
+            .Where(c => c.EnrolledAt != null && c.Source == run.Source)
             .GroupBy(c => c.StratumFormatId)
             .Select(g => new { FormatId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(g => g.FormatId, g => g.Count, ct);

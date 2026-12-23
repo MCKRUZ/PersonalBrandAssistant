@@ -588,7 +588,7 @@ src/PBA.Infrastructure/Configuration/FormatPredictorOptions.cs   (+ Enrolment, D
 
 ## Notes for later slices
 
-- **Slice 3:**
+- **Slice 3:** now planned in full in `claude-plan-slice-3.md` (sections 11 to 17). The original notes were:
   - video key/metadata/flags/text/statistics tables, per 1.1;
   - `GetVideoStatsAsync`/`GetVideoDetailsAsync`, plus a test that the fake source throws if they're called during discovery or enrolment;
   - the monthly existence sweep;

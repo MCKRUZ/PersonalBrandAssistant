@@ -72,7 +72,12 @@ public class OptionsValidationTests
     public void Validate_MarginAtOrAboveShortestApprovedClock_Fails()
     {
         Assert.True(Validate(WithRetention(new FormatPredictorRetentionOptions { ApprovedMonths = 1, SafetyMarginDays = 28 })).Failed);
-        Assert.True(Validate(WithRetention(new FormatPredictorRetentionOptions { ApprovedMonths = 1, SafetyMarginDays = 27 })).Succeeded);
+        // A 27-day margin also tightens the existence re-check bound (30 - 27), so that is set to fit.
+        Assert.True(Validate(new FormatPredictorOptions
+        {
+            Retention = new FormatPredictorRetentionOptions { ApprovedMonths = 1, SafetyMarginDays = 27 },
+            Tracking = new FormatPredictorTrackingOptions { ExistenceRecheckDays = 2 },
+        }).Succeeded);
     }
 
     [Fact]
@@ -156,6 +161,8 @@ public class OptionsValidationTests
         Assert.Equivalent(defaults.Retention, bound.Retention, strict: true);
         Assert.Equivalent(defaults.Enrolment, bound.Enrolment, strict: true);
         Assert.Equivalent(defaults.Discovery, bound.Discovery, strict: true);
+        // Class defaults hold null lists while the JSON holds values, so compare what both resolve to.
+        Assert.Equivalent(defaults.Tracking.ToThresholds(), bound.Tracking.ToThresholds(), strict: true);
         Assert.Equal(defaults.ConfirmApprovalRevoked, bound.ConfirmApprovalRevoked);
     }
 
@@ -179,6 +186,67 @@ public class OptionsValidationTests
         Assert.Contains("FormatPredictor:Retention:MetadataDays", ex.Message);
     }
 
+    // The binder appends to a list that already holds items, so list defaults must stay out of the class
+    // or the shipped three levels would bind as six.
+    [Fact]
+    public void Bind_ShippedTrackingBlock_ListsHoldExactlyShippedValues()
+    {
+        var bound = Bind(FlattenFormatPredictorSection(FindAppsettingsPath()));
+
+        Assert.Equal([1_000L, 10_000L, 100_000L], bound.Tracking.Levels);
+        Assert.Equal(
+            [new DateOnly(2025, 3, 31), new DateOnly(2026, 8, 27), new DateOnly(2026, 11, 16)],
+            bound.Tracking.ViewCountEpochs);
+    }
+
+    // The plan's promise: a new view-count change is one config line and no code.
+    [Fact]
+    public void Bind_OneExtraEpochKey_AddsExactlyOneEpoch()
+    {
+        var values = FlattenFormatPredictorSection(FindAppsettingsPath());
+        values["FormatPredictor:Tracking:ViewCountEpochs:3"] = "2027-05-01";
+
+        var bound = Bind(values);
+
+        Assert.Equal(4, bound.Tracking.ViewCountEpochs!.Count);
+        Assert.Equal(new DateOnly(2027, 5, 1), bound.Tracking.ViewCountEpochs[^1]);
+        Assert.True(Validate(bound).Succeeded);
+    }
+
+    [Fact]
+    public void Startup_ShippedAppsettings_PassValidation()
+    {
+        using var provider = BuildProvider(FlattenFormatPredictorSection(FindAppsettingsPath()));
+
+        Assert.Null(Record.Exception(() => provider.GetRequiredService<IStartupValidator>().Validate()));
+    }
+
+    [Fact]
+    public void Startup_InvalidTrackingOptions_HostFailsToStart()
+    {
+        using var provider = BuildProvider(new Dictionary<string, string?>
+        {
+            ["FormatPredictor:Tracking:ExistenceRecheckDays"] = "29"
+        });
+
+        var ex = Assert.Throws<OptionsValidationException>(
+            () => provider.GetRequiredService<IStartupValidator>().Validate());
+        Assert.Contains("FormatPredictor:Tracking:ExistenceRecheckDays", ex.Message);
+    }
+
+    private static FormatPredictorOptions Bind(Dictionary<string, string?> values) =>
+        new ConfigurationBuilder().AddInMemoryCollection(values).Build()
+            .GetSection(FormatPredictorOptions.SectionName).Get<FormatPredictorOptions>()!;
+
+    private static ServiceProvider BuildProvider(Dictionary<string, string?> values)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+        var services = new ServiceCollection();
+        services.AddSingleton<IHostEnvironment>(new TestHostEnvironment("Development"));
+        services.AddFormatPredictorOptions(configuration);
+        return services.BuildServiceProvider();
+    }
+
     // The test project has no JSON configuration provider, so read the section with System.Text.Json.
     private static Dictionary<string, string?> FlattenFormatPredictorSection(string path)
     {
@@ -196,6 +264,15 @@ public class OptionsValidationTests
             foreach (var property in element.EnumerateObject())
             {
                 Flatten(property.Value, $"{prefix}:{property.Name}", values);
+            }
+            return;
+        }
+        if (element.ValueKind == JsonValueKind.Array)
+        {
+            var i = 0;
+            foreach (var item in element.EnumerateArray())
+            {
+                Flatten(item, $"{prefix}:{i++}", values);
             }
             return;
         }

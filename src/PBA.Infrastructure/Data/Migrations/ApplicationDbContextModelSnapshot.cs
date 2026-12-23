@@ -609,6 +609,318 @@ namespace PBA.Infrastructure.Data.Migrations
                     b.ToTable("CohortChannelSnapshots");
                 });
 
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.CohortChannelTracking", b =>
+                {
+                    b.Property<Guid>("CohortChannelId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("AbsentSince")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("ConsecutiveMisses")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly?>("LastChannelCheckOn")
+                        .HasColumnType("date");
+
+                    b.Property<DateTimeOffset?>("LastMissAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("LastSuccessfulCheckAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly?>("LastUploadsCheckOn")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("UploadsChecksFailed")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("UploadsChecksSucceeded")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("WindowClosedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("CohortChannelId");
+
+                    b.HasIndex("Source");
+
+                    b.HasIndex("StartedAt");
+
+                    b.ToTable("CohortChannelTracking", (string)null);
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.CohortVideo", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("AbsentSince")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CohortChannelId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("ConsecutiveMisses")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("EarlySettleBy")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("FirstSeenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly?>("LastConfirmCheckOn")
+                        .HasColumnType("date");
+
+                    b.Property<DateTimeOffset?>("LastConfirmedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("LastMissAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool?>("LikelyShort")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("PublishTimeMismatch")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("ReappearedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("SettleBy")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("VanishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("VideoId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AbsentSince");
+
+                    b.HasIndex("CohortChannelId");
+
+                    b.HasIndex("EarlySettleBy");
+
+                    b.HasIndex("FirstSeenAt");
+
+                    b.HasIndex("LastConfirmedAt");
+
+                    b.HasIndex("SettleBy");
+
+                    b.HasIndex("Source");
+
+                    b.HasIndex("Status");
+
+                    b.HasIndex("VideoId")
+                        .IsUnique();
+
+                    b.ToTable("CohortVideos", t =>
+                        {
+                            t.HasCheckConstraint("CK_CohortVideos_FixtureIdPrefix", "\"Source\" <> 1 OR left(\"VideoId\", 8) = 'FIXTURE_'");
+                        });
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.CohortVideoFlags", b =>
+                {
+                    b.Property<Guid>("CohortVideoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CategoryId")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<bool>("MadeForKids")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("RefreshedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
+                    b.HasKey("CohortVideoId");
+
+                    b.HasIndex("RefreshedAt");
+
+                    b.HasIndex("Source");
+
+                    b.ToTable("CohortVideoFlags", (string)null);
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.CohortVideoMetadata", b =>
+                {
+                    b.Property<Guid>("CohortVideoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("DurationSeconds")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("PublishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("RefreshedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
+                    b.HasKey("CohortVideoId");
+
+                    b.HasIndex("RefreshedAt");
+
+                    b.HasIndex("Source");
+
+                    b.ToTable("CohortVideoMetadata", (string)null);
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.CohortVideoOutcome", b =>
+                {
+                    b.Property<Guid>("CohortVideoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Day")
+                        .HasColumnType("integer");
+
+                    b.Property<double?>("AgeHours")
+                        .HasColumnType("double precision");
+
+                    b.Property<bool>("CrossedEpochChange")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("DueAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly?>("EpochStartedOn")
+                        .HasColumnType("date");
+
+                    b.Property<long>("Level1")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("Level2")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("Level3")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool?>("LikelyShort")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool?>("ReachedLevel1")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool?>("ReachedLevel2")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool?>("ReachedLevel3")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("SettledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.HasKey("CohortVideoId", "Day");
+
+                    b.HasIndex("SettledAt");
+
+                    b.HasIndex("Source");
+
+                    b.ToTable("CohortVideoOutcomes", t =>
+                        {
+                            t.HasCheckConstraint("CK_CohortVideoOutcomes_MissingHasNoReading", "(\"Status\" = 2 AND \"AgeHours\" IS NULL AND \"ReachedLevel1\" IS NULL AND \"ReachedLevel2\" IS NULL AND \"ReachedLevel3\" IS NULL) OR (\"Status\" <> 2 AND \"AgeHours\" IS NOT NULL AND \"ReachedLevel1\" IS NOT NULL AND \"ReachedLevel2\" IS NOT NULL AND \"ReachedLevel3\" IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.CohortVideoSnapshot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CapturedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("CapturedOn")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("CohortVideoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long?>("Comments")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("Likes")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("Views")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CapturedAt");
+
+                    b.HasIndex("Source");
+
+                    b.HasIndex("CohortVideoId", "CapturedOn")
+                        .IsUnique();
+
+                    b.ToTable("CohortVideoSnapshots");
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.CohortVideoText", b =>
+                {
+                    b.Property<Guid>("CohortVideoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("RefreshedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("CohortVideoId");
+
+                    b.HasIndex("RefreshedAt");
+
+                    b.HasIndex("Source");
+
+                    b.ToTable("CohortVideoText", (string)null);
+                });
+
             modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.DiscoveryHit", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1222,6 +1534,69 @@ namespace PBA.Infrastructure.Data.Migrations
                     b.HasOne("PBA.Domain.Entities.FormatPredictor.CohortChannel", null)
                         .WithMany()
                         .HasForeignKey("CohortChannelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.CohortChannelTracking", b =>
+                {
+                    b.HasOne("PBA.Domain.Entities.FormatPredictor.CohortChannel", null)
+                        .WithOne()
+                        .HasForeignKey("PBA.Domain.Entities.FormatPredictor.CohortChannelTracking", "CohortChannelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.CohortVideo", b =>
+                {
+                    b.HasOne("PBA.Domain.Entities.FormatPredictor.CohortChannel", null)
+                        .WithMany()
+                        .HasForeignKey("CohortChannelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.CohortVideoFlags", b =>
+                {
+                    b.HasOne("PBA.Domain.Entities.FormatPredictor.CohortVideo", null)
+                        .WithOne()
+                        .HasForeignKey("PBA.Domain.Entities.FormatPredictor.CohortVideoFlags", "CohortVideoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.CohortVideoMetadata", b =>
+                {
+                    b.HasOne("PBA.Domain.Entities.FormatPredictor.CohortVideo", null)
+                        .WithOne()
+                        .HasForeignKey("PBA.Domain.Entities.FormatPredictor.CohortVideoMetadata", "CohortVideoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.CohortVideoOutcome", b =>
+                {
+                    b.HasOne("PBA.Domain.Entities.FormatPredictor.CohortVideo", null)
+                        .WithMany()
+                        .HasForeignKey("CohortVideoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.CohortVideoSnapshot", b =>
+                {
+                    b.HasOne("PBA.Domain.Entities.FormatPredictor.CohortVideo", null)
+                        .WithMany()
+                        .HasForeignKey("CohortVideoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.CohortVideoText", b =>
+                {
+                    b.HasOne("PBA.Domain.Entities.FormatPredictor.CohortVideo", null)
+                        .WithOne()
+                        .HasForeignKey("PBA.Domain.Entities.FormatPredictor.CohortVideoText", "CohortVideoId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

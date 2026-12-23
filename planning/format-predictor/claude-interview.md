@@ -71,3 +71,26 @@ Both remove outcomes from the sample: the first removes early winners, the secon
 - **Default in the plan:** keep both rules as written. Record enough to measure their effect: a separate reason `NeverReachedMinimumUploads`, age at enrolment, and subscriber count at first sight. Slice 5 then shows how many channels each rule removed, so the reader can judge.
 - **Alternatives:** (a) count `NeverReachedMinimumUploads` channels as failures in the denominator. This is the more honest answer to "if I start a channel, what are my odds?", because quitting is a real outcome. (b) Raise or drop the subscriber cap, and judge "new" by age alone.
 - **Affects:** enrolment rules (slice 2) and how slice 5 computes rates.
+
+## Q9. What counts as a video's 14-day views when the day-14 reading is missed? (slice 3)
+
+- **Why it matters:** readings are taken once a day, so an outage, a quota stop or a skipped run can leave no reading on exactly day 14. The rule sets the headline number.
+- **Options offered:** (a) the next reading, if at most 2 days late; (b) a straight-line estimate between the readings either side; (c) an exact day-14 reading only.
+- **Owner decision (2026-12-22): (a).** Use the first reading taken at least 14 days after publishing. If it is 15 to 16 days old, keep it, store its real age and mark it late. If there is no reading by 16 days, the result is missing, and missing results are counted in every report.
+- **Affects:** slice 3 tracking (`DayReading`) and how slice 5 reports late and missing results.
+
+## Q10. What does "the channel's median video" mean when we store yes/no results? (slice 3, used in slice 5)
+
+- **Why it matters:** the headline outcome is "the channel's median video has at least 10,000 views at 14 days". Slice 3 stores, per video, whether it reached each level, not the view count. With an even number of videos the two usual medians disagree. Two videos at 2,000 and 17,000 views: the averaged median is 9,500 (fails 10,000); the upper median is 17,000 (passes).
+- **Default in the plan:** a channel reaches a level when at least half of its settled videos reach it (upper median). Missing results are left out of the count and shown beside it. A video deleted before day 14 counts as not reaching the level.
+- **Alternatives:** (a) "more than half" (lower median), which is stricter for channels with an even number of videos; (b) store raw 14-day view counts in the outcome row so any median can be computed later. (b) breaks the rule that only our derived result may outlive a vanished video (`policy-notes.md` 2.2), so it is not offered as a default.
+- **Note (revision 5):** "deleted" here means removed from public view: the API answers the same way for a deleted video and one made private. A result counts as deleted before day 14 only when the video was confirmed gone and its first missed reading was at or before day 14; otherwise it stays missing.
+- **Affects:** what the outcome row stores (slice 3) and the channel-level rate in slice 5.
+- **Status:** open, waiting on the owner.
+
+## Q11. Should the day-7 result use the same 2-day tolerance as day 14? (slice 3)
+
+- **Why it matters:** model B (slice 7) learns from a video's first week. Q9 set a 2-day tolerance for the day-14 result only.
+- **Default in the plan:** yes, the same rule shifted: on time from 7 to 8 days, late from 8 to 9, missing past 9. Real ages are stored, so late readings can be filtered out later.
+- **Alternative:** a 1-day tolerance at day 7 (missing past 8). Cleaner early numbers, more missing results after any outage.
+- **Status:** open, waiting on the owner.

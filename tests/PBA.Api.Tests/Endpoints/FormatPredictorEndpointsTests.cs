@@ -24,6 +24,10 @@ public class FormatPredictorEndpointsTests(TestWebApplicationFactory factory) : 
         Assert.Equal("Fixture", flags.GetProperty("activeSource").GetString());
         Assert.False(flags.GetProperty("approvalReferenceSet").GetBoolean());
         Assert.Equal(3, root.GetProperty("quota").GetProperty("buckets").GetArrayLength());
+        var tracking = root.GetProperty("tracking");
+        Assert.Equal(6, tracking.GetProperty("outcomes").GetArrayLength());
+        Assert.Equal(JsonValueKind.Object, tracking.GetProperty("existenceBacklog").ValueKind);
+        Assert.Equal(0, root.GetProperty("strata")[0].GetProperty("enrolledThenVanished").GetInt32());
         Assert.DoesNotContain("\"approvalReference\"", body, StringComparison.OrdinalIgnoreCase);
     }
 }

@@ -14,4 +14,9 @@ public static class QuotaDay
 
     public static DateOnly For(DateTimeOffset instant) =>
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(instant, Zone).DateTime);
+
+    /// <summary>The instant the quota day began: midnight Pacific. Never in a daylight-saving gap or overlap,
+    /// because Pacific transitions happen at 02:00.</summary>
+    public static DateTimeOffset StartOf(DateOnly day) =>
+        new(TimeZoneInfo.ConvertTimeToUtc(day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified), Zone), TimeSpan.Zero);
 }

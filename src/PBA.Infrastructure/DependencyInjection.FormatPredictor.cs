@@ -23,6 +23,9 @@ public static partial class DependencyInjection
         services.AddFormatPredictorOptions(configuration);
         services.AddSingleton<IQuotaGuard, QuotaGuard>();
 
+        // Singleton: the per-minute window spans passes.
+        services.AddSingleton<PerMinutePacer>();
+
         // Built on first resolve, which only happens when Source = Fixture and a collector pass asks for the
         // data source. Its channels answer the seeded format queries, ten per distinct query, so every
         // stratum can find candidates in fixture mode.
@@ -44,8 +47,12 @@ public static partial class DependencyInjection
         // Scoped: the collector resolves it once per pass inside a scope.
         services.AddScoped<IPublicChannelDataSource>(PublicChannelDataSourceFactory.Create);
 
-        // Collector steps run in this order within each pass.
+        // Collector steps run in this order within each pass: discovery, tracking, existence sweep, enrolment.
         services.AddScoped<ICollectorStep, DiscoveryStep>();
+        services.AddScoped<VideoSettler>();
+        services.AddScoped<ChannelVanishRule>();
+        services.AddScoped<ICollectorStep, TrackingStep>();
+        services.AddScoped<ICollectorStep, ExistenceSweepStep>();
         services.AddScoped<EnrolmentEvaluator>();
         services.AddScoped<ICollectorStep>(sp => sp.GetRequiredService<EnrolmentEvaluator>());
         services.AddHostedService<FormatPredictorCollectorService>();

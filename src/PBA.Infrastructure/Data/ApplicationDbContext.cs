@@ -31,6 +31,13 @@ public class ApplicationDbContext : DbContext, IAppDbContext
     public DbSet<CohortChannelSnapshot> CohortChannelSnapshots => Set<CohortChannelSnapshot>();
     public DbSet<QuotaLedgerEntry> QuotaLedgerEntries => Set<QuotaLedgerEntry>();
     public DbSet<RetentionRun> RetentionRuns => Set<RetentionRun>();
+    public DbSet<CohortVideo> CohortVideos => Set<CohortVideo>();
+    public DbSet<CohortVideoMetadata> CohortVideoMetadata => Set<CohortVideoMetadata>();
+    public DbSet<CohortVideoFlags> CohortVideoFlags => Set<CohortVideoFlags>();
+    public DbSet<CohortVideoText> CohortVideoText => Set<CohortVideoText>();
+    public DbSet<CohortVideoSnapshot> CohortVideoSnapshots => Set<CohortVideoSnapshot>();
+    public DbSet<CohortVideoOutcome> CohortVideoOutcomes => Set<CohortVideoOutcome>();
+    public DbSet<CohortChannelTracking> CohortChannelTracking => Set<CohortChannelTracking>();
 
     public void SetOriginalValue<TEntity>(TEntity entity, string propertyName, object value)
         where TEntity : class

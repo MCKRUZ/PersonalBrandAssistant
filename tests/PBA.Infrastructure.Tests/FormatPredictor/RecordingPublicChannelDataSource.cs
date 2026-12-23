@@ -20,6 +20,10 @@ internal sealed class RecordingPublicChannelDataSource(IPublicChannelDataSource 
 
     public List<string> UploadPlaylists { get; } = [];
 
+    public List<IReadOnlyList<string>> StatsBatches { get; } = [];
+
+    public List<IReadOnlyList<string>> DetailsBatches { get; } = [];
+
     public Action<string, string>? BeforeCall { get; set; }
 
     public Task<Result<SearchPage>> SearchVideosAsync(SearchRequest request, CancellationToken ct)
@@ -40,6 +44,20 @@ internal sealed class RecordingPublicChannelDataSource(IPublicChannelDataSource 
         UploadPlaylists.Add(uploadsPlaylistId);
         Record("uploads", $"{uploadsPlaylistId}|{pageToken}");
         return inner.GetUploadsPageAsync(uploadsPlaylistId, pageToken, ct);
+    }
+
+    public Task<Result<IReadOnlyList<VideoStats>>> GetVideoStatsAsync(IReadOnlyList<string> ids, CancellationToken ct)
+    {
+        StatsBatches.Add([.. ids]);
+        Record("stats", string.Join(",", ids));
+        return inner.GetVideoStatsAsync(ids, ct);
+    }
+
+    public Task<Result<IReadOnlyList<VideoDetails>>> GetVideoDetailsAsync(IReadOnlyList<string> ids, CancellationToken ct)
+    {
+        DetailsBatches.Add([.. ids]);
+        Record("details", string.Join(",", ids));
+        return inner.GetVideoDetailsAsync(ids, ct);
     }
 
     private void Record(string method, string argument)

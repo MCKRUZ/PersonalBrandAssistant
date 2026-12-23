@@ -28,6 +28,12 @@ public sealed class ApprovalGatedPublicChannelDataSource(
     public Task<Result<UploadsPage>> GetUploadsPageAsync(string uploadsPlaylistId, string? pageToken, CancellationToken ct) =>
         Refusal<UploadsPage>() ?? inner.GetUploadsPageAsync(uploadsPlaylistId, pageToken, ct);
 
+    public Task<Result<IReadOnlyList<VideoStats>>> GetVideoStatsAsync(IReadOnlyList<string> ids, CancellationToken ct) =>
+        Refusal<IReadOnlyList<VideoStats>>() ?? inner.GetVideoStatsAsync(ids, ct);
+
+    public Task<Result<IReadOnlyList<VideoDetails>>> GetVideoDetailsAsync(IReadOnlyList<string> ids, CancellationToken ct) =>
+        Refusal<IReadOnlyList<VideoDetails>>() ?? inner.GetVideoDetailsAsync(ids, ct);
+
     // Checked before any argument is used, so a refused call never depends on its arguments.
     private Task<Result<T>>? Refusal<T>()
     {
