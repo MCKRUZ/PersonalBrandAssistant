@@ -63,6 +63,28 @@ public sealed class ExistenceSweepTrackingVideoTests
         Assert.Equal(synthetic.PublishedAt, Assert.Single(H.All<CohortVideoMetadata>()).PublishedAt);
     }
 
+    // Only the answer that creates the metadata row can flag: a later answer whose publish time moved still moves
+    // the deadlines, but the flag stays as the first answer left it.
+    [Fact]
+    public async Task ExistenceSweep_LaterStatsAnswerForTrackingVideo_MovesDeadlines_NeverFlags()
+    {
+        var synthetic = V("moved");
+        var world = World(Channel("a", synthetic));
+        var a = _rows.Enrolled(world, "a", Fresh, Fresh);
+        var seeded = _rows.Finished(a, synthetic, Stale, Stale, Fresh, Fresh, VideoTrackingStatus.Tracking);
+        var earlier = synthetic.PublishedAt.AddHours(-3);
+        H.Update(db => db.CohortVideoMetadata.Find(seeded.Id)!, m => m.PublishedAt = earlier);
+        H.Update(db => db.CohortVideos.Find(seeded.Id)!, v => VideoSettler.ApplyDeadlines(v, earlier, H.T));
+        var expected = new CohortVideo { VideoId = synthetic.VideoId };
+        VideoSettler.ApplyDeadlines(expected, synthetic.PublishedAt, H.T);
+
+        await _rows.SweepAsync(H.Fixture(world));
+
+        var video = H.Video(synthetic.VideoId);
+        Assert.Equal(expected.SettleBy, video.SettleBy);
+        Assert.False(video.PublishTimeMismatch);
+    }
+
     // A finished video's outcomes are written, so its deadlines are history: the sweep leaves them as they are.
     [Fact]
     public async Task ExistenceSweep_FirstStatsAnswerForFinishedVideo_DeadlinesUntouched()
