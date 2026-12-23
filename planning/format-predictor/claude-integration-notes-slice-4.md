@@ -26,3 +26,24 @@
 | N6 | Idea scorer temperature is 0.1, not 0; the step doc and test name need the fifth step. | Q15 wording fixed; doc and test in the Changed list. |
 
 Also changed outside the review: Q15's model. `google/gemini-2.5-flash` is not in OpenRouter's model list (checked 2026-12-23), so the proposal is `google/gemini-3.5-flash-lite` with prices from that list.
+
+## Round 2 (fresh reviewer, plan revision 2)
+
+All seven important findings were taken. Revision 3 holds the changes.
+
+| # | Finding | Change |
+| --- | --- | --- |
+| R2-I1 | The daily cap counted label rows touched today, not calls, so retries on one row were invisible. | New `LabellingCall` table (Own), one row saved before each call. The cap and "calls used today" count it. |
+| R2-I2 | Empty replies (safety blocks) and HTTP 400s throw like transport failures, so one bad video could be retried forever and trip the three-in-a-row stop every day. | `Calls` counter on the label row, saved before each call, capped by `MaxCallsPerVideo` (6), after which the row is exhausted. Videos with failed calls sort after fresh ones. The fixture labeller's failures depend on the call number so recovery is exercised. |
+| R2-I3 | `TitleChangedAt` on label rows missed labels created after the change and marked rows of other versions. | Moved to `CohortVideo.TitleChangedAt`; a label is title-changed when the video's mark is later than `LabelledAt`. Re-creating a deleted text row also sets the mark. |
+| R2-I4 | "Formats active when the version was labelled" had no stored source. | `LabellerVersionRecord` (Own): prompt hash and format IDs, written on the first run. Drift and answer validation read it. |
+| R2-I5 | One closed sample per version could waste a version on a sample too small to pass. | A live draw needs at least `CheckSize` eligible channels; a redraw is allowed after an `InsufficientAnswers` close. |
+| R2-I6 | Caps equal to the arrival rate (500 a day) mean a backlog never clears. | `MaxCallsPerDay` 2,000, `MaxRunMinutes` 90; status shows the oldest pending video's age. |
+| R2-I7 | The gate lived on a Derived row that expires, after which slice 5 couldn't tell whether a version passed. | The gate is copied onto `LabellerVersionRecord`, kept indefinitely. A missing gate means not passed. |
+| R2-N1 | `GetHashCode` is not stable across processes. | SHA-256 for the fixture labeller's choice and the prompt hash. |
+| R2-N2 | Risk 7 asserted the default models are broken from one list read. | Reworded as unconfirmed, with the production-log check named. |
+| R2-N3 | Items dropping out after the draw were folded into the excluded count. | `DroppedAt` and `DropReason` on items; the result reports them apart. |
+| R2-N4 | "One closed sample per version" ignored the source. | Scoped to live sources; fixture samples can be redrawn. |
+| R2-N5 | The fixture labeller paid the delay and the daily cap for no call. | It skips both. |
+
+Also changed outside the review: `ChannelFormatRule` lost its 60-day filter. `TrackingStep.RegisterAsync` only registers videos published inside the channel's window, so the filter could never remove anything.
