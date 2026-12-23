@@ -115,7 +115,7 @@ internal sealed class LabellingStepHarness
     public static string TitleOf(string name) => $"Title of {name}";
 
     public int CallsFor(string name) =>
-        Sidecar.UserMessages.Count(m => m.Contains("title: " + TitleOf(name) + Environment.NewLine, StringComparison.Ordinal));
+        Sidecar.UserMessages.Count(m => m.Contains("title: " + TitleOf(name) + "\n", StringComparison.Ordinal));
 
     public static string Reply(string format = "history-documentary", string story = "Explainer") =>
         $"{{\"format\":\"{format}\",\"storyType\":\"{story}\"}}";

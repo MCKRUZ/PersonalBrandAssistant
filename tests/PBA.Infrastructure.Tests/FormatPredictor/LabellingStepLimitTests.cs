@@ -63,6 +63,28 @@ public class LabellingStepLimitTests
         Assert.NotNull(h.LabelOf(a).ExhaustedAt);
     }
 
+    // A crash (or a failed save) after a call is counted but before its answer is applied leaves Calls at the cap with
+    // no ExhaustedAt. The cap must still hold: the video is marked exhausted, not called a seventh time.
+    [Fact]
+    public async Task CallsAtTheCapWithoutAnAnswer_AreExhaustedWithoutAnotherCall()
+    {
+        var h = new LabellingStepHarness();
+        var a = h.AddVideo("a");
+        h.AddVideo("b");
+        h.Seed(new VideoLabel
+        {
+            CohortVideoId = a.Id, LabellerVersion = "v1", RequestedModel = "m", PromptHash = "h", Calls = 6,
+            FirstAttemptAt = Start.AddDays(-1), Source = a.Source,
+        });
+
+        var result = await h.RunAsync();
+
+        Assert.Equal((0, 1), (h.CallsFor("a"), h.CallsFor("b")));
+        Assert.Equal(6, h.LabelOf(a).Calls);
+        Assert.NotNull(h.LabelOf(a).ExhaustedAt);
+        Assert.Null(result.StopCode);
+    }
+
     [Fact]
     public async Task VideosWithFailedCalls_GoAfterFreshOnes()
     {

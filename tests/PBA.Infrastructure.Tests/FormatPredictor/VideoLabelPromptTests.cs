@@ -13,6 +13,17 @@ public class VideoLabelPromptTests
         Assert.Equal(["VideoId", "Title", "DurationSeconds", "LikelyShort", "MadeForKids", "CategoryId"],
             typeof(LabelInput).GetProperties().Select(p => p.Name));
 
+    // The system prompt's hash fixes a labeller version. A line ending taken from the operating system would give
+    // the same prompt a different hash on Windows and on the Linux container, and report drift that isn't there.
+    [Fact]
+    public void Prompts_UseTheSameLineEndingOnEveryOperatingSystem()
+    {
+        var input = new LabelInput("FIXTURE_v1", "A title", 60, true, false, "27");
+
+        Assert.DoesNotContain('\r', VideoLabelPrompt.RenderSystem(Both));
+        Assert.DoesNotContain('\r', VideoLabelPrompt.RenderUser(input));
+    }
+
     [Fact]
     public void Title_IsOnlyInTheUserMessage_InsideTheTag_Last()
     {
@@ -21,7 +32,7 @@ public class VideoLabelPromptTests
 
         Assert.DoesNotContain("Unique title 123", system);
         Assert.StartsWith("<video>", user);
-        Assert.EndsWith("title: Unique title 123\n</video>", user.Replace("\r\n", "\n"));
+        Assert.EndsWith("title: Unique title 123\n</video>", user);
     }
 
     [Fact]

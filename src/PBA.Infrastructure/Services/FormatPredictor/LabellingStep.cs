@@ -121,11 +121,20 @@ public sealed partial class LabellingStep(
         await SaveAsync(run, input.VideoId, ct);
     }
 
-    // The call is counted and saved before it is made. If that save fails, the call is not made.
+    // The call is counted and saved before it is made. If that save fails, the call is not made. A label already at
+    // the per-video cap (a crash or failed save after its last call left no answer applied) is exhausted, not called.
     private async Task<VideoLabel?> RecordCallAsync(Run run, Guid videoId, CancellationToken ct)
     {
         var now = timeProvider.GetUtcNow();
         var label = await FindLabelAsync(videoId, run.L.LabellerVersion, ct);
+        if (label is not null && label.Calls >= run.L.MaxCallsPerVideo)
+        {
+            label.ExhaustedAt = now;
+            run.Exhausted++;
+            await SaveAsync(run, videoId: null, ct);
+            return null;
+        }
+
         if (label is null)
         {
             label = new VideoLabel
