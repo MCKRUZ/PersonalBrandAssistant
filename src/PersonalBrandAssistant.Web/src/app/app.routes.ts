@@ -16,6 +16,7 @@ export const routes: Routes = [
       { path: 'listening', loadComponent: () => import('./features/listening/listening.component').then(m => m.ListeningComponent) },
       { path: 'settings', loadChildren: () => import('./features/settings/settings.routes').then(m => m.SETTINGS_ROUTES) },
       { path: 'daily-brief', loadChildren: () => import('./features/digest/digest.routes').then(m => m.digestRoutes) },
+      { path: 'format-predictor', loadChildren: () => import('./features/format-predictor/format-predictor.routes').then(m => m.FORMAT_PREDICTOR_ROUTES) },
     ]
   }
 ];

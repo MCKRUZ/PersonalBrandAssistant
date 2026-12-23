@@ -14,6 +14,7 @@ namespace PBA.Application.Features.FormatPredictor.Labelling;
 public static class GetLabelCheckResult
 {
     public const string RangeNote = "Each range is a 90% interval: the real agreement rate is probably inside it. "
+        + "It assumes the items are independent, which drawing one video per channel makes closer to true. "
         + "Fewer answers make it wider.";
 
     public sealed record Query(Guid SampleId) : IRequest<Result<LabelCheckResultDto>>;
