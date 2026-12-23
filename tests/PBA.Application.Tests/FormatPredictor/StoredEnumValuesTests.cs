@@ -29,6 +29,11 @@ public class StoredEnumValuesTests
         { typeof(VideoTrackingStatus), "Tracking", 0 }, { typeof(VideoTrackingStatus), "Finished", 1 },
         { typeof(VideoTrackingStatus), "Vanished", 2 },
         { typeof(ReadingStatus), "OnTime", 0 }, { typeof(ReadingStatus), "Late", 1 }, { typeof(ReadingStatus), "Missing", 2 },
+        { typeof(StoryType), "FictionalStory", 0 }, { typeof(StoryType), "TrueStory", 1 }, { typeof(StoryType), "ListOrRanking", 2 },
+        { typeof(StoryType), "HowTo", 3 }, { typeof(StoryType), "Explainer", 4 }, { typeof(StoryType), "Compilation", 5 },
+        { typeof(StoryType), "Other", 6 },
+        { typeof(LabelCheckGate), "NotOnRealData", 0 }, { typeof(LabelCheckGate), "InsufficientAnswers", 1 },
+        { typeof(LabelCheckGate), "Passed", 2 }, { typeof(LabelCheckGate), "Failed", 3 },
     };
 
     [Theory]
@@ -53,6 +58,8 @@ public class StoredEnumValuesTests
     [InlineData(typeof(RetentionClass), 5)]
     [InlineData(typeof(VideoTrackingStatus), 3)]
     [InlineData(typeof(ReadingStatus), 3)]
+    [InlineData(typeof(StoryType), 7)]
+    [InlineData(typeof(LabelCheckGate), 4)]
     public void StoredEnums_MemberCount_IsPinned(Type enumType, int expectedCount)
     {
         Assert.Equal(expectedCount, Enum.GetValues(enumType).Length);
