@@ -8,13 +8,7 @@ namespace PBA.Infrastructure.Services.FormatPredictor;
 // The step's reads, and the version record written on a version's first run.
 public sealed partial class LabellingStep
 {
-    private async Task<IReadOnlyList<LabelFormat>> LoadActiveFormatsAsync(CancellationToken ct)
-    {
-        var formats = await db.FormatDefinitions.AsNoTracking().Where(f => f.IsActive)
-            .Select(f => new LabelFormat(f.Id, f.Key, f.Name, f.Description, f.ExpectedLength))
-            .ToListAsync(ct);
-        return [.. formats.OrderBy(f => f.Key, StringComparer.Ordinal)];
-    }
+    private Task<IReadOnlyList<LabelFormat>> LoadActiveFormatsAsync(CancellationToken ct) => ActiveLabelFormats.LoadAsync(db, ct);
 
     // The first run of a version fixes its prompt and its formats. A later prompt with another hash (a format
     // renamed, re-described, added or switched off) is drift: labelling waits for a new version.
