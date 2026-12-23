@@ -38,6 +38,11 @@ public class ApplicationDbContext : DbContext, IAppDbContext
     public DbSet<CohortVideoSnapshot> CohortVideoSnapshots => Set<CohortVideoSnapshot>();
     public DbSet<CohortVideoOutcome> CohortVideoOutcomes => Set<CohortVideoOutcome>();
     public DbSet<CohortChannelTracking> CohortChannelTracking => Set<CohortChannelTracking>();
+    public DbSet<VideoLabel> VideoLabels => Set<VideoLabel>();
+    public DbSet<LabellerVersionRecord> LabellerVersionRecords => Set<LabellerVersionRecord>();
+    public DbSet<LabellingCall> LabellingCalls => Set<LabellingCall>();
+    public DbSet<LabelCheckSample> LabelCheckSamples => Set<LabelCheckSample>();
+    public DbSet<LabelCheckItem> LabelCheckItems => Set<LabelCheckItem>();
 
     public void SetOriginalValue<TEntity>(TEntity entity, string propertyName, object value)
         where TEntity : class

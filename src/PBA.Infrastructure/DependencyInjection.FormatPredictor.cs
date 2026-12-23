@@ -47,7 +47,8 @@ public static partial class DependencyInjection
         // Scoped: the collector resolves it once per pass inside a scope.
         services.AddScoped<IPublicChannelDataSource>(PublicChannelDataSourceFactory.Create);
 
-        // Collector steps run in this order within each pass: discovery, tracking, existence sweep, enrolment.
+        // Collector steps run in this order within each pass: discovery, tracking, existence sweep, enrolment,
+        // labelling.
         services.AddScoped<ICollectorStep, DiscoveryStep>();
         services.AddScoped<VideoSettler>();
         services.AddScoped<ChannelVanishRule>();
@@ -55,6 +56,10 @@ public static partial class DependencyInjection
         services.AddScoped<ICollectorStep, ExistenceSweepStep>();
         services.AddScoped<EnrolmentEvaluator>();
         services.AddScoped<ICollectorStep>(sp => sp.GetRequiredService<EnrolmentEvaluator>());
+        services.AddSingleton<FixtureVideoLabeller>();
+        services.AddScoped<LlmVideoLabeller>();
+        services.AddScoped<LabellingStep>();
+        services.AddScoped<ICollectorStep>(sp => sp.GetRequiredService<LabellingStep>());
         services.AddHostedService<FormatPredictorCollectorService>();
 
         // Retention runs whether or not the feature is enabled.

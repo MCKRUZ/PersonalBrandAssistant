@@ -31,4 +31,5 @@ public sealed class FormatPredictorOptions
     public FormatPredictorEnrolmentOptions Enrolment { get; init; } = new();
     public FormatPredictorDiscoveryOptions Discovery { get; init; } = new();
     public FormatPredictorTrackingOptions Tracking { get; init; } = new();
+    public FormatPredictorLabellingOptions Labelling { get; init; } = new();
 }

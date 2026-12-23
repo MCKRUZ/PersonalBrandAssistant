@@ -24,6 +24,7 @@ public sealed class FormatPredictorOptionsValidator(
         ValidateRetention(options.Retention, failures);
         ValidateQuota(options.Quota, failures);
         ValidateTracking(options.Tracking, options.Retention, failures);
+        FormatPredictorLabellingValidation.Validate(options.Labelling, failures);
         ValidateGates(options, failures);
         ValidateQuotaZone(failures);
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
