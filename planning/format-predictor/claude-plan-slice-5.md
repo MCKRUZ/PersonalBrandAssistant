@@ -41,7 +41,7 @@ The handoff's own words:
 | --- | --- | --- |
 | Q16 | **Which format a channel counts under.** The headline groups channels by their **search format** (`CohortChannel.StratumFormatId`). The **labelled format** (Q14) is shown beside it, with how often the two agree, and as a second, marked table. | **Owner, 2026-12-23** |
 | Q23 | **A channel claims its slot when first found.** A young, small channel takes one of its format's 50 slots at its first evaluation, in found order. "At least 3 uploads" stops being an entry rule; posting becomes something we observe. **Replaces Q21** ("keep following waiting channels"): no channel is left waiting. Changes the handoff's literal enrolment rule and slice 2's code (section 2). | **Owner, 2026-12-23** |
-| Q8 | **Quitters.** Every rate is shown two ways: quitters counted as failures (the headline) and quitters left out (the optimistic figure). A third figure, the worst case, comes from review round 3 (section 3 rule 7). **Proposed reading under Q23:** the headline judges every enrolled channel by its own videos, and one that posts nothing in its window is a failure. The optimistic figure leaves out channels with fewer than 3 uploads by the end of their window, before discovery included. That is the handoff's own test of a real channel. A channel with 2 videos that both pass 10,000 views is a success in the headline, because we watched it happen. **This departs from the owner's words** "quitters counted as failures": under this reading a quitter that posted fewer than 3 videos fails only when its videos fail. The literal reading would mark every such channel a failure whatever its views. That makes the headline partly a measure of posting, not of the format's odds. | Owner, 2026-12-22; **reading proposed, owner to confirm** |
+| Q8 | **Quitters.** Every rate is shown two ways: quitters counted as failures (the headline) and quitters left out (the optimistic figure). A third figure, the worst case, comes from review round 3 (section 3 rule 7). **Proposed reading under Q23:** the headline judges every enrolled channel by its own videos, and one that posts nothing in its window is a failure. The optimistic figure leaves out channels with fewer than 3 uploads by the end of their window, before discovery included. That is the handoff's own test of a real channel. A channel with 2 videos that both pass 10,000 views is a success in the headline, because we watched it happen. **This departs from the owner's words** "quitters counted as failures": under this reading a quitter that posted fewer than 3 videos fails only when its videos fail. The literal reading would mark every such channel a failure whatever its views. That makes the headline partly a measure of posting, not of the format's odds. **Settled: judged by its videos.** The handoff's outcome is the channel's median video, so a channel whose videos passed is not marked a failure. To keep the choice visible, every rate carries `QuitterSuccesses`, the quitters counted as successes; Successes minus that number is the literal reading. | Owner, 2026-12-22; **reading left to Claude by the owner, 2026-12-23** |
 | Q9 | **Day-14 reading rule.** On time to 15 days, late to 16, missing after. | Owner, 2026-12-22 |
 | Q10 | **The channel's median video.** A channel reaches a level when **at least half** of its settled videos reach it. Missing results are left out and shown beside it. A video removed or made private before day 14 counts as not reaching. | **Proposed default, still open** |
 | Q17 | **Too many missing results.** A channel whose missing results are **more than half** of its window videos has no result, counted as "missing". | **Proposed, owner to confirm** |
@@ -243,10 +243,11 @@ Funnel counts are grouped in the database where the decision label allows it. A 
 **The DTO**, for the chosen epoch and level:
 - **Labelling:** `Source: "ours"` on every rate object, and the wording "Our estimate, from our own readings. Not a YouTube figure." (policy-notes 2.4).
 - **The funnel,** overall and per format: every group in section 1, plus every outcome and the quitter count from section 3, with the missing count broken down by window videos (1, 2, 3 or more).
-- **Rates:** each `RateDto` carries Estimate, Low, High, RawShare, N, Successes, Failures, Quitters and Exclusions.
+- **Rates:** each `RateDto` carries Estimate, Low, High, RawShare, N, Successes, Failures, Quitters, QuitterSuccesses and Exclusions.
   - N is the channels in the rate.
   - Successes plus Failures equals N.
   - Quitters counts the channels among N that posted fewer than 3 uploads.
+  - QuitterSuccesses counts the quitters among Successes (Q8), so the reader sees how many successes the literal reading would turn into failures.
   - Exclusions lists every left-out count, by reason.
   - Estimate is the pooled mean, and RawShare is Successes ÷ N, so the two can differ without looking like an error.
 - **B0** comes in three ways: the headline; optimistic (quitters left out, Q8); and worst case (missing channels counted as failures, section 3 rule 7).
@@ -268,7 +269,7 @@ It answers the handoff's three questions in order:
    - First, one of three verdicts: the named best format; "The data can't tell the formats apart yet"; or "No format is a good bet on this evidence".
    - Then every format, sorted by estimate. Each row has:
      - its range bar, drawn against B0's range;
-     - n, failures and quitters;
+     - n, failures and quitters, with the quitters counted as successes;
      - the optimistic and worst-case figures beside the headline, each labelled with what it leaves out or counts;
      - AI feasibility and work per video, beside the odds and never blended in.
 2. **How sure are we?**
@@ -385,7 +386,8 @@ Application:
   - the splits;
   - the labelled view is refused on a live version whose check didn't pass, and shown on fixtures;
   - the retention note;
-  - every rate carries failures, quitters and exclusions;
+  - every rate carries failures, quitters, quitter successes and exclusions;
+  - a quitter whose 2 window videos both pass the level is a success and is counted in QuitterSuccesses;
   - AI feasibility and work per video in every row;
   - no best format outside the headline view.
 

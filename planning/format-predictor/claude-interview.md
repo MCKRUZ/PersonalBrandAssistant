@@ -116,3 +116,10 @@ Both remove outcomes from the sample: the first removes early winners, the secon
 - **Options offered:** (a) slot at first sight: a young, small channel takes its slot when found, in found order, and posting becomes something we observe; quitters are ordinary failures; (b) keep the 3-upload rule and patch the estimate (Q21's design).
 - **Owner decision (2026-12-23): (a).** The tradeoff accepted: each format's 50 slots now include its quitters, so fewer channels that kept posting are watched, and "if I keep posting" ranges are wider. This changes the handoff's literal enrolment rule.
 - **Affects:** slice 2's enrolment (the minimum-uploads rule, deferral and re-checks are removed), and every slice 5 rate. Replaces Q21.
+
+## Q24. Under Q23, how is a quitter with 1 or 2 videos judged? (slice 5, reading of Q8)
+
+- **Why it matters:** Q8 said "quitters counted as failures". Under Q23 a quitter may still have 1 or 2 window videos with real views. Read literally, a channel whose 2 videos both pass 10,000 views is a failure.
+- **Options offered:** (a) judge it by its videos, like every other channel; (b) always a failure.
+- **Owner decision (2026-12-23): left to Claude. Claude chose (a).** The handoff's outcome is the channel's median video, and (b) would make the headline partly a measure of posting. A quitter that posts nothing is still a failure. Every rate carries `QuitterSuccesses`, so the literal reading can be read off the page (Successes minus QuitterSuccesses).
+- **Affects:** slice 5's outcome rule (section 3) and every `RateDto`.
