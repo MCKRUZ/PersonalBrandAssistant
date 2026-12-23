@@ -54,6 +54,7 @@ public static partial class DependencyInjection
         services.AddScoped<ChannelVanishRule>();
         services.AddScoped<ICollectorStep, TrackingStep>();
         services.AddScoped<ICollectorStep, ExistenceSweepStep>();
+        services.AddScoped<EnrolmentHistoryReader>();
         services.AddScoped<EnrolmentEvaluator>();
         services.AddScoped<ICollectorStep>(sp => sp.GetRequiredService<EnrolmentEvaluator>());
         services.AddSingleton<FixtureVideoLabeller>();
