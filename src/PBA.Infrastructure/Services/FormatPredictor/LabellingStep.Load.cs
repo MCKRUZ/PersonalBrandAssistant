@@ -37,7 +37,8 @@ public sealed partial class LabellingStep
         return db.LabellingCalls.CountAsync(c => c.Source == source && c.QuotaDay == today, ct);
     }
 
-    // Videos with text, not vanished (nor their channel), and not yet labelled or exhausted for this version.
+    // Videos with text and a length, not vanished (nor their channel), and not yet labelled or exhausted for this
+    // version. The length comes with a video's first stats reading, a pass after its title, so new videos wait a pass.
     // Videos whose calls have failed go last, so a few bad videos can't trip the failure stop every day.
     private async Task<IReadOnlyList<Guid>> LoadCandidatesAsync(Run run, CancellationToken ct)
     {
@@ -46,6 +47,7 @@ public sealed partial class LabellingStep
             .Where(v => v.Source == source && v.Status != VideoTrackingStatus.Vanished
                 && !db.CohortChannels.Any(c => c.Id == v.CohortChannelId && c.Status == CohortStatus.Vanished)
                 && db.CohortVideoText.Any(t => t.CohortVideoId == v.Id)
+                && db.CohortVideoMetadata.Any(m => m.CohortVideoId == v.Id)
                 && !db.VideoLabels.Any(l => l.CohortVideoId == v.Id && l.LabellerVersion == version
                     && (l.LabelledAt != null || l.ExhaustedAt != null)))
             .Select(v => new

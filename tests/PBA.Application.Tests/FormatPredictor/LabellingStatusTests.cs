@@ -29,13 +29,14 @@ public class LabellingStatusTests
         w.AddVideo(ch, pending: true, withText: false); // two awaiting, one gone, so swapping the two buckets shows
         w.AddVideo(ch, pending: true, withText: false).TitleChangedAt = Now.AddDays(-3);
         w.AddVideo(ch, format: w.B.Id).TitleChangedAt = Now.AddDays(-1); // renamed after the label at -3 days
+        w.AddVideo(ch, pending: true, withLength: false); // waits for its first stats reading
         w.AddVideo(ch, pending: true).Status = VideoTrackingStatus.Vanished;
         w.AddVideo(w.AddChannel(CohortStatus.Vanished), pending: true);
         await w.Db.SaveChangesAsync();
 
         var v = (await StatusAsync(w)).OurLabels.Videos;
 
-        Assert.Equal(new LabelledVideosDto(Labelled: 2, NoneOfThese: 1, Pending: 2, Exhausted: 1, AwaitingText: 2,
+        Assert.Equal(new LabelledVideosDto(Labelled: 2, NoneOfThese: 1, Pending: 2, Exhausted: 1, AwaitingLength: 1, AwaitingText: 2,
             TextGoneUnlabelled: 1, TitleChanged: 1), v);
     }
 

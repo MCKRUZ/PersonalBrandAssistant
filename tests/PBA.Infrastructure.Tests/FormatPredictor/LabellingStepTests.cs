@@ -145,6 +145,21 @@ public class LabellingStepTests
         Assert.Equal(1, h.CallsFor("ok"));
     }
 
+    // A new video's length arrives with its first stats reading, one pass after its title. Labelling it before then
+    // would tag it blind to the strongest Short signal, while the owner's hand-check would later show the length.
+    [Fact]
+    public async Task VideoWithoutItsLengthYet_WaitsForIt()
+    {
+        var h = new LabellingStepHarness();
+        h.AddVideo("lengthless", withLength: false);
+        h.AddVideo("ok");
+
+        await h.RunAsync();
+
+        Assert.Equal((0, 1), (h.CallsFor("lengthless"), h.CallsFor("ok")));
+        Assert.Contains("duration_seconds: 480", h.Sidecar.UserMessages.Single());
+    }
+
     // Inactive formats are not offered, so the model can't answer with one.
     [Fact]
     public async Task Prompt_OffersOnlyActiveFormats_AndNoPerformanceData()

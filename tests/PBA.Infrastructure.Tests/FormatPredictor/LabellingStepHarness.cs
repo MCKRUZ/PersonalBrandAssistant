@@ -49,7 +49,7 @@ internal sealed class LabellingStepHarness
     public bool Approved { get; set; } = true;
 
     public CohortVideo AddVideo(string name, DateTimeOffset? firstSeenAt = null, bool withText = true,
-        VideoTrackingStatus status = VideoTrackingStatus.Tracking, Guid? channelId = null)
+        VideoTrackingStatus status = VideoTrackingStatus.Tracking, Guid? channelId = null, bool withLength = true)
     {
         var title = withText ? TitleOf(name) : null;
         var video = new CohortVideo
@@ -62,6 +62,14 @@ internal sealed class LabellingStepHarness
         if (title is not null)
         {
             db.CohortVideoText.Add(new CohortVideoText { CohortVideoId = video.Id, Title = title, RefreshedAt = Start, Source = Source });
+        }
+
+        if (withLength)
+        {
+            db.CohortVideoMetadata.Add(new CohortVideoMetadata
+            {
+                CohortVideoId = video.Id, DurationSeconds = 480, PublishedAt = Start.AddDays(-2), RefreshedAt = Start, Source = Source,
+            });
         }
 
         db.SaveChanges();

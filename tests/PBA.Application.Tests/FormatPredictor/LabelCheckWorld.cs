@@ -51,7 +51,8 @@ internal sealed class LabelCheckWorld
     /// <summary>A video with text, metadata and flags, labelled as asked. format null with none false and failed
     /// false means "none of these" only when none is true; failed gives an exhausted label.</summary>
     public CohortVideo AddVideo(CohortChannel channel, Guid? format = null, bool none = false, bool failed = false,
-        StoryType story = StoryType.Explainer, bool withText = true, bool pending = false, string? title = null)
+        StoryType story = StoryType.Explainer, bool withText = true, bool pending = false, string? title = null,
+        bool withLength = true)
     {
         var video = new CohortVideo
         {
@@ -67,7 +68,11 @@ internal sealed class LabelCheckWorld
             });
         }
 
-        Db.CohortVideoMetadata.Add(new CohortVideoMetadata { CohortVideoId = video.Id, DurationSeconds = 600, PublishedAt = Now.AddDays(-4), RefreshedAt = Now, Source = Source });
+        if (withLength)
+        {
+            Db.CohortVideoMetadata.Add(new CohortVideoMetadata { CohortVideoId = video.Id, DurationSeconds = 600, PublishedAt = Now.AddDays(-4), RefreshedAt = Now, Source = Source });
+        }
+
         Db.CohortVideoFlags.Add(new CohortVideoFlags { CohortVideoId = video.Id, MadeForKids = false, CategoryId = "27", RefreshedAt = Now, Source = Source });
         Db.VideoLabels.Add(new VideoLabel
         {

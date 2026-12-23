@@ -37,13 +37,15 @@ public static class LabellingStatusReader
 
     private static bool Done(Row r) => r.LabelledAt is not null || r.ExhaustedAt is not null;
 
-    private static bool IsPending(Row r) => r.HasText && !Done(r);
+    // The labeller's own rule: a title and a length, and no finished label for this version.
+    private static bool IsPending(Row r) => r.HasText && r.HasLength && !Done(r);
 
     private static LabelledVideosDto Videos(IReadOnlyList<Row> rows) => new(
         rows.Count(r => r.LabelledAt is not null && !r.IsNone),
         rows.Count(r => r.LabelledAt is not null && r.IsNone),
         rows.Count(IsPending),
         rows.Count(r => r.LabelledAt is null && r.ExhaustedAt is not null),
+        rows.Count(r => r.HasText && !r.HasLength && !Done(r)),
         rows.Count(r => !r.HasText && !Done(r) && r.TitleChangedAt is null),
         rows.Count(r => !r.HasText && !Done(r) && r.TitleChangedAt is not null),
         rows.Count(r => r.LabelledAt is not null && r.TitleChangedAt > r.LabelledAt));
@@ -86,10 +88,11 @@ public static class LabellingStatusReader
                from l in db.VideoLabels.Where(l => l.CohortVideoId == v.Id && l.LabellerVersion == version).DefaultIfEmpty()
                select new Row(v.CohortChannelId, v.FirstSeenAt, v.TitleChangedAt, v.Status == VideoTrackingStatus.Vanished,
                    c.Status == CohortStatus.Vanished, db.CohortVideoText.Any(t => t.CohortVideoId == v.Id),
+                   db.CohortVideoMetadata.Any(m => m.CohortVideoId == v.Id),
                    l == null ? null : l.LabelledAt, l == null ? null : l.ExhaustedAt, l != null && l.IsNoneOfThese,
                    l == null ? null : l.FormatDefinitionId))
             .ToListAsync(ct);
 
     private sealed record Row(Guid ChannelId, DateTimeOffset FirstSeenAt, DateTimeOffset? TitleChangedAt, bool Vanished,
-        bool ChannelVanished, bool HasText, DateTimeOffset? LabelledAt, DateTimeOffset? ExhaustedAt, bool IsNone, Guid? FormatId);
+        bool ChannelVanished, bool HasText, bool HasLength, DateTimeOffset? LabelledAt, DateTimeOffset? ExhaustedAt, bool IsNone, Guid? FormatId);
 }

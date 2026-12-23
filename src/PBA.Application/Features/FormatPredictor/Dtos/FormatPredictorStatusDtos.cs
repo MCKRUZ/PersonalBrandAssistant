@@ -49,9 +49,10 @@ public sealed record LabellingStatusDto(string LabellerVersion, bool Enabled, bo
     ChannelFormatsDto Channels, LabelChecksDto Checks);
 
 /// <summary>Non-vanished videos. Labelled carries a format and NoneOfThese does not; the two don't overlap.
-/// AwaitingText: no title fetched yet. TextGoneUnlabelled: a title was fetched but expired before labelling, so it
+/// Pending: ready for the labeller. AwaitingLength: titled, but its length comes with its first stats reading, a
+/// pass later. AwaitingText: no title fetched yet. TextGoneUnlabelled: a title was fetched but expired before labelling, so it
 /// counts as a failure. TitleChanged: labelled, then renamed, so the label describes an older title.</summary>
-public sealed record LabelledVideosDto(int Labelled, int NoneOfThese, int Pending, int Exhausted, int AwaitingText,
+public sealed record LabelledVideosDto(int Labelled, int NoneOfThese, int Pending, int Exhausted, int AwaitingLength, int AwaitingText,
     int TextGoneUnlabelled, int TitleChanged);
 
 /// <summary>Enrolled channels by their labelled format. StratumMismatch counts Assigned channels whose format differs
