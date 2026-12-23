@@ -1,5 +1,6 @@
 using PBA.Domain.Enums;
 using PBA.Infrastructure.Services.FormatPredictor;
+using PBA.Application.Features.FormatPredictor.Labelling;
 
 namespace PBA.Infrastructure.Tests.FormatPredictor;
 

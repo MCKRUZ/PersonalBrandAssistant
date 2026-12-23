@@ -1,3 +1,5 @@
+using PBA.Application.Features.FormatPredictor.Labelling;
+
 namespace PBA.Infrastructure.Services.FormatPredictor;
 
 /// <summary>Tags one video with a format (or none of them) and a story type. Never throws for a failed call:

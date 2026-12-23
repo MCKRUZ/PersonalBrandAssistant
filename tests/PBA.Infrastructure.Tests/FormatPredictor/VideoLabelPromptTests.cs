@@ -1,6 +1,7 @@
 using PBA.Infrastructure.Services.FormatPredictor;
 using Xunit;
 using static PBA.Infrastructure.Tests.FormatPredictor.LabellerTestFormats;
+using PBA.Application.Features.FormatPredictor.Labelling;
 
 namespace PBA.Infrastructure.Tests.FormatPredictor;
 

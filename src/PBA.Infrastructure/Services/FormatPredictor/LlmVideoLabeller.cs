@@ -1,4 +1,5 @@
 using PBA.Application.Common.Interfaces;
+using PBA.Application.Features.FormatPredictor.Labelling;
 
 namespace PBA.Infrastructure.Services.FormatPredictor;
 

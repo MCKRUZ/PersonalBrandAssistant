@@ -1,9 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
-using PBA.Application.Features.FormatPredictor.Labelling;
 using PBA.Domain.Enums;
 
-namespace PBA.Infrastructure.Services.FormatPredictor;
+namespace PBA.Application.Features.FormatPredictor.Labelling;
 
 /// <summary>
 /// Builds the labelling messages. The system prompt holds only our own text (task, formats, story types, answer

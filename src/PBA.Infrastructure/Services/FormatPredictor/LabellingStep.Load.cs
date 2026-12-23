@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using PBA.Domain.Entities.FormatPredictor;
 using PBA.Domain.Enums;
+using PBA.Application.Features.FormatPredictor.Labelling;
 
 namespace PBA.Infrastructure.Services.FormatPredictor;
 

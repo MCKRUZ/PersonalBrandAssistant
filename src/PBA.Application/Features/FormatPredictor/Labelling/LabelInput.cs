@@ -1,4 +1,4 @@
-namespace PBA.Infrastructure.Services.FormatPredictor;
+namespace PBA.Application.Features.FormatPredictor.Labelling;
 
 /// <summary>Everything the labeller may see about one video. There is deliberately no view, like, comment or
 /// subscriber field: a label must not know how the video did, or the model would learn the outcome from its
