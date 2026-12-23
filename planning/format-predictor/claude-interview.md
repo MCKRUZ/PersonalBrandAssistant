@@ -94,3 +94,10 @@ Both remove outcomes from the sample: the first removes early winners, the secon
 - **Default in the plan:** yes, the same rule shifted: on time from 7 to 8 days, late from 8 to 9, missing past 9. Real ages are stored, so late readings can be filtered out later.
 - **Alternative:** a 1-day tolerance at day 7 (missing past 8). Cleaner early numbers, more missing results after any outage.
 - **Status:** open, waiting on the owner.
+
+## Q16. Which format does a channel count under in the results? (slice 5)
+
+- **Why it matters:** each channel has two formats: the search that first found it (its sampling stratum) and the one the labeller assigns from its videos (Q14). Quitters have no labelled videos, so a rate grouped by labelled format can't count them, which conflicts with Q8.
+- **Options offered:** (a) search format as the headline, labelled format shown beside it with how often they agree; (b) labelled format, with quitters in a separate "format unknown" group; (c) both, with no headline.
+- **Owner decision (2026-12-23): (a).** The tradeoff accepted: if searches pull in channels making other formats, real differences between formats look smaller than they are. The agreement figure measures this once labels are real.
+- **Affects:** every slice 5 rate, and B1 as the model slice 7 must beat.
