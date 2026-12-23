@@ -213,3 +213,5 @@ No change to publishing, OAuth, existing analytics, `ISidecarClient`, `OpenRoute
 - **An answer can't change once its title is gone or changed.** An answer given while the title was visible stands; an unanswered item is dropped with its reason.
 - **The range note** says the interval assumes independent items, which one-video-per-channel drawing makes closer to true.
 - **The page** shows plain story-type names and formats sorted by name; the labeller's prompt keeps the code names.
+- **Both caps are checked before a call, not only after it.** A crash between counting a call and saving its answer, or a cap lowered in config, could otherwise buy a label one more call. Such a label is marked exhausted with no call and no pause. Found in review round 1 (call cap) and round 2 (attempt cap).
+- **The prompts always use "\n" line endings**, so a labeller version's prompt hash is the same on Windows and Linux. Linux hashes are unchanged; a local Windows database whose version was first recorded before this change reports prompt drift until the version is bumped.
