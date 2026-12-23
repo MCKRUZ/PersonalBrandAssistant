@@ -153,6 +153,9 @@ public sealed class RetentionSweeper(
         await DeleteAsync<DiscoveryHit>(tally, c => db.DiscoveryHits.Where(h => h.FoundAt < cutoff).ExecuteDeleteAsync(c), ct);
         await DeleteAsync<DiscoveryRun>(tally, c => db.DiscoveryRuns.Where(r => r.RanAt < cutoff).ExecuteDeleteAsync(c), ct);
         await DeleteAsync<EnrolmentDecision>(tally, c => db.EnrolmentDecisions.Where(d => d.DecidedAt < cutoff).ExecuteDeleteAsync(c), ct);
+        await DeleteAsync<LabelCheckItem>(tally, c => db.LabelCheckItems.Where(i => i.CreatedAt < cutoff).ExecuteDeleteAsync(c), ct);
+        await DeleteAsync<LabelCheckSample>(tally, c => db.LabelCheckSamples.Where(s => s.CreatedAt < cutoff).ExecuteDeleteAsync(c), ct);
+        await DeleteAsync<VideoLabel>(tally, c => db.VideoLabels.Where(l => l.FirstAttemptAt < cutoff).ExecuteDeleteAsync(c), ct);
         await DeleteAsync<CohortVideoOutcome>(tally, c => db.CohortVideoOutcomes.Where(o => o.SettledAt < cutoff).ExecuteDeleteAsync(c), ct);
         await DeleteAsync<CohortVideo>(tally, c => db.CohortVideos.Where(v => v.FirstSeenAt < cutoff).ExecuteDeleteAsync(c), ct);
         await DeleteAsync<CohortChannelTracking>(tally, c => db.CohortChannelTracking
@@ -160,12 +163,14 @@ public sealed class RetentionSweeper(
         await DeleteAsync<CohortChannel>(tally, c => db.CohortChannels.Where(ch => ch.FirstFoundAt < cutoff).ExecuteDeleteAsync(c), ct);
     }
 
-    // FormatDefinitions are kept indefinitely. The run being written is young, so it is never caught.
+    // FormatDefinitions and LabellerVersionRecords are kept indefinitely. The run being written is young, so it
+    // is never caught.
     private async Task DeleteExpiredOwnAsync(RetentionTally tally, RetentionLimits limits, DateTimeOffset now, CancellationToken ct)
     {
         var cutoff = RetentionPolicy.CutoffFor(RetentionClass.Own, approved: false, limits, now);
         await DeleteAsync<QuotaLedgerEntry>(tally, c => db.QuotaLedgerEntries.Where(e => e.At < cutoff).ExecuteDeleteAsync(c), ct);
         await DeleteAsync<RetentionRun>(tally, c => db.RetentionRuns.Where(r => r.StartedAt < cutoff).ExecuteDeleteAsync(c), ct);
+        await DeleteAsync<LabellingCall>(tally, c => db.LabellingCalls.Where(l => l.At < cutoff).ExecuteDeleteAsync(c), ct);
     }
 
     private async Task DeleteAsync<TEntity>(RetentionTally tally, Func<CancellationToken, Task<int>> delete, CancellationToken ct)

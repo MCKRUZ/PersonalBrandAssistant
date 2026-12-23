@@ -37,6 +37,11 @@ public interface IAppDbContext
     DbSet<CohortVideoSnapshot> CohortVideoSnapshots { get; }
     DbSet<CohortVideoOutcome> CohortVideoOutcomes { get; }
     DbSet<CohortChannelTracking> CohortChannelTracking { get; }
+    DbSet<VideoLabel> VideoLabels { get; }
+    DbSet<LabellerVersionRecord> LabellerVersionRecords { get; }
+    DbSet<LabellingCall> LabellingCalls { get; }
+    DbSet<LabelCheckSample> LabelCheckSamples { get; }
+    DbSet<LabelCheckItem> LabelCheckItems { get; }
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Sets the change-tracker ORIGINAL value of a tracked entity's property — used to seed an

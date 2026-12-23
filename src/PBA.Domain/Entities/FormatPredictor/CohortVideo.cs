@@ -38,6 +38,10 @@ public class CohortVideo
     // The first stats publish time differed from the uploads-page time by more than an hour.
     public bool PublishTimeMismatch { get; set; }
 
+    // Last time a details read brought a different title, or had to create the text row. A label is
+    // title-changed when this is later than the label.
+    public DateTimeOffset? TitleChangedAt { get; set; }
+
     // Null until duration is known. A guess: the API gives duration, not shape.
     public bool? LikelyShort { get; set; }
 
