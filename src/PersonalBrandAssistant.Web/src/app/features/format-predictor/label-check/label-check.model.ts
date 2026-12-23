@@ -8,6 +8,21 @@ export type StoryType = 'FictionalStory' | 'TrueStory' | 'ListOrRanking' | 'HowT
 
 export const NONE_KEY = 'none';
 
+/** Plain names for the story types. The labeller's prompt uses the code names; the page shows these. */
+export const STORY_TYPE_NAMES: Record<StoryType, string> = {
+  FictionalStory: 'Fictional story', TrueStory: 'True story', ListOrRanking: 'List or ranking', HowTo: 'How-to',
+  Explainer: 'Explainer', Compilation: 'Compilation', Other: 'Other',
+};
+
+export function storyTypeName(type: StoryType | null): string {
+  return type ? STORY_TYPE_NAMES[type] ?? type : 'None';
+}
+
+/** The precedence rule with each code name replaced by its plain name. */
+export function plainRule(rule: string): string {
+  return (Object.keys(STORY_TYPE_NAMES) as StoryType[]).reduce((r, t) => r.replace(new RegExp(`\\b${t}\\b`, 'g'), STORY_TYPE_NAMES[t]), rule);
+}
+
 export interface LabelCheckSample {
   id: string;
   labellerVersion: string;

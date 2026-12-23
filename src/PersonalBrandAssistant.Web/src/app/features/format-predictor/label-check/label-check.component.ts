@@ -44,7 +44,7 @@ export const FIXTURE_BANNER = 'Synthetic data: this check proves the workflow, n
           <app-label-check-item [item]="item" [formats]="c.formats" [storyTypes]="c.storyTypes"
             [precedenceRule]="c.precedenceRule" [saving]="busy()" (save)="save($event)" />
         }
-        @if (result(); as r) { <app-label-check-result [result]="r" /> }
+        @if (result(); as r) { <app-label-check-result [result]="r" [formats]="c.formats" /> }
       } @else {
         <section class="panel">
           <div class="panel-head"><h2>Checks</h2></div>

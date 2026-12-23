@@ -19,9 +19,10 @@ describe('LabelCheckItemComponent', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({ imports: [LabelCheckItemComponent] });
     fixture = TestBed.createComponent(LabelCheckItemComponent);
-    fixture.componentRef.setInput('formats', [{ key: 'alpha', name: 'Alpha', description: 'Alpha videos' }]);
+    fixture.componentRef.setInput('formats', [{ key: 'zeta', name: 'Zebra facts', description: 'Zebras' },
+      { key: 'alpha', name: 'Alpha', description: 'Alpha videos' }]);
     fixture.componentRef.setInput('storyTypes', [{ type: 'HowTo', name: 'How-to', meaning: 'Shows how' }]);
-    fixture.componentRef.setInput('precedenceRule', 'Pick the first that fits.');
+    fixture.componentRef.setInput('precedenceRule', 'Pick the first in this order: FictionalStory, HowTo.');
   });
 
   it('shows the title as text, never as markup', () => {
@@ -62,6 +63,14 @@ describe('LabelCheckItemComponent', () => {
     render({ ...base, ownerFormatKey: 'alpha', ownerStoryType: 'HowTo', answeredAt: 'x' });
 
     expect(fixture.componentInstance.form.getRawValue()).toEqual({ formatKey: 'alpha', storyType: 'HowTo' });
+  });
+
+  it('lists formats by name, None of these last, and story types and the rule in plain words', () => {
+    render(base);
+    const formatOptions = Array.from(el().querySelectorAll('[data-testid="format-select"] option')).map(o => o.textContent!.trim());
+    expect(formatOptions).toEqual(['Choose a format', 'Alpha', 'Zebra facts', 'None of these']);
+    expect(el().querySelector('[data-testid="story-select"]')!.textContent).toContain('How-to');
+    expect(el().textContent).toContain('Pick the first in this order: Fictional story, How-to.');
   });
 
   it('explains why an item can no longer be answered and shows no form', () => {

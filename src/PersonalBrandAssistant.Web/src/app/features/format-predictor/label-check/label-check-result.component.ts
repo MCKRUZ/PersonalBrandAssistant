@@ -1,6 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 import { PercentPipe } from '@angular/common';
-import { LabelCheckGate, LabelCheckResult } from './label-check.model';
+import { Disagreement, FormatOption, LabelCheckGate, LabelCheckResult, NONE_KEY, storyTypeName } from './label-check.model';
 
 export const GATE_TEXT: Record<LabelCheckGate, string> = {
   NotOnRealData: 'No verdict: this check ran on synthetic data.',
@@ -49,8 +49,8 @@ export const GATE_TEXT: Record<LabelCheckGate, string> = {
               <tr>
                 <td class="num">{{ d.position }}</td>
                 <td>{{ d.title ?? '(title deleted)' }}</td>
-                <td>{{ d.llmFailed ? 'Gave no usable answer' : d.llmFormatKey + ', ' + d.llmStoryType }}</td>
-                <td>{{ d.ownerFormatKey }}, {{ d.ownerStoryType }}</td>
+                <td>{{ d.llmFailed ? 'Gave no usable answer' : llmSaid(d) }}</td>
+                <td>{{ formatName(d.ownerFormatKey) }}, {{ storyTypeName(d.ownerStoryType) }}</td>
               </tr>
             }
           </tbody>
@@ -78,12 +78,22 @@ export const GATE_TEXT: Record<LabelCheckGate, string> = {
 })
 export class LabelCheckResultComponent {
   readonly result = input.required<LabelCheckResult>();
+  readonly formats = input<FormatOption[]>([]);
+  readonly storyTypeName = storyTypeName;
 
   readonly fields = computed(() => [
     { name: 'Format', a: this.result().format },
     { name: 'Story type', a: this.result().story },
   ]);
   readonly gateText = computed(() => { const g = this.result().gate; return g ? GATE_TEXT[g] : ''; });
+  formatName(key: string): string {
+    return key === NONE_KEY ? 'None of these' : this.formats().find(f => f.key === key)?.name ?? key;
+  }
+
+  llmSaid(d: Disagreement): string {
+    return `${this.formatName(d.llmFormatKey)}, ${storyTypeName(d.llmStoryType)}`;
+  }
+
   readonly droppedText = computed(() => {
     const parts = Object.entries(this.result().droppedByReason).map(([reason, n]) => `${n} ${REASON[reason] ?? reason}`);
     return parts.length ? parts.join(', ') : 'Nothing left out';

@@ -2,7 +2,7 @@ import { Component, computed, effect, input, output } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { FormatOption, LabelCheckAnswer, LabelCheckItem, NONE_KEY, StoryType, StoryTypeOption } from './label-check.model';
+import { FormatOption, LabelCheckAnswer, LabelCheckItem, NONE_KEY, StoryType, StoryTypeOption, plainRule, storyTypeName } from './label-check.model';
 
 const DROP_TEXT: Record<string, string> = {
   TitleGone: 'Its title has been deleted (titles are kept 29 days), so it can no longer be judged.',
@@ -35,7 +35,7 @@ const DROP_TEXT: Record<string, string> = {
           <label>Format
             <select formControlName="formatKey" data-testid="format-select">
               <option value="" disabled>Choose a format</option>
-              @for (f of formats(); track f.key) { <option [value]="f.key">{{ f.name }}</option> }
+              @for (f of sortedFormats(); track f.key) { <option [value]="f.key">{{ f.name }}</option> }
               <option [value]="noneKey">None of these</option>
             </select>
           </label>
@@ -43,11 +43,11 @@ const DROP_TEXT: Record<string, string> = {
           <label>Story type
             <select formControlName="storyType" data-testid="story-select">
               <option value="" disabled>Choose a story type</option>
-              @for (s of storyTypes(); track s.type) { <option [value]="s.type">{{ s.name }}</option> }
+              @for (s of storyTypes(); track s.type) { <option [value]="s.type">{{ storyTypeName(s.type) }}</option> }
             </select>
           </label>
           @if (chosenStory(); as s) { <p class="hint">{{ s.meaning }}</p> }
-          <p class="hint rule">{{ precedenceRule() }}</p>
+          <p class="hint rule">{{ rule() }}</p>
           <button type="submit" class="btn primary" [disabled]="form.invalid || saving()" data-testid="save-next">Save and next</button>
         </form>
       } @else {
@@ -84,6 +84,7 @@ export class LabelCheckItemComponent {
   readonly save = output<LabelCheckAnswer>();
 
   readonly noneKey = NONE_KEY;
+  readonly storyTypeName = storyTypeName;
   readonly form = new FormGroup({
     formatKey: new FormControl('', { nonNullable: true, validators: Validators.required }),
     storyType: new FormControl('', { nonNullable: true, validators: Validators.required }),
@@ -94,6 +95,8 @@ export class LabelCheckItemComponent {
     const s = this.item().durationSeconds;
     return s === null ? 'Unknown' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   });
+  readonly sortedFormats = computed(() => [...this.formats()].sort((a, b) => a.name.localeCompare(b.name)));
+  readonly rule = computed(() => plainRule(this.precedenceRule()));
   readonly dropText = computed(() => DROP_TEXT[this.item().dropReason ?? ''] ?? 'It can no longer be answered.');
   readonly chosenFormat = computed(() => this.formats().find(f => f.key === this.value().formatKey));
   readonly chosenStory = computed(() => this.storyTypes().find(s => s.type === this.value().storyType));

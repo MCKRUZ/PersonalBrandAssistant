@@ -119,7 +119,8 @@ describe('LabelCheckComponent', () => {
 
     expect(q('gate')?.textContent).toContain('synthetic data');
     expect(q('label-check-item')).toBeNull();
-    expect(text()).toContain('alpha, HowTo');
+    expect(text()).toContain('Alpha, How-to');
+    expect(text()).toContain('Alpha, Explainer');
     expect(q('close')).toBeNull();
   });
 });
