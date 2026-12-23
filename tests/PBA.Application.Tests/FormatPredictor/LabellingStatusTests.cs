@@ -26,6 +26,7 @@ public class LabellingStatusTests
         w.Db.VideoLabels.Remove(w.Db.VideoLabels.Single(l => l.CohortVideoId == noLabelRow.Id));
         w.AddVideo(ch, failed: true);
         w.AddVideo(ch, pending: true, withText: false);
+        w.AddVideo(ch, pending: true, withText: false); // two awaiting, one gone, so swapping the two buckets shows
         w.AddVideo(ch, pending: true, withText: false).TitleChangedAt = Now.AddDays(-3);
         w.AddVideo(ch, format: w.B.Id).TitleChangedAt = Now.AddDays(-1); // renamed after the label at -3 days
         w.AddVideo(ch, pending: true).Status = VideoTrackingStatus.Vanished;
@@ -34,7 +35,7 @@ public class LabellingStatusTests
 
         var v = (await StatusAsync(w)).OurLabels.Videos;
 
-        Assert.Equal(new LabelledVideosDto(Labelled: 2, NoneOfThese: 1, Pending: 2, Exhausted: 1, AwaitingText: 1,
+        Assert.Equal(new LabelledVideosDto(Labelled: 2, NoneOfThese: 1, Pending: 2, Exhausted: 1, AwaitingText: 2,
             TextGoneUnlabelled: 1, TitleChanged: 1), v);
     }
 
