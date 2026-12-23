@@ -511,9 +511,6 @@ namespace PBA.Infrastructure.Data.Migrations
                     b.Property<DateTimeOffset?>("LastConfirmedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<DateTimeOffset?>("NextEvaluationAt")
-                        .HasColumnType("timestamp with time zone");
-
                     b.Property<bool>("ReusedAccount")
                         .HasColumnType("boolean");
 
@@ -525,6 +522,12 @@ namespace PBA.Infrastructure.Data.Migrations
 
                     b.Property<Guid>("StratumFormatId")
                         .HasColumnType("uuid");
+
+                    b.Property<double?>("UploadsPerWeekAtEnrolment")
+                        .HasColumnType("double precision");
+
+                    b.Property<int?>("UploadsSeenAtEnrolment")
+                        .HasColumnType("integer");
 
                     b.HasKey("Id");
 

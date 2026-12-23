@@ -241,7 +241,7 @@ public class FormatPredictorPersistenceTests(ChannelAnalyticsDbFixture fixture)
         [
             new(EnrolmentRule.Subscribers, RuleResult.Passed),
             new(EnrolmentRule.Age, RuleResult.Failed),
-            new(EnrolmentRule.MinimumUploads, RuleResult.NotEvaluated),
+            new(EnrolmentRule.StratumCapacity, RuleResult.NotEvaluated),
         ];
         var decision = new EnrolmentDecision
         {
@@ -280,7 +280,7 @@ public class FormatPredictorPersistenceTests(ChannelAnalyticsDbFixture fixture)
 
     private static EnrolmentDecision Decision(Guid channelId) => new()
     {
-        CohortChannelId = channelId, DecidedAt = T0, Outcome = EnrolmentOutcome.Deferred,
+        CohortChannelId = channelId, DecidedAt = T0, Outcome = EnrolmentOutcome.Rejected,
         RulesVersion = "v1", Source = DataSource.Fixture
     };
 }

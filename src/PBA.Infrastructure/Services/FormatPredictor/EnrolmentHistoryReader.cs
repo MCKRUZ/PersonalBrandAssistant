@@ -4,12 +4,13 @@ using PBA.Domain.Common;
 namespace PBA.Infrastructure.Services.FormatPredictor;
 
 /// <summary>
-/// Reads a channel's public upload history for enrolment, page by page, up to the page limit. A quota, rate or
+/// Reads a channel's public upload history for enrolment, page by page, up to the page limit. Only uploads
+/// published before the decision time count: one published in between is a window video, not history. A quota, rate or
 /// approval refusal comes back as a stop code; any other failure throws, so the caller records a failed attempt.
 /// </summary>
 public sealed class EnrolmentHistoryReader(IPublicChannelDataSource dataSource)
 {
-    public async Task<UploadHistory> ReadAsync(string playlistId, int maxPages, CancellationToken ct)
+    public async Task<UploadHistory> ReadAsync(string playlistId, int maxPages, DateTimeOffset before, CancellationToken ct)
     {
         string? token = null;
         DateTimeOffset? first = null;
@@ -26,7 +27,7 @@ public sealed class EnrolmentHistoryReader(IPublicChannelDataSource dataSource)
                     : throw new UploadHistoryUnavailableException(code);
             }
 
-            foreach (var item in page.Value!.Items)
+            foreach (var item in page.Value!.Items.Where(i => i.VideoPublishedAt < before))
             {
                 count++;
                 first = first is null || item.VideoPublishedAt < first ? item.VideoPublishedAt : first;

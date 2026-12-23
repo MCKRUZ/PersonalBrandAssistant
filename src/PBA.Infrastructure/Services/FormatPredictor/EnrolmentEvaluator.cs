@@ -12,7 +12,7 @@ using PBA.Infrastructure.Data;
 namespace PBA.Infrastructure.Services.FormatPredictor;
 
 /// <summary>
-/// Enrols, defers or rejects due channels in first-found order. Each channel's writes are saved once, at the
+/// Enrols or rejects each candidate once, at first sight, in first-found order (owner decision Q23). Each channel's writes are saved once, at the
 /// end; a failing channel is cleared from the change tracker and recorded as a failed attempt, so it can't
 /// stall the run or corrupt other rows. Quota, rate and approval refusals end the run without counting an
 /// attempt. Nothing it touches carries a view count.
@@ -53,17 +53,15 @@ public sealed class EnrolmentEvaluator(
         }
 
         var result = run.Result(stop);
-        logger.LogInformation("Enrolment run: {Enrolled} enrolled, {Rejected} rejected, {Deferred} deferred, {Vanished} vanished, "
-            + "{Failed} failed attempts; stopped by {StopCode}", result.Enrolled, result.Rejected, result.Deferred,
-            result.Vanished, result.FailedAttempts, result.StopCode ?? "nothing");
+        logger.LogInformation("Enrolment run: {Enrolled} enrolled, {Rejected} rejected, {Vanished} vanished, "
+            + "{Failed} failed attempts; stopped by {StopCode}", result.Enrolled, result.Rejected, result.Vanished, result.FailedAttempts, result.StopCode ?? "nothing");
         return result;
     }
 
     private async Task<IReadOnlyList<DueChannel>> LoadDueAsync(EnrolmentRunState run, CancellationToken ct)
     {
         var due = await db.CohortChannels.AsNoTracking()
-            .Where(c => c.Source == run.Source && (c.Status == CohortStatus.Candidate
-                || (c.Status == CohortStatus.Deferred && c.NextEvaluationAt <= run.Now)))
+            .Where(c => c.Source == run.Source && c.Status == CohortStatus.Candidate)
             .Select(c => new DueChannel(c.Id, c.ChannelId, c.FirstFoundAt))
             .ToListAsync(ct);
         return [.. due.OrderBy(d => d.FirstFoundAt).ThenBy(d => d.ChannelId, StringComparer.Ordinal)];
@@ -122,8 +120,7 @@ public sealed class EnrolmentEvaluator(
             var channel = await db.CohortChannels.SingleAsync(c => c.Id == due.Id, ct);
             channel.EvaluationCount++;
             var facts = new EnrolmentFacts(found.AccountCreatedAt, found.Subscribers, found.VideoCount, null, null, false,
-                channel.Status == CohortStatus.Candidate, run.StratumCounts.GetValueOrDefault(channel.StratumFormatId),
-                channel.FirstFoundAt);
+                run.StratumCounts.GetValueOrDefault(channel.StratumFormatId), channel.FirstFoundAt);
             await UpsertMetadataAsync(run, channel.Id, found, ct);
             await AddSnapshotAsync(run, channel.Id, found, ct);
             channel.LastConfirmedAt = run.Now;
@@ -131,7 +128,7 @@ public sealed class EnrolmentEvaluator(
             var verdict = EnrolmentRules.Evaluate(facts, run.Thresholds, run.Now);
             if (verdict.NeedsUploadHistory)
             {
-                var history = await historyReader.ReadAsync(found.UploadsPlaylistId, run.Settings.MaxUploadPages, ct);
+                var history = await historyReader.ReadAsync(found.UploadsPlaylistId, run.Settings.MaxUploadPages, run.Now, ct);
                 if (history.StopCode is not null)
                 {
                     db.ChangeTracker.Clear();
@@ -199,7 +196,6 @@ public sealed class EnrolmentEvaluator(
             var channel = await db.CohortChannels.SingleAsync(c => c.Id == due.Id, ct);
             channel.EvaluationCount++;
             channel.Status = CohortStatus.Vanished;
-            channel.NextEvaluationAt = null;
             db.EnrolmentDecisions.Add(EnrolmentDecisions.Create(run, channel.Id, EnrolmentOutcome.Vanished, EnrolmentRules.AllNotEvaluated()));
             await db.SaveChangesAsync(ct);
             run.Count(EnrolmentOutcome.Vanished, channel.StratumFormatId);
@@ -231,8 +227,7 @@ public sealed class EnrolmentEvaluator(
             if (errored)
             {
                 channel.Status = CohortStatus.Rejected;
-                channel.NextEvaluationAt = null;
-                db.EnrolmentDecisions.Add(EnrolmentDecisions.Create(run, channel.Id, EnrolmentOutcome.Rejected, EnrolmentRules.AllNotEvaluated()));
+                    db.EnrolmentDecisions.Add(EnrolmentDecisions.Create(run, channel.Id, EnrolmentOutcome.Rejected, EnrolmentRules.AllNotEvaluated()));
             }
 
             await db.SaveChangesAsync(ct);

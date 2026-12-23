@@ -13,19 +13,13 @@ internal static class EnrolmentDecisions
         var outcome = verdict.Outcome ?? throw new InvalidOperationException("A provisional verdict can't be persisted.");
         db.EnrolmentDecisions.Add(Create(run, channel.Id, outcome, verdict.Reasons));
         channel.ReusedAccount = verdict.ReusedAccount;
-        channel.Status = outcome switch
-        {
-            EnrolmentOutcome.Enrolled => CohortStatus.Enrolled,
-            EnrolmentOutcome.Deferred => CohortStatus.Deferred,
-            _ => CohortStatus.Rejected,
-        };
-        channel.NextEvaluationAt = outcome == EnrolmentOutcome.Deferred
-            ? run.Now.AddDays(run.Settings.DeferredRecheckDays)
-            : null;
+        channel.Status = outcome == EnrolmentOutcome.Enrolled ? CohortStatus.Enrolled : CohortStatus.Rejected;
         if (outcome == EnrolmentOutcome.Enrolled)
         {
             channel.EnrolledAt = run.Now;
             channel.AgeAtEnrolmentDays = verdict.AgeDays;
+            channel.UploadsSeenAtEnrolment = verdict.UploadsSeen is { } seen ? checked((int)seen) : null;
+            channel.UploadsPerWeekAtEnrolment = verdict.UploadsPerWeek;
         }
 
         return outcome;

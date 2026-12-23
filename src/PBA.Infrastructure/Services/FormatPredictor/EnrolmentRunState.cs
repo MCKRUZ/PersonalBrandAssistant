@@ -11,7 +11,7 @@ internal sealed class EnrolmentRunState(DateTimeOffset now, FormatPredictorEnrol
     public FormatPredictorEnrolmentOptions Settings { get; } = settings;
     public DataSource Source { get; } = source;
     public EnrolmentThresholds Thresholds { get; } = new(settings.SubscriberCapAtFirstSight, settings.MaxAgeDays,
-        settings.MinimumUploads, settings.MaxUploadPages, settings.StratumTarget, settings.ReusedAccountGapDays);
+        settings.MaxUploadPages, settings.StratumTarget, settings.ReusedAccountGapDays);
     public Dictionary<Guid, int> StratumCounts { get; set; } = [];
     public int FailedAttempts { get; set; }
     private readonly Dictionary<EnrolmentOutcome, int> _counts = [];
@@ -28,6 +28,6 @@ internal sealed class EnrolmentRunState(DateTimeOffset now, FormatPredictorEnrol
 
     public EnrolmentRunResult Result(string? stopCode) => new(
         _counts.GetValueOrDefault(EnrolmentOutcome.Enrolled), _counts.GetValueOrDefault(EnrolmentOutcome.Rejected),
-        _counts.GetValueOrDefault(EnrolmentOutcome.Deferred), _counts.GetValueOrDefault(EnrolmentOutcome.Vanished),
+        _counts.GetValueOrDefault(EnrolmentOutcome.Vanished),
         FailedAttempts, stopCode);
 }
