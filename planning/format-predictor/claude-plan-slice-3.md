@@ -71,7 +71,7 @@ The channel-level result (the median across a channel's videos) is computed in s
 
    **Vanished means raw data goes at the next hourly retention run, for all four raw tables.** That applies when a video is vanished, and when its channel is. The existing vanished-parent delete for channel snapshots is the model. Revision 1 deleted only snapshots this way, and said otherwise in another section.
 
-   **A vanish writes no outcome, and an outcome never waits for a vanish.** Results and disappearances are recorded separately (points 5 and 8) and combined in slice 5. So no save has to hold both, no deadline has to be beaten, and a retention run between two passes can't lose a result: each result is written in the same save as the reading that decides it, long before any raw row it came from is deleted.
+   **A vanish writes no outcome, and an outcome never waits for a vanish.** Results and disappearances are recorded separately (points 5 and 8) and combined in slice 5. So no save has to hold both, no deadline has to be beaten, and a retention run between two passes can't lose a result: each result is written in the same save as the reading that decides it, long before any raw row it came from is deleted. The one exception is a reading the existence sweep takes of a tracked video (section 17, point 2): its result is written by tracking's next pass, a day at most, while the reading is kept at least 29 days.
 
 5. **The outcome row holds our judgement, never YouTube's number.** One row per video **per reading day**, keyed by (video, day), with day 7 or day 14. Each row is written once, when its own day resolves, and never changed. It holds:
    - the reading status: `OnTime`, `Late` or `Missing`;
