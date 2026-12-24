@@ -203,8 +203,9 @@ public class TrackingStepFailureTests
         Assert.All(rest, v => Assert.Single(_h.Snapshots(v.VideoId)));
     }
 
-    [Fact]
-    public async Task Tracking_QuotaStop_StopsOnlyThatBucket_NothingHalfWritten()
+    [Theory]
+    [MemberData(nameof(ErrorCodeData.StepEndings), MemberType = typeof(ErrorCodeData))]
+    public async Task Tracking_EveryStepEnding_StopsOnlyThatBucket_NothingHalfWritten(string code)
     {
         var videos = Enumerable.Range(0, 60).Select(i => Video($"{i:D2}", Start.AddDays(-2).AddMinutes(i))).ToArray();
         Tracked(videos);
@@ -214,12 +215,12 @@ public class TrackingStepFailureTests
             OnGetVideoStats = ids => Task.FromResult(++calls == 1
                 ? Result<IReadOnlyList<VideoStats>>.Success([.. ids.Select(id => new VideoStats(id,
                     videos.Single(v => v.VideoId == id).PublishedAt, 600, 100, null, null))])
-                : PublicChannelErrorCodes.Failure<IReadOnlyList<VideoStats>>(PublicChannelErrorCodes.QuotaExceeded)),
+                : PublicChannelErrorCodes.Failure<IReadOnlyList<VideoStats>>(code)),
         };
 
         var result = await _h.RunAsync(scripted);
 
-        Assert.Equal(PublicChannelErrorCodes.QuotaExceeded, result.StatsStopCode);
+        Assert.Equal(code, result.StatsStopCode);
         Assert.Null(result.SharedStopCode);
         Assert.Equal(2, calls);
         Assert.Equal(50, _h.All<CohortVideoSnapshot>().Count);

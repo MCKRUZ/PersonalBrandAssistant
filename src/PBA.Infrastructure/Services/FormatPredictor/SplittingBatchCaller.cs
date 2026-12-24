@@ -8,8 +8,9 @@ namespace PBA.Infrastructure.Services.FormatPredictor;
 /// The one call-with-retry-and-split helper for both video methods. IDs go at most 50 per call. A failed call
 /// is retried once; a second failure splits the IDs in half and recurses, first half first, down to one ID,
 /// which is then recorded failed, so one bad ID can't hide the rest of its batch. A not-found answer omits
-/// every ID. A quota, rate or approval refusal ends every remaining call, and every unanswered ID is failed:
-/// a failure is never a miss. A thrown exception other than cancellation counts as Upstream.
+/// every ID. A code that ends the step (<see cref="PublicChannelErrorCodes.EndsStep"/>) ends every remaining call
+/// without a retry or a split, and every unanswered ID is failed: a failure is never a miss. A thrown exception other
+/// than cancellation counts as Upstream; the live client returns Transient itself, so an outage never splits.
 /// </summary>
 internal static class SplittingBatchCaller
 {
@@ -31,9 +32,6 @@ internal static class SplittingBatchCaller
         return new VideoBatchOutcome<T>(run.Returned, run.Omitted, run.Failed, run.StopCode);
     }
 
-    internal static bool IsStop(string? code) => code is PublicChannelErrorCodes.QuotaRefused
-        or PublicChannelErrorCodes.QuotaExceeded or PublicChannelErrorCodes.RateLimited or PublicChannelErrorCodes.NotApproved;
-
     private sealed class Run<T>(
         Func<IReadOnlyList<string>, CancellationToken, Task<Result<IReadOnlyList<T>>>> call,
         Func<T, string> idOf,
@@ -53,7 +51,7 @@ internal static class SplittingBatchCaller
             }
 
             var code = await TryCallAsync(ids, ct);
-            if (code is not null && !IsStop(code))
+            if (code is not null && !PublicChannelErrorCodes.EndsStep(code))
             {
                 code = await TryCallAsync(ids, ct);
             }
@@ -63,7 +61,7 @@ internal static class SplittingBatchCaller
                 return;
             }
 
-            var stop = IsStop(code);
+            var stop = PublicChannelErrorCodes.EndsStep(code);
             if (stop || ids.Count == 1)
             {
                 StopCode = stop ? code : null;

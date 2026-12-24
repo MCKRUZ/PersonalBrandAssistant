@@ -210,7 +210,10 @@ public class RetentionSweeperTests(ChannelAnalyticsDbFixture fixture) : IClassFi
         var kept = Video(young, Now.AddDays(-1), lastConfirmedAt: Now);
         var tracked = Channel(format.Id, Now.AddDays(-1));
         var oldSample = LabellingTestData.Sample(expired, closedAt: expired);
-        await SeedAsync(format, young, youngRun,
+        var oldPass = new CollectorPassRun { QuotaDay = new DateOnly(2025, 1, 1), Attempt = 1, StartedAt = Now.AddDays(-450) };
+        await SeedAsync(format, young, youngRun, oldPass,
+            new CollectorStepRun { CollectorPassRunId = oldPass.Id, Step = "Tracking", Ending = "Finished", EndedAt = Now.AddDays(-450) },
+            new CollectorRetentionRefusal { QuotaDay = new DateOnly(2025, 1, 2), FirstAt = Now.AddDays(-450), LastAt = Now.AddDays(-450), LastReason = "stale" },
             Snapshot(young, expired), Snapshot(young, expired.AddDays(-1)), Metadata(young, expired),
             Hit(youngRun, expired), Hit(youngRun, expired), Hit(youngRun, expired), SearchRun(format.Id, expired),
             Decision(young, expired), Decision(young, expired), Channel(format.Id, expired),
@@ -229,6 +232,7 @@ public class RetentionSweeperTests(ChannelAnalyticsDbFixture fixture) : IClassFi
             ["CohortVideoSnapshots"] = 1, ["CohortVideoMetadata"] = 1, ["CohortVideoFlags"] = 1, ["CohortVideoText"] = 1,
             ["CohortVideoOutcomes"] = 1, ["CohortVideos"] = 1, ["CohortChannelTracking"] = 1,
             ["VideoLabels"] = 1, ["LabelCheckSamples"] = 1, ["LabelCheckItems"] = 1, ["LabellingCalls"] = 1,
+            ["CollectorStepRuns"] = 1, ["CollectorPassRuns"] = 1, ["CollectorRetentionRefusals"] = 1,
         }, run.DeletedByTable);
         await using var db = fixture.CreateContext();
         var expectedKeys = RetentionRegistry.Rules.Where(r => !r.Value.KeptIndefinitely)

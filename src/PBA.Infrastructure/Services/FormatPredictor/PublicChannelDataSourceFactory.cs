@@ -1,3 +1,4 @@
+using Google.Apis.YouTube.v3;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -9,8 +10,10 @@ namespace PBA.Infrastructure.Services.FormatPredictor;
 
 /// <summary>
 /// The only construction path for <see cref="IPublicChannelDataSource"/>. Fixture: Metered(Fixture).
-/// Live (slice 6): Gated(Metered(YouTube)), with the gate outside so an unapproved call reserves nothing.
-/// Wrappers are built with new, so nothing unwrapped sits in the container to resolve by mistake.
+/// Live: Gated(RetryTransient(Metered(YouTube))). The gate is outside, so an unapproved call reserves nothing
+/// and sends nothing; the retry is inside it and outside the meter, so each try is metered. Wrappers and the
+/// client are built with new, so nothing unwrapped sits in the container to resolve by mistake; the container
+/// holds only the client's YouTubeService, under a key.
 /// </summary>
 internal static class PublicChannelDataSourceFactory
 {
@@ -26,10 +29,18 @@ internal static class PublicChannelDataSourceFactory
                 new FixturePublicChannelDataSource(sp.GetRequiredService<SyntheticWorld>(), sp.GetRequiredService<TimeProvider>()),
                 sp.GetRequiredService<IQuotaGuard>(),
                 sp.GetRequiredService<PerMinutePacer>(),
-                sp.GetRequiredService<ILogger<MeteredPublicChannelDataSource>>()),
-            // Deliberate: the validator already rejects YouTubeApi at startup until slice 6 builds the live client.
-            FormatPredictorSource.YouTubeApi =>
-                throw new InvalidOperationException("The live YouTube source is not available before slice 6."),
+                sp.GetRequiredService<ILogger<MeteredPublicChannelDataSource>>(),
+                sp.GetRequiredService<CollectorStepContext>()),
+            FormatPredictorSource.YouTubeApi => new ApprovalGatedPublicChannelDataSource(
+                new RetryTransientPublicChannelDataSource(new MeteredPublicChannelDataSource(
+                    new YouTubePublicChannelDataSource(
+                        sp.GetRequiredKeyedService<YouTubeService>(YouTubePublicChannelDataSource.ServiceKey),
+                        sp.GetRequiredService<ILogger<YouTubePublicChannelDataSource>>()),
+                    sp.GetRequiredService<IQuotaGuard>(),
+                    sp.GetRequiredService<PerMinutePacer>(),
+                    sp.GetRequiredService<ILogger<MeteredPublicChannelDataSource>>(),
+                    sp.GetRequiredService<CollectorStepContext>())),
+                sp.GetRequiredService<IOptionsMonitor<FormatPredictorOptions>>()),
             _ => throw new InvalidOperationException($"Unknown FormatPredictor:Source '{source}'."),
         };
     }

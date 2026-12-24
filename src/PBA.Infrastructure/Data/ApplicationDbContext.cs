@@ -31,6 +31,9 @@ public class ApplicationDbContext : DbContext, IAppDbContext
     public DbSet<CohortChannelSnapshot> CohortChannelSnapshots => Set<CohortChannelSnapshot>();
     public DbSet<QuotaLedgerEntry> QuotaLedgerEntries => Set<QuotaLedgerEntry>();
     public DbSet<RetentionRun> RetentionRuns => Set<RetentionRun>();
+    public DbSet<CollectorPassRun> CollectorPassRuns => Set<CollectorPassRun>();
+    public DbSet<CollectorStepRun> CollectorStepRuns => Set<CollectorStepRun>();
+    public DbSet<CollectorRetentionRefusal> CollectorRetentionRefusals => Set<CollectorRetentionRefusal>();
     public DbSet<CohortVideo> CohortVideos => Set<CohortVideo>();
     public DbSet<CohortVideoMetadata> CohortVideoMetadata => Set<CohortVideoMetadata>();
     public DbSet<CohortVideoFlags> CohortVideoFlags => Set<CohortVideoFlags>();

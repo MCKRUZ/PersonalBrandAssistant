@@ -27,9 +27,9 @@ public sealed class EnrolmentEvaluator(
 {
     public const int ChannelsPerCall = 50;
 
-    public string Name => "Enrolment";
+    public string Name => CollectorStepNames.Enrolment;
 
-    Task ICollectorStep.RunAsync(CancellationToken ct) => RunAsync(ct);
+    async Task<StepOutcome> ICollectorStep.RunAsync(CancellationToken ct) => (await RunAsync(ct)).ToOutcome();
 
     public async Task<EnrolmentRunResult> RunAsync(CancellationToken ct)
     {
@@ -43,7 +43,8 @@ public sealed class EnrolmentEvaluator(
 
         // Loaded once: a channel that fails stays due, and must not be picked up again within this run.
         string? stop = null;
-        foreach (var batch in (await LoadDueAsync(run, ct)).Chunk(ChannelsPerCall))
+        var due = await LoadDueAsync(run, ct);
+        foreach (var batch in due.Chunk(ChannelsPerCall))
         {
             stop = await RunBatchAsync(run, batch, ct);
             if (stop is not null)
@@ -52,7 +53,7 @@ public sealed class EnrolmentEvaluator(
             }
         }
 
-        var result = run.Result(stop);
+        var result = run.Result(stop) with { Awaiting = due.Count };
         logger.LogInformation("Enrolment run: {Enrolled} enrolled, {Rejected} rejected, {Vanished} vanished, "
             + "{Failed} failed attempts; stopped by {StopCode}", result.Enrolled, result.Rejected, result.Vanished, result.FailedAttempts, result.StopCode ?? "nothing");
         return result;
@@ -67,41 +68,29 @@ public sealed class EnrolmentEvaluator(
         return [.. due.OrderBy(d => d.FirstFoundAt).ThenBy(d => d.ChannelId, StringComparer.Ordinal)];
     }
 
+    // Through the splitter, as the video reads are, so a channel Google returns without a needed field is charged a
+    // failed attempt alone and the rest of its batch is still evaluated. Stops are not attempts: a refusal or an
+    // outage says nothing about the channels in hand, so a batch a stop cut short is left whole for the next run.
     private async Task<string?> RunBatchAsync(EnrolmentRunState run, DueChannel[] batch, CancellationToken ct)
     {
-        Result<IReadOnlyList<ChannelFacts>> result;
-        try
+        var outcome = await SplittingBatchCaller.CallAsync<ChannelFacts>([.. batch.Select(d => d.ChannelId)],
+            dataSource.GetChannelsAsync, f => f.ChannelId, logger, ct);
+        if (outcome.StopCode is not null)
         {
-            result = await dataSource.GetChannelsAsync([.. batch.Select(d => d.ChannelId)], ct);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogError(ex, "Enrolment could not read a batch of {Count} channels", batch.Length);
-            result = PublicChannelErrorCodes.Failure<IReadOnlyList<ChannelFacts>>(PublicChannelErrorCodes.Upstream);
+            return outcome.StopCode;
         }
 
-        if (!result.IsSuccess)
-        {
-            var code = PublicChannelErrorCodes.CodeOf(result);
-            if (EnrolmentHistoryReader.IsStop(code))
-            {
-                return code;
-            }
-
-            // Retrying the same batch every run would stall the queue, so every channel in it counts an attempt.
-            logger.LogWarning("Enrolment batch failed with {Code}; recording a failed attempt for each channel", code);
-            foreach (var due in batch)
-            {
-                await RecordFailedAttemptAsync(run, due, ct);
-            }
-
-            return null;
-        }
-
-        var facts = result.Value!.ToDictionary(f => f.ChannelId, StringComparer.Ordinal);
+        var failed = outcome.Failed.ToHashSet(StringComparer.Ordinal);
         foreach (var due in batch)
         {
-            var stop = facts.TryGetValue(due.ChannelId, out var found)
+            if (failed.Contains(due.ChannelId))
+            {
+                logger.LogWarning("Enrolment could not read cohort channel {Id}; recording a failed attempt", due.Id);
+                await RecordFailedAttemptAsync(run, due, ct);
+                continue;
+            }
+
+            var stop = outcome.Returned.TryGetValue(due.ChannelId, out var found)
                 ? await EvaluateChannelAsync(run, due, found, ct)
                 : await MarkVanishedAsync(run, due, ct);
             if (stop is not null)

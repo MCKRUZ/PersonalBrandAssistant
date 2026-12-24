@@ -10,7 +10,7 @@ namespace PBA.Infrastructure.Tests.FormatPredictor;
 public class LabellingOptionsValidationTests
 {
     private static ValidateOptionsResult Validate(FormatPredictorLabellingOptions labelling) =>
-        new FormatPredictorOptionsValidator(new TestHostEnvironment("Development"), TimeZoneInfo.FindSystemTimeZoneById)
+        new FormatPredictorOptionsValidator(new TestHostEnvironment("Development"), TimeZoneInfo.FindSystemTimeZoneById, () => null)
             .Validate(Options.DefaultName, new FormatPredictorOptions { Labelling = labelling });
 
     [Fact]

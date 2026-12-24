@@ -15,7 +15,15 @@ public sealed record FormatPredictorSettingsView(
     FormatPredictorSource Source, DateOnly CurrentQuotaDay,
     int SharedDailyUnits, int SearchDailyCalls, int BatchGetStatsDailyCalls, int StratumTarget,
     DateTimeOffset Now, DateTimeOffset QuotaDayStartedAt, TrackingThresholds Tracking, LabellingSettingsView Labelling,
-    ResultsSettingsView Results);
+    ResultsSettingsView Results, LiveWeekSettingsView LiveWeek);
+
+/// <summary>What the live-week block needs: the last seven quota days, oldest first and ending today, each with its
+/// Pacific start and end (so the block needs no time zone of its own), and Google's own daily limit per bucket.</summary>
+public sealed record LiveWeekSettingsView(IReadOnlyList<QuotaDayWindow> Days,
+    int SharedGoogleLimit, int SearchGoogleLimit, int BatchGetStatsGoogleLimit);
+
+/// <summary>One quota day and the instants it runs between: [Start, End).</summary>
+public sealed record QuotaDayWindow(DateOnly Day, DateTimeOffset Start, DateTimeOffset End);
 
 /// <summary>The labelling settings the hand-check and the status report need. TitleKeptDays is the text clock
 /// as retention applies it (the limit minus the safety margin), so the page can show when a title goes.</summary>

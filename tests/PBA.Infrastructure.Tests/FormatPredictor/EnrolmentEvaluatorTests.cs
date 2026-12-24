@@ -184,7 +184,7 @@ public class EnrolmentEvaluatorTests
 
         Assert.Equal(PublicChannelErrorCodes.RateLimited, result.StopCode);
         Assert.Equal(0, _h.Row("FIXTURE_UCa").EvaluationCount);
-        Assert.Equal(QuotaCallOutcome.Failed, Assert.Single(_h.All<QuotaLedgerEntry>()).Outcome);
+        Assert.Equal(QuotaCallOutcome.RateLimited, Assert.Single(_h.All<QuotaLedgerEntry>()).Outcome);
 
         scripted.OnGetChannels = ids => fixture.GetChannelsAsync(ids, default);
         scripted.OnGetUploads = (playlist, token) => fixture.GetUploadsPageAsync(playlist, token, default);
@@ -193,18 +193,20 @@ public class EnrolmentEvaluatorTests
         Assert.Equal(CohortStatus.Enrolled, _h.Row("FIXTURE_UCa").Status);
     }
 
-    [Fact]
-    public async Task Evaluator_NotApproved_StopsRun_NoAttemptsCounted()
+    // An outage or a bad key must never use up an enrolment attempt: that would damage the cohort for good.
+    [Theory]
+    [MemberData(nameof(ErrorCodeData.StepEndings), MemberType = typeof(ErrorCodeData))]
+    public async Task Evaluator_EveryStepEnding_StopsRun_NoAttemptsCounted(string code)
     {
         _h.Seed(Candidate("FIXTURE_UCa"), Candidate("FIXTURE_UCb"));
         var scripted = new ScriptedPublicChannelDataSource
         {
-            OnGetChannels = _ => Task.FromResult(PublicChannelErrorCodes.Failure<IReadOnlyList<ChannelFacts>>(PublicChannelErrorCodes.NotApproved)),
+            OnGetChannels = _ => Task.FromResult(PublicChannelErrorCodes.Failure<IReadOnlyList<ChannelFacts>>(code)),
         };
 
         var result = await _h.RunAsync(scripted);
 
-        Assert.Equal(PublicChannelErrorCodes.NotApproved, result.StopCode);
+        Assert.Equal(code, result.StopCode);
         Assert.All(_h.All<CohortChannel>(), c => Assert.Equal((CohortStatus.Candidate, 0), (c.Status, c.EvaluationCount)));
         Assert.Empty(_h.All<EnrolmentDecision>());
     }
@@ -274,6 +276,25 @@ public class EnrolmentEvaluatorTests
         var recording = new RecordingPublicChannelDataSource(_h.Fixture(world));
         await _h.RunAsync(recording);
         Assert.Empty(recording.ChannelBatches);
+    }
+
+    [Theory]
+    [MemberData(nameof(ErrorCodeData.StepEndings), MemberType = typeof(ErrorCodeData))]
+    public async Task Evaluator_UploadsStepEnding_StopsRun_NoAttemptCounted(string code)
+    {
+        _h.Seed(Candidate("FIXTURE_UCa"), Candidate("FIXTURE_UCb"));
+        var scripted = new ScriptedPublicChannelDataSource
+        {
+            OnGetChannels = ids => Task.FromResult(Result<IReadOnlyList<ChannelFacts>>.Success([.. ids.Select(id => Facts(id))])),
+            OnGetUploads = (_, _) => Task.FromResult(PublicChannelErrorCodes.Failure<UploadsPage>(code)),
+        };
+
+        var result = await _h.RunAsync(scripted);
+
+        Assert.Equal(code, result.StopCode);
+        Assert.Equal(1, scripted.UploadsCalls);
+        Assert.All(_h.All<CohortChannel>(), c => Assert.Equal((CohortStatus.Candidate, 0), (c.Status, c.EvaluationCount)));
+        Assert.Empty(_h.All<EnrolmentDecision>());
     }
 
     [Fact]

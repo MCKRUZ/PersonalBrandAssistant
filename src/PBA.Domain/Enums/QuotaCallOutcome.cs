@@ -6,5 +6,8 @@ public enum QuotaCallOutcome
     Reserved = 0,
     Succeeded = 1,
     Failed = 2,
-    QuotaExceeded = 3
+    QuotaExceeded = 3,
+
+    /// <summary>Google's rateLimitExceeded: the call failed, but the bucket stays open.</summary>
+    RateLimited = 4
 }

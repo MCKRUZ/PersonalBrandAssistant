@@ -27,9 +27,9 @@ public sealed partial class TrackingStep(
 {
     public const int VideosPerCall = 50;
 
-    public string Name => "Tracking";
+    public string Name => CollectorStepNames.Tracking;
 
-    Task ICollectorStep.RunAsync(CancellationToken ct) => RunAsync(ct);
+    async Task<StepOutcome> ICollectorStep.RunAsync(CancellationToken ct) => (await RunAsync(ct)).ToOutcome();
 
     public async Task<TrackingRunResult> RunAsync(CancellationToken ct)
     {
@@ -130,11 +130,17 @@ public sealed partial class TrackingStep(
         public int MaxUploadPages { get; } = maxUploadPages;
         public string? StatsStop { get; set; }
         public string? SharedStop { get; set; }
+        public int ReadingsDue { get; set; }
+        public int ReadingsAnswered { get; set; }
         public Tally Totals { get; } = new();
 
         public TrackingRunResult Result() => new(Totals.Readings, Totals.Omitted, Totals.ConfirmChecks, Totals.MissesCounted,
             Totals.VideosVanished, Totals.ChannelsVanished, Totals.UploadsChecksSucceeded, Totals.UploadsChecksFailed,
-            Totals.VideosRegistered, Totals.DetailsWritten, Totals.OutcomesWritten, StatsStop, SharedStop);
+            Totals.VideosRegistered, Totals.DetailsWritten, Totals.OutcomesWritten, StatsStop, SharedStop)
+        {
+            ReadingsDue = ReadingsDue,
+            ReadingsAnswered = ReadingsAnswered,
+        };
     }
 
     /// <summary>Counts staged for one save; added to the run totals only once that save succeeds.</summary>

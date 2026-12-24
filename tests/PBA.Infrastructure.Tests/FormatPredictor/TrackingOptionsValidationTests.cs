@@ -10,7 +10,7 @@ namespace PBA.Infrastructure.Tests.FormatPredictor;
 public class TrackingOptionsValidationTests
 {
     private static ValidateOptionsResult Validate(FormatPredictorOptions options) =>
-        new FormatPredictorOptionsValidator(new TestHostEnvironment("Development"), TimeZoneInfo.FindSystemTimeZoneById)
+        new FormatPredictorOptionsValidator(new TestHostEnvironment("Development"), TimeZoneInfo.FindSystemTimeZoneById, () => null)
             .Validate(Options.DefaultName, options);
 
     private static FormatPredictorOptions WithTracking(FormatPredictorTrackingOptions tracking) =>

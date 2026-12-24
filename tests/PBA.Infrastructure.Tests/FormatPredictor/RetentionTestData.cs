@@ -17,7 +17,8 @@ internal static class RetentionTestData
                  "CohortVideoMetadata", "CohortVideos", "CohortChannelTracking",
                  "DiscoveryHits", "DiscoveryRuns", "EnrolmentDecisions", "CohortChannelMetadata",
                  "CohortChannelSnapshots", "CohortChannels", "FormatDefinitions",
-                 "QuotaLedgerEntries", "RetentionRuns" CASCADE
+                 "QuotaLedgerEntries", "RetentionRuns", "CollectorStepRuns", "CollectorPassRuns",
+                 "CollectorRetentionRefusals" CASCADE
         """);
 
     public static TestOptionsMonitor<FormatPredictorOptions> Options(bool approved = false, bool confirmRevoked = false,

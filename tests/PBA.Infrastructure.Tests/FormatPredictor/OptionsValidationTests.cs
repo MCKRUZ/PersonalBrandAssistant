@@ -15,9 +15,9 @@ public class OptionsValidationTests
 {
     private static ValidateOptionsResult Validate(
         FormatPredictorOptions options, string environment = "Development",
-        Func<string, TimeZoneInfo>? resolver = null) =>
+        Func<string, TimeZoneInfo>? resolver = null, string? youTubeApiKey = null) =>
         new FormatPredictorOptionsValidator(new TestHostEnvironment(environment),
-                resolver ?? TimeZoneInfo.FindSystemTimeZoneById)
+                resolver ?? TimeZoneInfo.FindSystemTimeZoneById, () => youTubeApiKey)
             .Validate(Options.DefaultName, options);
 
     private static FormatPredictorOptions WithRetention(FormatPredictorRetentionOptions retention) =>
@@ -113,13 +113,28 @@ public class OptionsValidationTests
         }).Succeeded);
     }
 
-    [Fact]
-    public void Validate_YouTubeApiSourceBeforeSlice6_Fails()
+    // Slice 6 changed this rule: the live source is allowed, but never without its key. A blank key is missing,
+    // because compose passes an unset YOUTUBE_API_KEY as an empty string. Checked while disabled too.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Validate_YouTubeApiSourceWithoutKey_Fails(string? key)
     {
-        var result = Validate(new FormatPredictorOptions { Source = FormatPredictorSource.YouTubeApi });
+        var result = Validate(new FormatPredictorOptions { Source = FormatPredictorSource.YouTubeApi }, youTubeApiKey: key);
 
         Assert.True(result.Failed);
-        Assert.Contains("FormatPredictor:Source", result.FailureMessage);
+        Assert.Contains("Publishing:YouTube:ApiKey", result.FailureMessage);
+    }
+
+    [Fact]
+    public void Validate_YouTubeApiSourceWithKey_Succeeds()
+    {
+        var live = new FormatPredictorOptions { Source = FormatPredictorSource.YouTubeApi };
+
+        Assert.True(Validate(live, youTubeApiKey: "FIXTURE_KEY").Succeeded);
+        var enabled = new FormatPredictorOptions { Source = FormatPredictorSource.YouTubeApi, Enabled = true };
+        Assert.True(Validate(enabled, "Production", youTubeApiKey: "FIXTURE_KEY").Succeeded);
     }
 
     [Fact]

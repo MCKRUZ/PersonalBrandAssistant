@@ -34,12 +34,14 @@ public sealed partial class ExistenceSweepStep
             .OrderBy(d => Older(d.Confirmed, d.MetadataAt ?? d.FirstSeenAt))
             .ThenBy(d => d.VideoId, StringComparer.Ordinal)
             .Select(d => d.VideoId);
+        s.ChecksDue += due.Count;
 
         foreach (var chunk in ordered.Chunk(ItemsPerCall))
         {
             var outcome = await SplittingBatchCaller.CallAsync<VideoStats>(chunk, dataSource.GetVideoStatsAsync,
                 x => x.VideoId, logger, ct);
             s.Totals.VideosFailed += outcome.Failed.Count;
+            s.ChecksAnswered += outcome.Returned.Count + outcome.Omitted.Count;
             await SaveWithFallbackAsync(s, chunk, (ids, c) => StageStatsAsync(s, ids, outcome, c), "stats", ct);
             if (outcome.StopCode is not null)
             {

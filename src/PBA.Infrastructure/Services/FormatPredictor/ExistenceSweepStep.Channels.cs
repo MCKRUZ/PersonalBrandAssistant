@@ -28,55 +28,28 @@ public sealed partial class ExistenceSweepStep
             .ToListAsync(ct);
         var ordered = due.OrderBy(d => Older(d.LastConfirmedAt, d.MetadataAt)).ThenBy(d => d.ChannelId, StringComparer.Ordinal)
             .Select(d => (d.Id, d.ChannelId)).ToList();
+        s.ChecksDue += ordered.Count;
 
+        // Through the splitter, as the video reads are, so a channel Google returns without a needed field fails
+        // alone and the rest of its batch is still answered. A failed channel is retried next run.
         foreach (var chunk in ordered.Chunk(ItemsPerCall))
         {
-            var (found, code) = await ReadChannelsAsync([.. chunk.Select(c => c.ChannelId)], ct);
-            if (SplittingBatchCaller.IsStop(code))
+            var outcome = await SplittingBatchCaller.CallAsync<ChannelFacts>([.. chunk.Select(c => c.ChannelId)],
+                dataSource.GetChannelsAsync, f => f.ChannelId, logger, ct);
+            var failed = outcome.Failed.ToHashSet(StringComparer.Ordinal);
+            s.ChecksAnswered += outcome.Returned.Count + outcome.Omitted.Count;
+            foreach (var (id, channelId) in chunk.Where(c => !failed.Contains(c.ChannelId)))
             {
-                s.SharedStop = code;
-                logger.LogWarning("Existence sweep Shared work stopped by {Code}", code);
+                await CheckChannelAsync(s, id, outcome.Returned.GetValueOrDefault(channelId), ct);
+            }
+
+            if (outcome.StopCode is not null)
+            {
+                s.SharedStop = outcome.StopCode;
+                logger.LogWarning("Existence sweep Shared work stopped by {Code}", outcome.StopCode);
                 return;
             }
-
-            if (found is null)
-            {
-                logger.LogWarning("Existence sweep channel check for {Count} channels failed with {Code}; retried next run",
-                    chunk.Length, code);
-                continue;
-            }
-
-            foreach (var (id, channelId) in chunk)
-            {
-                await CheckChannelAsync(s, id, found.GetValueOrDefault(channelId), ct);
-            }
         }
-    }
-
-    // Gap 9: null facts with a code on failure. A not-found answer means every requested channel was omitted.
-    private async Task<(IReadOnlyDictionary<string, ChannelFacts>? Found, string? Code)> ReadChannelsAsync(
-        IReadOnlyList<string> channelIds, CancellationToken ct)
-    {
-        Result<IReadOnlyList<ChannelFacts>> result;
-        try
-        {
-            result = await dataSource.GetChannelsAsync(channelIds, ct);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogError(ex, "Existence sweep could not read {Count} channels", channelIds.Count);
-            return (null, PublicChannelErrorCodes.Upstream);
-        }
-
-        if (result.IsSuccess)
-        {
-            return (result.Value!.ToDictionary(f => f.ChannelId, StringComparer.Ordinal), null);
-        }
-
-        var code = PublicChannelErrorCodes.CodeOf(result) ?? PublicChannelErrorCodes.Upstream;
-        return code == PublicChannelErrorCodes.NotFound
-            ? (new Dictionary<string, ChannelFacts>(StringComparer.Ordinal), null)
-            : (null, code);
     }
 
     // A returned channel's refresh is staged here and saved by the vanish rule together with its bookkeeping.
