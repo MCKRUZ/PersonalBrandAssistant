@@ -32,7 +32,7 @@ public static class GetFormatPredictorModels
                     "B1", headline, null, null, null, null, [], [], ModelsWording.LeftOut, s.Now));
             }
             var formats = await db.FormatDefinitions.AsNoTracking().OrderBy(f => f.Key).ToListAsync(ct);
-            var freeze = await FreezeStore.LoadAsync(db, source, ct);
+            var freeze = await FreezeStore.LoadAsync(db, source, s.Tracking.ViewCountEpochs, ct);
             var dto = freeze is null
                 ? await BeforeFreezeAsync(s, source, formats, ct)
                 : await AfterFreezeAsync(s, freeze, formats, ct);

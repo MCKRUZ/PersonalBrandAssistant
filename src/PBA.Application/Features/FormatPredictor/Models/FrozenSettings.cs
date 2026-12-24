@@ -18,7 +18,8 @@ public sealed record SnapshotRules(
 
 /// <summary>
 /// Every setting the test depends on, stored in the freeze row (plan 5.3: every input to scoring is fixed at the
-/// freeze). After a freeze, feature records, predictions and scoring read these, never the live settings.
+/// freeze). After a freeze, feature records, predictions and scoring read these, never the live settings, except the
+/// view-count change dates, which FreezeStore takes live (plan 5.4).
 /// </summary>
 public sealed record FrozenSettings(
     OutcomeSettings Outcome, IReadOnlyList<long> Levels, ModelsSettingsView Models, SnapshotRules Snapshots,

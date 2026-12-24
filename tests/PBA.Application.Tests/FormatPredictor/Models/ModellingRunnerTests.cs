@@ -87,6 +87,26 @@ public class ModellingRunnerTests
         Assert.True(screen.Freeze.Closed);
     }
 
+    // A YouTube view-count change announced after the freeze still splits epochs: every test channel's result spans
+    // it, so none may be scored (plan 5.4, "never compare across a view-count change").
+    [Fact]
+    public async Task RunAsync_ViewCountChangeAddedAfterTheFreeze_LeavesCrossingChannelsOut()
+    {
+        var (db, _) = Seed();
+        var s = World();
+        await ModellingRunner.RunAsync(db, s, FreezeRun, CancellationToken.None);
+        await ModellingRunner.RunAsync(db, s, TestEnrolled.AddDays(29), CancellationToken.None);
+        await ModellingRunner.RunAsync(db, s, TestEnrolled.AddDays(38), CancellationToken.None);
+        var change = DateOnly.FromDateTime(TestEnrolled.AddDays(40).UtcDateTime);
+        var later = s with { Tracking = s.Tracking with { ViewCountEpochs = [.. s.Tracking.ViewCountEpochs, change] } };
+
+        await ModellingRunner.RunAsync(db, later, TestEnrolled.AddDays(78 + 7 + 1), CancellationToken.None);
+
+        var verdict = await db.FormatModelVerdicts.SingleAsync();
+        Assert.Equal(0, verdict.ScoredChannels);
+        Assert.Equal(ModelVerdictKind.NotEnoughData, verdict.ModelA);
+    }
+
     [Fact]
     public async Task RunAsync_BeforeTrainingResultsAreDue_WritesRecordsButDoesNotFreeze()
     {

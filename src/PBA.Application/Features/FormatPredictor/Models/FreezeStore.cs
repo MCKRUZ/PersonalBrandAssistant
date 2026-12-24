@@ -17,7 +17,12 @@ public sealed record LoadedFreeze(
 
 public static class FreezeStore
 {
-    public static async Task<LoadedFreeze?> LoadAsync(IAppDbContext db, DataSource source, CancellationToken ct)
+    /// <summary>
+    /// Loads the freeze with every frozen setting except the view-count change dates, which come from the live
+    /// settings: a change YouTube announces after the freeze still splits epochs (plan 5.4).
+    /// </summary>
+    public static async Task<LoadedFreeze?> LoadAsync(IAppDbContext db, DataSource source, IReadOnlyList<DateOnly> liveEpochs,
+        CancellationToken ct)
     {
         var row = await db.FormatModelFreezes.AsNoTracking().SingleOrDefaultAsync(f => f.Source == source, ct);
         if (row is null)
@@ -26,7 +31,9 @@ public static class FreezeStore
         }
         var versions = await db.FormatModelVersions.AsNoTracking().Where(v => v.FreezeId == row.Id)
             .OrderBy(v => v.Level).ThenBy(v => v.Kind).ToListAsync(ct);
-        return new LoadedFreeze(row, ModelJson.Read<FrozenSettings>(row.OutcomeSettingsJson),
+        var frozen = ModelJson.Read<FrozenSettings>(row.OutcomeSettingsJson);
+        var settings = frozen with { Outcome = frozen.Outcome with { ViewCountEpochs = liveEpochs } };
+        return new LoadedFreeze(row, settings,
             AcceptedVersions.For(source, row.AcceptedLabellerVersions),
             [.. versions.Select(v => new LoadedVersion(v, ModelJson.Read<FittedModel>(v.ModelJson)))]);
     }

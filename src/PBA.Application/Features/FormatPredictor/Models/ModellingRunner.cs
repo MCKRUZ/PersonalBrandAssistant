@@ -33,7 +33,7 @@ public static class ModellingRunner
         {
             return new ModellingReport(ModellingEndings.NotApproved, 0, 0, false, false, null);
         }
-        var freeze = await FreezeStore.LoadAsync(db, source, ct);
+        var freeze = await FreezeStore.LoadAsync(db, source, s.Tracking.ViewCountEpochs, ct);
         var snapshots = await SnapshotWriter.WriteDueAsync(db, source, freeze?.Settings.Snapshots ?? SnapshotRules.From(s.Models, s.Tracking),
             now, ct);
         if (freeze is null)
@@ -46,7 +46,7 @@ public static class ModellingRunner
                     : snapshots > 0 ? ModellingEndings.Finished : ModellingEndings.NothingToDo;
                 return new ModellingReport(ending, snapshots, 0, false, false, attempt?.Gate);
             }
-            freeze = await FreezeStore.LoadAsync(db, source, ct)
+            freeze = await FreezeStore.LoadAsync(db, source, s.Tracking.ViewCountEpochs, ct)
                 ?? throw new InvalidOperationException("The freeze just saved could not be read back.");
             var (made, scoredNow) = await RunTestAsync(db, freeze, s.Labelling.LabellerVersion, now, ct);
             return new ModellingReport(ModellingEndings.Finished, snapshots, made, true, scoredNow, attempt.Gate);
