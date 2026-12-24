@@ -306,3 +306,5 @@ Other tests:
 - Missing-result channels join the worst case without the epoch check scored channels get. The worst case is reported, never used to ship.
 - A channel whose early videos are exactly half Shorts is shown under "Unknown" in the splits.
 - Model B's records use day 30 and day 37 cut-offs against A's day 21 and day 28, so the B-versus-A gain also includes labels that arrived later.
+- After a feature-set change, the modelling step keeps reporting an error until the last test result is due, even when every prediction was already saved. Scoring is not blocked. (Review round 3.)
+- A verdict written before its figures stored the view-count change dates reads back with that list empty. No verdict exists yet.
