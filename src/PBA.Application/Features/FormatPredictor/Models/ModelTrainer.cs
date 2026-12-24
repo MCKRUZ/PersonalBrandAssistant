@@ -35,10 +35,13 @@ public static class ModelTrainer
         IReadOnlyList<Guid> formats, IReadOnlySet<string>? accepted)
     {
         var outcomes = rows.Select(c => c.Succeeded[level] ? 1.0 : 0.0).ToList();
-        if (kind == FormatModelKind.B1)
-        {
-            return FitB1(level, rows, outcomes, formats);
-        }
+        var model = kind == FormatModelKind.B1 ? FitB1(level, rows, outcomes, formats) : FitLogistic(kind, level, rows, outcomes, formats, accepted);
+        return model with { FormatChannels = [.. formats.Select(f => rows.Count(c => c.A.FormatId == f))] };
+    }
+
+    private static FittedModel FitLogistic(FormatModelKind kind, long level, IReadOnlyList<TrainingChannel> rows, List<double> outcomes,
+        IReadOnlyList<Guid> formats, IReadOnlySet<string>? accepted)
+    {
         var raw = rows.Select(c => (Snapshot(c, kind).FormatId, FeatureSet.Raw(Snapshot(c, kind), kind, accepted))).ToList();
         var imputation = kind == FormatModelKind.A0 ? null : Imputation.Learn(raw);
         var shell = new FittedModel(kind, level, formats, null, null, null, imputation);

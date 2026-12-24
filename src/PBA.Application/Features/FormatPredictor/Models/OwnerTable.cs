@@ -42,7 +42,7 @@ public sealed record OwnerTable(IReadOnlyList<OwnerCell> Cells, int NearCount, i
     {
         var now = DateTimeOffset.UnixEpoch;
         var pace = EnrolmentRules.UploadsPerWeek(1, now, now);
-        var video = new SnapshotVideo(Guid.Empty, shorts, null, null, null, null, false);
+        var video = new SnapshotVideo(Guid.Empty, shorts, [], null, null, false);
         var raw = FeatureSet.Raw(new SnapshotFeatures(Guid.Empty, 1, pace, 0, [video]), FormatModelKind.A, null);
         for (var i = FeatureSet.FirstMixColumn; i < raw.Length; i++)
         {

@@ -57,7 +57,7 @@ public static partial class DependencyInjection
                 YouTubePublicChannelDataSource.DefaultTimeout));
 
         // Collector steps run in this order within each pass: discovery, tracking, existence sweep, enrolment,
-        // labelling.
+        // labelling, modelling.
         services.AddScoped<ICollectorStep, DiscoveryStep>();
         services.AddScoped<VideoSettler>();
         services.AddScoped<ChannelVanishRule>();
@@ -71,6 +71,7 @@ public static partial class DependencyInjection
         services.AddScoped<LlmVideoLabeller>();
         services.AddScoped<LabellingStep>();
         services.AddScoped<ICollectorStep>(sp => sp.GetRequiredService<LabellingStep>());
+        services.AddScoped<ICollectorStep, ModellingStep>();
         services.AddSingleton<CollectorPassStore>();
         services.AddScoped<CollectorStepContext>();
         services.AddHostedService<FormatPredictorCollectorService>();

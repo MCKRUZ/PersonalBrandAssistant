@@ -51,17 +51,16 @@ public static class FeatureSet
     }
 
     public static bool HasUsableLabel(SnapshotFeatures f, IReadOnlySet<string>? accepted) =>
-        f.Videos.Any(v => Usable(v, accepted));
+        f.Videos.Any(v => StoryTypeOf(v, accepted) is not null);
 
-    private static bool Usable(SnapshotVideo v, IReadOnlySet<string>? accepted) =>
-        v.StoryType is not null && v.LabellerVersion is not null && (accepted is null || accepted.Contains(v.LabellerVersion));
+    /// <summary>The video's first label from an accepted version; a null set accepts every version.</summary>
+    public static StoryType? StoryTypeOf(SnapshotVideo v, IReadOnlySet<string>? accepted) =>
+        v.Labels.FirstOrDefault(l => accepted is null || accepted.Contains(l.LabellerVersion))?.StoryType;
 
     private static IEnumerable<double?> StoryMix(IReadOnlyList<SnapshotVideo> videos, IReadOnlySet<string>? accepted)
     {
-        var labelled = videos.Where(v => Usable(v, accepted)).ToList();
-        return MixTypes.Select(t => labelled.Count == 0
-            ? (double?)null
-            : labelled.Count(v => v.StoryType == t) / (double)labelled.Count);
+        var types = videos.Select(v => StoryTypeOf(v, accepted)).Where(t => t is not null).ToList();
+        return MixTypes.Select(t => types.Count == 0 ? (double?)null : types.Count(x => x == t) / (double)types.Count);
     }
 
     // A video deleted before day 7 didn't reach the level; a reading missing for any other reason is left out.

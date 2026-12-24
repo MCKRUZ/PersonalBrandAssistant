@@ -15,16 +15,16 @@ public class CollectorStepOrderTests
     private static readonly Guid Stratum = new("aaaaaaaa-0000-0000-0000-000000000017");
 
     [Fact]
-    public async Task Collector_StepOrder_IsDiscoveryTrackingSweepEnrolmentLabelling()
+    public async Task Collector_StepOrder_IsDiscoveryTrackingSweepEnrolmentLabellingModelling()
     {
         await using var h = new CollectorPassHarness(SyntheticWorld.FromChannels([]));
 
         var steps = h.Steps();
 
         Assert.Equal([typeof(DiscoveryStep), typeof(TrackingStep), typeof(ExistenceSweepStep), typeof(EnrolmentEvaluator),
-            typeof(LabellingStep)],
+            typeof(LabellingStep), typeof(ModellingStep)],
             steps.Select(s => s.GetType()));
-        Assert.Equal(["Discovery", "Tracking", "ExistenceSweep", "Enrolment", "Labelling"], steps.Select(s => s.Name));
+        Assert.Equal(["Discovery", "Tracking", "ExistenceSweep", "Enrolment", "Labelling", "Modelling"], steps.Select(s => s.Name));
     }
 
     [Fact]

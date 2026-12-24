@@ -5,11 +5,13 @@ namespace PBA.Application.Features.FormatPredictor.Models;
 /// <summary>
 /// One frozen model at one level, as <c>FormatModelVersion.ModelJson</c> stores it (slice 7 plan 3.3, 4.1). B1 keeps
 /// a posterior-mean rate per frozen format and the overall rate for any other; A0, A and B keep their logistic fit
-/// and, for A and B, the imputation averages. Everything needed to repeat a prediction exactly is here.
+/// and, for A and B, the imputation averages. Everything needed to repeat a prediction exactly is here, plus the
+/// training channels per format, for the page.
 /// </summary>
 public sealed record FittedModel(
     FormatModelKind Kind, long Level, IReadOnlyList<Guid> FormatIds, IReadOnlyList<double>? FormatRates,
-    double? OverallRate, LogisticFit? Logistic, Imputation? Imputation, OwnerTable? Owner = null)
+    double? OverallRate, LogisticFit? Logistic, Imputation? Imputation, OwnerTable? Owner = null,
+    IReadOnlyList<int>? FormatChannels = null)
 {
     public double Predict(SnapshotFeatures features, IReadOnlySet<string>? accepted)
     {

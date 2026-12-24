@@ -34,5 +34,6 @@ public sealed record VerdictFigures(
     VerdictCounts Counts);
 
 /// <summary>How many test channels there were and why each unscored one was left out.</summary>
-public sealed record VerdictCounts(int TestChannels, int Scored, int MissingResult, int LaterEpoch, int MissingPrediction,
+public sealed record VerdictCounts(
+    int TestChannels, int Scored, int MissingResult, int PoorlyWatched, int CrossedChange, int LaterEpoch, int MissingPrediction,
     int LabelsLeftOut, int MinimumScored);

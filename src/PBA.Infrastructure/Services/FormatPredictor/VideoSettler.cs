@@ -45,8 +45,7 @@ public sealed class VideoSettler(ApplicationDbContext db)
 
     /// <summary>The publish time every result uses, from SettleBy alone, so a video whose metadata was deleted
     /// still settles on the right dates. Once a stats publish time exists, SettleBy was computed from it.</summary>
-    public static DateTimeOffset PublishBasis(CohortVideo video, TrackingThresholds t) =>
-        video.SettleBy - TimeSpan.FromDays(t.ReadingDay + t.LateToleranceDays);
+    public static DateTimeOffset PublishBasis(CohortVideo video, TrackingThresholds t) => t.PublishBasis(video.SettleBy);
 
     /// <summary>Sets both deadlines from a publish time and returns how far SettleBy moved, as a positive span.</summary>
     public static TimeSpan ApplyDeadlines(CohortVideo video, DateTimeOffset publishedAt, TrackingThresholds t)
