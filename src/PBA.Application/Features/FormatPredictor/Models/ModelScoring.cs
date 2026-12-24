@@ -19,6 +19,8 @@ public static class ModelScoring
     [
         (FormatModelKind.A, FormatModelKind.B1), (FormatModelKind.A, FormatModelKind.A0),
         (FormatModelKind.B, FormatModelKind.A), (FormatModelKind.B, FormatModelKind.B1),
+        // Reported, never a ship condition (Q39).
+        (FormatModelKind.A0, FormatModelKind.B1),
     ];
 
     public static LevelFigures Score(long level, IReadOnlyList<ScoredChannel> scored, IReadOnlyList<ScoredChannel> worstCase,

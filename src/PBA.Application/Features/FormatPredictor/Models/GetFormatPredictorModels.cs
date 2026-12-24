@@ -93,8 +93,12 @@ public static class GetFormatPredictorModels
         {
             var figures = ModelJson.Read<VerdictFigures>(v.FiguresJson);
             var min = f.Models.MinScoredChannels;
+            var gains = figures.Levels.FirstOrDefault(l => l.Level == figures.HeadlineLevel)?.Gains ?? [];
+            bool Beat(FormatModelKind candidate, FormatModelKind comparison) =>
+                ModelScoring.Gain(gains, candidate, comparison) is { } g && g.Gain.Low > 0;
             return new ModelVerdictDto(v.ModelA.ToString(), v.ModelB.ToString(),
-                ModelsWording.ModelA(v.ModelA, figures.ModelAFailed, v.ScoredChannels, min),
+                ModelsWording.ModelA(v.ModelA, figures.ModelAFailed, v.ScoredChannels, min,
+                    Beat(FormatModelKind.A, FormatModelKind.B1), Beat(FormatModelKind.A0, FormatModelKind.B1)),
                 ModelsWording.ModelB(v.ModelB, figures.ModelBFailed, v.ScoredChannels, min), v.ScoredAt, figures);
         }
 

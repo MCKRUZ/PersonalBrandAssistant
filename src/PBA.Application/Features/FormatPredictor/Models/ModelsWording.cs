@@ -35,10 +35,17 @@ public static class ModelsWording
     public static string Frozen(DateTimeOffset frozenAt, int finished, int test, DateTimeOffset scoreAt) =>
         $"Frozen on {frozenAt:yyyy-MM-dd}. {finished} of {test} test channels have finished. Scoring on {scoreAt:yyyy-MM-dd}.";
 
-    public static string ModelA(ModelVerdictKind v, string? failed, int scored, int minimum) => v switch
+    /// <summary>
+    /// Model A's sentence. "Did not beat B1" only when it didn't; a model that beat B1 and lost to the format-only
+    /// model is worded as that. A format-only win over B1 is reported, and B1 stays in use (Q39).
+    /// </summary>
+    public static string ModelA(ModelVerdictKind v, string? failed, int scored, int minimum, bool aBeatB1, bool a0BeatB1) => v switch
     {
         ModelVerdictKind.Ships => "Model A beat B1 and the format-only model. We use Model A.",
-        ModelVerdictKind.DidNotBeat => $"Model A did not beat B1. We use B1. The condition that failed: {failed}. {MissNote}",
+        ModelVerdictKind.DidNotBeat => (aBeatB1 ? "Model A beat B1 but not the format-only model." : "Model A did not beat B1.")
+            + $" We use B1. The condition that failed: {failed}."
+            + (a0BeatB1 ? " The format-only model beat B1, but it won on how it pools formats, so B1 stays in use." : "")
+            + $" {MissNote}",
         _ => NotEnough(scored, minimum),
     };
 
