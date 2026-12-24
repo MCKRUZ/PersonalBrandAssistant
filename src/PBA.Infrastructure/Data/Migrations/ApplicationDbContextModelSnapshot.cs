@@ -1208,6 +1208,236 @@ namespace PBA.Infrastructure.Data.Migrations
                     b.ToTable("FormatDefinitions");
                 });
 
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.FormatModelFreeze", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AcceptedLabellerVersions")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateOnly?>("Epoch")
+                        .HasColumnType("date");
+
+                    b.Property<string>("FormatIds")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTimeOffset>("FrozenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("GraceDays")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("OutcomeSettingsHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("OutcomeSettingsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<double>("RangeTail")
+                        .HasColumnType("double precision");
+
+                    b.Property<int>("SlotsPerFormat")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("TestCloseBy")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("TrainingChannels")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FrozenAt");
+
+                    b.HasIndex("Source")
+                        .IsUnique();
+
+                    b.ToTable("FormatModelFreezes");
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.FormatModelVerdict", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("CloseReason")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("FiguresJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<Guid>("FreezeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("ModelA")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ModelB")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("OutcomeSettingsHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("ScoredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("ScoredChannels")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TestChannels")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("TestClosedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FreezeId")
+                        .IsUnique();
+
+                    b.HasIndex("ScoredAt");
+
+                    b.ToTable("FormatModelVerdicts");
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.FormatModelVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FeatureSetVersion")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("FreezeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("Level")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ModelJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<double?>("Penalty")
+                        .HasColumnType("double precision");
+
+                    b.Property<int>("Seed")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TrainingChannels")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TrainingSuccesses")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("FreezeId", "Kind", "Level")
+                        .IsUnique();
+
+                    b.ToTable("FormatModelVersions");
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.FormatPrediction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CohortChannelId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("PredictedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<double>("Probability")
+                        .HasColumnType("double precision");
+
+                    b.Property<Guid>("SnapshotId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("VersionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CohortChannelId");
+
+                    b.HasIndex("PredictedAt");
+
+                    b.HasIndex("SnapshotId");
+
+                    b.HasIndex("VersionId", "CohortChannelId")
+                        .IsUnique();
+
+                    b.ToTable("FormatPredictions", t =>
+                        {
+                            t.HasCheckConstraint("CK_FormatPredictions_ProbabilityInRange", "\"Probability\" >= 0 AND \"Probability\" <= 1");
+                        });
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.FormatVerdictChannel", b =>
+                {
+                    b.Property<Guid>("VerdictId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CohortChannelId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ScoredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("Succeeded")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("VerdictId", "CohortChannelId");
+
+                    b.HasIndex("CohortChannelId");
+
+                    b.HasIndex("ScoredAt");
+
+                    b.ToTable("FormatVerdictChannels");
+                });
+
             modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.LabelCheckItem", b =>
                 {
                     b.Property<Guid>("SampleId")
@@ -1398,6 +1628,49 @@ namespace PBA.Infrastructure.Data.Migrations
                     b.HasIndex("QuotaDay", "Source");
 
                     b.ToTable("LabellingCalls");
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.ModelFeatureSnapshot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AsOfAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CohortChannelId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("FeaturesJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<bool>("IsLate")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Model")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("WrittenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Source");
+
+                    b.HasIndex("WrittenAt");
+
+                    b.HasIndex("CohortChannelId", "Model")
+                        .IsUnique();
+
+                    b.ToTable("ModelFeatureSnapshots", t =>
+                        {
+                            t.HasCheckConstraint("CK_ModelFeatureSnapshots_ModelIsAOrB", "\"Model\" IN (2, 3)");
+                        });
                 });
 
             modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.QuotaLedgerEntry", b =>
@@ -2032,6 +2305,60 @@ namespace PBA.Infrastructure.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.FormatModelVerdict", b =>
+                {
+                    b.HasOne("PBA.Domain.Entities.FormatPredictor.FormatModelFreeze", null)
+                        .WithMany()
+                        .HasForeignKey("FreezeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.FormatModelVersion", b =>
+                {
+                    b.HasOne("PBA.Domain.Entities.FormatPredictor.FormatModelFreeze", null)
+                        .WithMany()
+                        .HasForeignKey("FreezeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.FormatPrediction", b =>
+                {
+                    b.HasOne("PBA.Domain.Entities.FormatPredictor.CohortChannel", null)
+                        .WithMany()
+                        .HasForeignKey("CohortChannelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("PBA.Domain.Entities.FormatPredictor.ModelFeatureSnapshot", null)
+                        .WithMany()
+                        .HasForeignKey("SnapshotId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("PBA.Domain.Entities.FormatPredictor.FormatModelVersion", null)
+                        .WithMany()
+                        .HasForeignKey("VersionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.FormatVerdictChannel", b =>
+                {
+                    b.HasOne("PBA.Domain.Entities.FormatPredictor.CohortChannel", null)
+                        .WithMany()
+                        .HasForeignKey("CohortChannelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("PBA.Domain.Entities.FormatPredictor.FormatModelVerdict", null)
+                        .WithMany()
+                        .HasForeignKey("VerdictId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.LabelCheckItem", b =>
                 {
                     b.HasOne("PBA.Domain.Entities.FormatPredictor.CohortVideo", null)
@@ -2052,6 +2379,15 @@ namespace PBA.Infrastructure.Data.Migrations
                     b.HasOne("PBA.Domain.Entities.FormatPredictor.LabelCheckSample", null)
                         .WithMany()
                         .HasForeignKey("SampleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.ModelFeatureSnapshot", b =>
+                {
+                    b.HasOne("PBA.Domain.Entities.FormatPredictor.CohortChannel", null)
+                        .WithMany()
+                        .HasForeignKey("CohortChannelId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
