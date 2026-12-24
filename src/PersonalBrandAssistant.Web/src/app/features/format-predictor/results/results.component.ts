@@ -3,7 +3,7 @@ import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormatPredictorResultsService } from './results.service';
 import { FormatPredictorResults, ResultsQuery, SpreadTest } from './results.model';
-import { epochLabel, pct, range, views } from './results-format';
+import { epochLabel, leftOut, pct, range, rateLine, views } from './results-format';
 import { ResultsFormatTableComponent } from './results-format-table.component';
 import { ResultsFunnelComponent } from './results-funnel.component';
 import { ResultsLabelledComponent } from './results-labelled.component';
@@ -11,11 +11,18 @@ import { ResultsSplitsComponent } from './results-splits.component';
 
 export const FIXTURE_BANNER = 'Synthetic data: these rates prove the method, not the formats.';
 
-export function spreadSentence(s: SpreadTest): string {
-  if (s.skipped) {
-    return 'Not run: fewer than two formats have results.';
+/** The spread test runs on the headline view only (the headline level on the default period). p keeps three
+ *  decimals: the smallest p a run can give is 1 / (runs + 1), never zero, and a p just under the bar must not round
+ *  up to it. */
+export function spreadSentence(s: SpreadTest, onHeadlineView: boolean): string {
+  if (!onHeadlineView) {
+    return 'Run only on the headline view: the headline level on the default period.';
   }
-  const detail = `p = ${s.p.toFixed(2)} from ${s.runs} runs; the bar is p under ${s.alpha.toFixed(2)}`;
+  if (s.skipped) {
+    return 'Not run: it needs at least two formats with results, with some channels succeeding and some failing.';
+  }
+  const p = s.p.toFixed(3);
+  const detail = `p = ${p} from ${s.runs} runs; the bar is p under ${s.alpha.toFixed(2)}`;
   return s.detected
     ? `The formats differ by more than chance would explain (${detail}).`
     : `We can't yet tell the formats apart from chance (${detail}).`;
@@ -39,12 +46,20 @@ export class FormatPredictorResultsComponent implements OnInit {
 
   readonly pct = pct;
   readonly range = range;
+  readonly rateLine = rateLine;
+  readonly leftOut = leftOut;
   readonly views = views;
   readonly spreadSentence = spreadSentence;
 
   readonly firstBoundary = computed(() => this.results()?.epochs.find(e => e.startedOn)?.startedOn ?? null);
   readonly bestName = computed(() => this.results()?.verdict.bestFormatName ?? null);
   readonly missing = computed(() => this.results()?.funnel.overall.missingByWindowVideos ?? null);
+  readonly onHeadlineView = computed(() => {
+    const r = this.results();
+    return !!r && r.isHeadlineView && r.epochs.some(e => e.isDefault && e.startedOn === r.epoch);
+  });
+  readonly withResults = computed(() => this.results()?.formats.filter(f => f.rates.headline.n > 0) ?? []);
+  readonly emptyCount = computed(() => (this.results()?.formats.length ?? 0) - this.withResults().length);
 
   ngOnInit(): void {
     this.load({});

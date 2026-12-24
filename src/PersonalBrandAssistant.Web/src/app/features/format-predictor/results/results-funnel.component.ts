@@ -45,6 +45,10 @@ interface Step { label: string; count: number; testId: string; }
             }
           </tbody>
         </table>
+        @if (unseenFormats() > 0) {
+          <p class="note" data-testid="funnel-unseen">{{ unseenFormats() === 1 ? '1 format' : unseenFormats() + ' formats' }}
+            found no channel and {{ unseenFormats() === 1 ? 'is' : 'are' }} not listed.</p>
+        }
       </div>
     </div>
   `,
@@ -94,8 +98,10 @@ export class ResultsFunnelComponent {
     ];
   });
 
+  /** Only formats that found a channel: a row of zeros says nothing, and 45 of them would bury the rest. */
   readonly byFormat = computed(() => {
     const names = new Map(this.formats().map(f => [f.formatId, f.name]));
-    return this.funnel().byFormat.map(f => ({ ...f, name: names.get(f.formatId) ?? f.key }));
+    return this.funnel().byFormat.filter(f => f.counts.found > 0).map(f => ({ ...f, name: names.get(f.formatId) ?? f.key }));
   });
+  readonly unseenFormats = computed(() => this.funnel().byFormat.length - this.byFormat().length);
 }

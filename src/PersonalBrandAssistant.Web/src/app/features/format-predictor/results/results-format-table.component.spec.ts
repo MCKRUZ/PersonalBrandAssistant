@@ -1,13 +1,16 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ResultsFormatTableComponent } from './results-format-table.component';
 import { FormatRow } from './results.model';
-import { format, ways } from './results.testing';
-import { barScale, barSpan, pct } from './results-format';
+import { format, rate, ways } from './results.testing';
+import { barScale, barSpan, leftOut, pct, rateLine } from './results-format';
 
 describe('ResultsFormatTableComponent', () => {
   let fixture: ComponentFixture<ResultsFormatTableComponent>;
   const el = () => fixture.nativeElement as HTMLElement;
   const row = (key: string) => el().querySelector(`[data-testid="row-${key}"]`) as HTMLElement;
+  const none = { n: 0, successes: 0, failures: 0 };
+  const empty = (key: string) =>
+    format(key, { chanceBest: null, rates: { headline: rate(none), optimistic: rate(none), worstCase: rate(none) } });
 
   function render(formats: FormatRow[], best: string | null = null): void {
     TestBed.configureTestingModule({ imports: [ResultsFormatTableComponent] });
@@ -45,9 +48,64 @@ describe('ResultsFormatTableComponent', () => {
   });
 
   it('should say a format with no results has none, rather than draw an empty range', () => {
-    render([format('empty', { rates: ways({ n: 0, successes: 0, failures: 0 }) })]);
+    render([empty('empty')]);
     expect(row('empty').textContent).toContain('No channel in this format has a result yet.');
     expect(row('empty').querySelector('.axis')).toBeNull();
+  });
+
+  it('should not give the all-format band a range when no channel is behind it', () => {
+    TestBed.configureTestingModule({ imports: [ResultsFormatTableComponent] });
+    fixture = TestBed.createComponent(ResultsFormatTableComponent);
+    fixture.componentRef.setInput('formats', [format('alpha')]);
+    fixture.componentRef.setInput('b0', ways({ n: 0, low: 0.002, high: 0.998 }));
+    fixture.detectChanges();
+    expect(el().querySelector('thead')?.textContent).toContain('all formats no result yet');
+  });
+
+  it('should fold empty formats behind one button when some format has results, and show them on request', () => {
+    render([format('alpha'), empty('e1'), empty('e2')]);
+    expect(row('e1')).toBeNull();
+    const button = el().querySelector('[data-testid="show-empty"]') as HTMLButtonElement;
+    expect(button.textContent).toContain('Show the 2 formats with no result yet');
+
+    button.click();
+    fixture.detectChanges();
+    expect(row('e2').textContent).toContain('No channel in this format has a result yet.');
+    expect(el().querySelector('[data-testid="show-empty"]')).toBeNull();
+  });
+
+  it('should show range, channels, failures and what is left out beside the other two ways too', () => {
+    const exclusions = [{ reason: 'Missing results', count: 4 }, { reason: 'Overdue', count: 0 }];
+    const quitters = [{ reason: 'Quitters', count: 5 }];
+    render([format('alpha', { rates: { ...ways({ exclusions }), optimistic: rate({ n: 45, exclusions: quitters }),
+      worstCase: rate({ n: 56, failures: 50 }) } })]);
+    const text = row('alpha').textContent ?? '';
+    expect(text).toContain('8% to 17%, n 45, 44 failed');
+    expect(text).toContain('Left out: 5 quitters.');
+    expect(text).toContain('8% to 17%, n 56, 50 failed');
+    expect(text).toContain('Left out: 4 missing results.');
+    expect(text).not.toContain('overdue');
+  });
+
+  it('should say no result yet for a way with no channels', () => {
+    render([format('alpha', { rates: { ...ways(), optimistic: rate({ n: 0 }) } })]);
+    expect(row('alpha').textContent).toContain('no result yet');
+  });
+
+  it('should show a format whose only channels are missing results, with its worst case', () => {
+    const missing = [{ reason: 'Missing results', count: 10 }];
+    render([format('alpha'), format('gone', { chanceBest: null,
+      rates: { headline: rate({ ...none, exclusions: missing }), optimistic: rate(none), worstCase: rate({ n: 10, failures: 10 }) } })]);
+    expect(el().querySelector('[data-testid="show-empty"]')).toBeNull();
+    const text = row('gone').textContent ?? '';
+    expect(text).toContain('Left out: 10 missing results.');
+    expect(text).toContain('n 10, 10 failed');
+  });
+
+  it('should leave chance best blank when it was not computed, rather than show a number', () => {
+    render([format('alpha', { chanceBest: null })]);
+    const cells = Array.from(row('alpha').querySelectorAll('td')).map(c => c.textContent?.trim() ?? '');
+    expect(cells[6]).toBe('n/a');
   });
 
   it('should mark a format left out of the pooled fit', () => {
@@ -67,6 +125,12 @@ describe('results formatting', () => {
     expect(barScale([0.02])).toBe(0.1);
     expect(barScale([0.31, 0.12])).toBeCloseTo(0.4);
     expect(barScale([0.97])).toBe(1);
+  });
+
+  it('should give a rate with its range, channels and failures, and no figure at all from no channels', () => {
+    expect(rateLine(rate())).toBe('12% (8% to 17%) from 50 channels, 44 failed');
+    expect(rateLine(rate({ n: 0 }))).toBe('no result yet (0 channels)');
+    expect(leftOut(rate())).toBe('Nothing left out.');
   });
 
   it('should place a range on the axis as percentages', () => {

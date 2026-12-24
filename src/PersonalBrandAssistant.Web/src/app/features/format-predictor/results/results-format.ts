@@ -17,6 +17,20 @@ export function range(rate: Rate): string {
   return `${pct(rate.low)} to ${pct(rate.high)}`;
 }
 
+/** A rate with everything behind it: estimate, range, channels and failures. No channels means no figure at all. */
+export function rateLine(rate: Rate): string {
+  if (rate.n === 0) {
+    return 'no result yet (0 channels)';
+  }
+  return `${pct(rate.estimate)} (${range(rate)}) from ${rate.n} channels, ${rate.failures} failed`;
+}
+
+/** What a rate leaves out of its channels, by reason; only reasons that left something out are named. */
+export function leftOut(rate: Rate): string {
+  const parts = rate.exclusions.filter(e => e.count > 0).map(e => `${e.count} ${e.reason.toLowerCase()}`);
+  return parts.length ? `Left out: ${parts.join(', ')}.` : 'Nothing left out.';
+}
+
 export const LENGTH_TEXT: Record<FormatLength, string> = {
   LikelyShort: 'Shorts',
   Long: 'Long videos',

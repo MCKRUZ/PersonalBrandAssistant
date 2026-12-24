@@ -4,7 +4,7 @@ import { of, throwError } from 'rxjs';
 import { FIXTURE_BANNER, FormatPredictorResultsComponent, spreadSentence } from './results.component';
 import { FormatPredictorResultsService } from './results.service';
 import { FormatPredictorResults } from './results.model';
-import { results } from './results.testing';
+import { rate, results } from './results.testing';
 
 describe('FormatPredictorResultsComponent', () => {
   let fixture: ComponentFixture<FormatPredictorResultsComponent>;
@@ -59,6 +59,24 @@ describe('FormatPredictorResultsComponent', () => {
     expect(b0).toContain('With missing results counted as failures');
   });
 
+  it('should say what each of the three all-format ways leaves out', () => {
+    const left = (reason: string, count: number) => rate({ exclusions: [{ reason, count }] });
+    render(results({ b0: { headline: left('Missing results', 3), optimistic: left('Quitters', 7), worstCase: left('Overdue', 2) } }));
+    const b0 = q('b0')?.textContent ?? '';
+    expect(b0).toContain('Left out: 3 missing results.');
+    expect(b0).toContain('Left out: 7 quitters.');
+    expect(b0).toContain('Left out: 2 overdue.');
+  });
+
+  // With no channel resolved (the live state until approval), the Jeffreys centre is 50%: never show it as a figure.
+  it('should say there is no result yet when no channel is behind the all-format rate', () => {
+    const none = rate({ estimate: 0.5, low: 0.004, high: 0.996, n: 0, successes: 0, failures: 0, rawShare: null });
+    render(results({ b0: { headline: none, optimistic: none, worstCase: none } }));
+    const b0 = q('b0')?.textContent ?? '';
+    expect(b0).toContain('no result yet (0 channels)');
+    expect(b0).not.toContain('50%');
+  });
+
   it('should break the missing results down by window videos', () => {
     render(results());
     expect(q('missing')?.textContent).toContain('8 channels have missing results: 2 had 1 window video, 3 had 2 and 3 had 3 or more');
@@ -105,10 +123,30 @@ describe('FormatPredictorResultsComponent', () => {
     expect(q('error')?.textContent).toContain('Level 5000 is not a configured level.');
   });
 
-  it('should word the spread test for each of its three states', () => {
+  it('should word the spread test for each of its states, and only run it on the headline view', () => {
     const base = { statistic: 1, p: 0.4, runs: 500, skipped: false, detected: false, alpha: 0.1 };
-    expect(spreadSentence({ ...base, skipped: true })).toContain('Not run');
-    expect(spreadSentence(base)).toContain("can't yet tell the formats apart");
-    expect(spreadSentence({ ...base, p: 0.03, detected: true })).toContain('differ by more than chance');
+    expect(spreadSentence({ ...base, skipped: true }, true)).toContain('Not run');
+    expect(spreadSentence(base, true)).toContain("can't yet tell the formats apart");
+    expect(spreadSentence({ ...base, p: 0.03, detected: true }, true)).toContain('differ by more than chance');
+    expect(spreadSentence({ ...base, skipped: true }, false)).toContain('Run only on the headline view');
+  });
+
+  it('should never show p as zero, since the smallest it can be is 1 in runs + 1', () => {
+    const tiny = { statistic: 9, p: 1 / 501, runs: 500, skipped: false, detected: true, alpha: 0.1 };
+    expect(spreadSentence(tiny, true)).toContain('p = 0.002 from 500 runs');
+  });
+
+  it('should not round a p just under the bar up to the bar', () => {
+    const near = { statistic: 4, p: 48 / 501, runs: 500, skipped: false, detected: true, alpha: 0.1 };
+    expect(spreadSentence(near, true)).toContain('p = 0.096 from 500 runs');
+  });
+
+  it('should list a sentence only for formats with results, and count the rest in one line', () => {
+    const base = results();
+    const empty = { ...base.formats[1], formatId: 'id-empty', name: 'EMPTY', rates: { ...base.formats[1].rates, headline: rate({ n: 0 }) } };
+    render(results({ formats: [...base.formats, empty] }));
+    const text = q('sentences')?.textContent ?? '';
+    expect(text).not.toContain('EMPTY');
+    expect(q('empty-count')?.textContent).toContain('1 format has no channel with a result yet.');
   });
 });

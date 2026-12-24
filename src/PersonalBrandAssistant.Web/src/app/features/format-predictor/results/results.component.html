@@ -36,23 +36,24 @@
     <section class="panel">
       <h2>Which formats have the best odds?</h2>
       <div class="verdict" [class.Named]="r.verdict.kind === 'Named'" [class.NoGoodBet]="r.verdict.kind === 'NoGoodBet'" data-testid="verdict">{{ r.verdict.sentence }}</div>
-      <p class="b0" data-testid="b0">All formats together, our estimate: <strong>{{ pct(r.b0.headline.estimate) }}</strong>
-        ({{ range(r.b0.headline) }}) from {{ r.b0.headline.n }} channels.
-        Without quitters: {{ pct(r.b0.optimistic.estimate) }} from {{ r.b0.optimistic.n }}.
-        With missing results counted as failures: {{ pct(r.b0.worstCase.estimate) }} from {{ r.b0.worstCase.n }}.</p>
+      <p class="b0" data-testid="b0">All formats together, our estimate: <strong>{{ rateLine(r.b0.headline) }}</strong>.
+        {{ leftOut(r.b0.headline) }}
+        Without quitters: {{ rateLine(r.b0.optimistic) }}. {{ leftOut(r.b0.optimistic) }}
+        With missing results counted as failures: {{ rateLine(r.b0.worstCase) }}. {{ leftOut(r.b0.worstCase) }}</p>
       <app-results-format-table [formats]="r.formats" [b0]="r.b0" [bestFormatId]="r.verdict.bestFormatId" />
     </section>
 
     <section class="panel">
       <h2>How sure are we?</h2>
       <ul class="sentences" data-testid="sentences">
-        @for (f of r.formats; track f.formatId) { <li><strong>{{ f.name }}.</strong> {{ f.sentence }}</li> }
+        @for (f of withResults(); track f.formatId) { <li><strong>{{ f.name }}.</strong> {{ f.sentence }}</li> }
+        @if (emptyCount() > 0) { <li data-testid="empty-count">{{ emptyCount() === 1 ? '1 format has' : emptyCount() + ' formats have' }} no channel with a result yet.</li> }
       </ul>
-      <p data-testid="spread"><strong>Does format matter at all?</strong> {{ spreadSentence(r.spread) }}</p>
+      <p data-testid="spread"><strong>Does format matter at all?</strong> {{ spreadSentence(r.spread, onHeadlineView()) }}</p>
       @if (missing(); as m) {
         <p data-testid="missing">{{ r.funnel.overall.outcomes.missing }} channels have missing results: {{ m.one }} had
           1 window video, {{ m.two }} had 2 and {{ m.threeOrMore }} had 3 or more. Counted as failures, all formats
-          together would be {{ pct(r.b0.worstCase.estimate) }} ({{ range(r.b0.worstCase) }}).</p>
+          together would be {{ rateLine(r.b0.worstCase) }}.</p>
       }
       <ul class="limits" data-testid="limits">
         @for (l of r.limits; track l) { <li>{{ l }}</li> }

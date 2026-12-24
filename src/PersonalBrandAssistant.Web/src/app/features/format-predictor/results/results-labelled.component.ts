@@ -17,7 +17,7 @@ import { pct, range } from './results-format';
           <thead><tr><th>Search format</th><th class="num">Same</th><th class="num">Other</th><th class="num">Mixed</th>
             <th class="num">None</th><th class="num">Too few labels</th><th class="num">Agreement</th></tr></thead>
           <tbody>
-            @for (a of view().agreement; track a.formatId) {
+            @for (a of agreement(); track a.formatId) {
               <tr><td>{{ name(a.formatId, a.key) }}</td><td class="num">{{ a.same }}</td><td class="num">{{ a.other }}</td>
                 <td class="num">{{ a.mixed }}</td><td class="num">{{ a.none }}</td><td class="num">{{ a.tooFewLabels }}</td>
                 <td class="num">{{ a.agreement === null ? 'n/a' : pct(a.agreement) }}</td></tr>
@@ -27,13 +27,18 @@ import { pct, range } from './results-format';
         <table class="mini" data-testid="labelled-rates">
           <thead><tr><th>Labelled format</th><th class="num">Our estimate</th><th class="num">Range</th><th class="num">Channels</th></tr></thead>
           <tbody>
-            @for (r of view().rows; track r.formatId) {
-              <tr><td>{{ r.name }}</td><td class="num">{{ r.headline.n ? pct(r.headline.estimate) : 'n/a' }}</td>
-                <td class="num">{{ r.headline.n ? range(r.headline) : '' }}</td><td class="num">{{ r.headline.n }}</td></tr>
+            @for (r of rows(); track r.formatId) {
+              <tr><td>{{ r.name }}</td><td class="num">{{ r.headline.n ? pct(r.headline.estimate) : 'no result yet' }}</td>
+                <td class="num">{{ r.headline.n ? range(r.headline) : '' }}</td>
+                <td class="num">{{ r.headline.n }}<div class="sub">{{ r.headline.failures }} failed</div></td></tr>
             }
           </tbody>
         </table>
       </div>
+      @if (unseenSearch() + unlabelled() > 0) {
+        <p class="note" data-testid="labelled-unseen">Not listed: {{ count(unseenSearch(), 'search format') }} with no
+          labelled channel, and {{ count(unlabelled(), 'labelled format') }} with no result yet.</p>
+      }
     }
   `,
   styles: [`
@@ -50,6 +55,17 @@ export class ResultsLabelledComponent {
   readonly view = input.required<LabelledView>();
   readonly pct = pct;
   readonly range = range;
+
+  /** Rows of zeros are left out, as in the funnel; the note says how many. */
+  readonly agreement = computed(() =>
+    this.view().agreement.filter(a => a.same + a.other + a.mixed + a.none + a.tooFewLabels > 0));
+  readonly rows = computed(() => this.view().rows.filter(r => r.headline.n > 0));
+  readonly unlabelled = computed(() => this.view().rows.length - this.rows().length);
+  readonly unseenSearch = computed(() => this.view().agreement.length - this.agreement().length);
+
+  count(n: number, noun: string): string {
+    return `${n} ${noun}${n === 1 ? '' : 's'}`;
+  }
 
   private readonly names = computed(() => new Map(this.view().rows.map(r => [r.formatId, r.name])));
 

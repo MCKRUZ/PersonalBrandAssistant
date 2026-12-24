@@ -76,7 +76,7 @@ export interface FormatRow {
   ratingStatus: RatingStatus;
   rates: ThreeWays;
   chanceAboveB0: number;
-  chanceBest: number;
+  chanceBest: number | null;
   channelsToSettle: number;
   medianAgeAtEnrolmentDays: number | null;
   sentence: string;
