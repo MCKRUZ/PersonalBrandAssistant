@@ -284,3 +284,13 @@ Other tests:
 4. **Channels enrolled before slice 7 runs never get feature records** (3.1), so slice 7 should be deployed first.
 5. **Q33 departs from "known before posting".** A channel's early videos stand in for its plan; a slow poster's second video may follow its first one's views.
 6. **Older code:** the new endpoint, like the others, has no sign-in or rate limit. The host is on the owner's private network.
+
+## 11. As built: where the code departs from this plan
+
+1. **Channels enrolled before the deploy do get records, marked late** (changes risk 4). A record written more than a day after its label wait ends carries a late flag, and the screen can count them. Deploying first is still better.
+2. **Fixture freezes accept every labeller version.** Live freezes still need a version that passed the hand check, and zero usable labels blocks them.
+3. **Two extra cut-offs** in the feature record: a day-7 reading counts only if it settled by the read-by time, and a video counts as vanished only if it vanished by the as-of time. Both close leaks the planted worlds found.
+4. **The modelling step's endings are Finished, NothingToDo, Blocked and NotApproved**, not "Misconfigured". The existing Misconfigured code stops the whole pass and logs "check the API key", which is wrong here.
+5. **Each fitted model stores its channels per format**, so the screen's channel counts come from the fit itself.
+6. **Planted worlds run on the pure core** (Freezer.Fit, PredictionWriter.Due, FreezeScorer.Score), not through slice 5's generator and the database. They are fast and need no Docker; the database path is covered by the Postgres tests.
+7. **The flagged-silence world uses a clean step** (0 uploads if silent, 3 otherwise). With a noisy upload count the flag was blurred and the world shipped 15 of 20, one short.
