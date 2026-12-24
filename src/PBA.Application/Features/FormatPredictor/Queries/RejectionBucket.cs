@@ -8,7 +8,6 @@ public enum RejectionBucket
     AgeUndeterminable,
     StratumFull,
     TooOld,
-    NeverReachedMinimumUploads,
     EvaluationError,
     Unclassified,
 }

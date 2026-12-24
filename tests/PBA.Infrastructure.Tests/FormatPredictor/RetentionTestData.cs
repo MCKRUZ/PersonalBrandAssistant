@@ -57,7 +57,7 @@ internal static class RetentionTestData
 
     public static EnrolmentDecision Decision(CohortChannel channel, DateTimeOffset decidedAt) => new()
     {
-        CohortChannelId = channel.Id, DecidedAt = decidedAt, Outcome = EnrolmentOutcome.Deferred,
+        CohortChannelId = channel.Id, DecidedAt = decidedAt, Outcome = EnrolmentOutcome.Rejected,
         RulesVersion = "test", Source = channel.Source,
     };
 

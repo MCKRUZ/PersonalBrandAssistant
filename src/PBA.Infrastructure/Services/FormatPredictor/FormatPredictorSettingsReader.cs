@@ -20,6 +20,7 @@ public sealed class FormatPredictorSettingsReader(
             o.Quota.SharedDailyUnits, o.Quota.SearchDailyCalls, o.Quota.BatchGetStatsDailyCalls, o.Enrolment.StratumTarget,
             now, QuotaDay.StartOf(today), o.Tracking.ToThresholds(),
             new LabellingSettingsView(o.Labelling.Enabled, o.Labelling.LabellerVersion, o.Labelling.MaxCallsPerDay,
-                o.Labelling.CheckSize, o.Retention.TextDays - o.Retention.SafetyMarginDays));
+                o.Labelling.CheckSize, o.Retention.TextDays - o.Retention.SafetyMarginDays),
+            o.Results.ToView(o.Retention));
     }
 }

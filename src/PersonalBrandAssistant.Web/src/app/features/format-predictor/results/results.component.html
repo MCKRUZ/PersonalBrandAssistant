@@ -1,0 +1,95 @@
+<div class="page">
+  <header class="page-head">
+    <div>
+      <h1 class="page-title">Format odds</h1>
+      @if (results(); as r) {
+        <p class="page-sub">If a new channel starts in a format today, what is the chance its typical video passes
+          {{ views(r.level) }} views by day 14, and how sure are we?</p>
+      }
+    </div>
+    @if (results(); as r) {
+      <div class="pickers">
+        <label>Level
+          <select data-testid="level" [value]="r.level" (change)="chooseLevel($any($event.target).value)" [disabled]="loading()">
+            @for (l of r.levels; track l) { <option [value]="l" [selected]="l === r.level">{{ views(l) }} views</option> }
+          </select>
+        </label>
+        <label>Period
+          <select data-testid="epoch" (change)="chooseEpoch($any($event.target).value)" [disabled]="loading()">
+            @for (e of r.epochs; track e.startedOn; let i = $index) {
+              <option [value]="e.startedOn ?? ''" [selected]="e.startedOn === r.epoch" [disabled]="!e.startedOn && !e.isDefault">
+                {{ epochText(i) }}{{ e.isDefault ? ', default' : '' }}</option>
+            }
+          </select>
+        </label>
+      </div>
+    }
+  </header>
+
+  @if (error()) { <p class="error" role="alert" data-testid="error">{{ error() }}</p> }
+  @if (loading() && !results()) { <p class="note">Loading.</p> }
+
+  @if (results(); as r) {
+    @if (r.synthetic) { <p class="banner" data-testid="fixture-banner">{{ fixtureBanner }}</p> }
+    <p class="note" data-testid="ours">{{ r.wording }} {{ r.retentionNote }}</p>
+
+    <section class="panel">
+      <h2>Which formats have the best odds?</h2>
+      <div class="verdict" [class.Named]="r.verdict.kind === 'Named'" [class.NoGoodBet]="r.verdict.kind === 'NoGoodBet'" data-testid="verdict">{{ r.verdict.sentence }}</div>
+      <p class="b0" data-testid="b0">All formats together, our estimate: <strong>{{ rateLine(r.b0.headline) }}</strong>.
+        {{ leftOut(r.b0.headline) }}
+        Without quitters: {{ rateLine(r.b0.optimistic) }}. {{ leftOut(r.b0.optimistic) }}
+        With missing results counted as failures: {{ rateLine(r.b0.worstCase) }}. {{ leftOut(r.b0.worstCase) }}</p>
+      <app-results-format-table [formats]="r.formats" [b0]="r.b0" [bestFormatId]="r.verdict.bestFormatId" />
+    </section>
+
+    <section class="panel">
+      <h2>How sure are we?</h2>
+      <ul class="sentences" data-testid="sentences">
+        @for (f of withResults(); track f.formatId) { <li><strong>{{ f.name }}.</strong> {{ f.sentence }}</li> }
+        @if (emptyCount() > 0) { <li data-testid="empty-count">{{ emptyCount() === 1 ? '1 format has' : emptyCount() + ' formats have' }} no channel with a result yet.</li> }
+      </ul>
+      <p data-testid="spread"><strong>Does format matter at all?</strong> {{ spreadSentence(r.spread, onHeadlineView()) }}</p>
+      @if (missing(); as m) {
+        <p data-testid="missing">{{ r.funnel.overall.outcomes.missing }} channels have missing results: {{ m.one }} had
+          1 window video, {{ m.two }} had 2 and {{ m.threeOrMore }} had 3 or more. Counted as failures, all formats
+          together would be {{ rateLine(r.b0.worstCase) }}.</p>
+      }
+      <ul class="limits" data-testid="limits">
+        @for (l of r.limits; track l) { <li>{{ l }}</li> }
+      </ul>
+    </section>
+
+    <section class="panel">
+      <h2>What would change our minds?</h2>
+      @if (r.changeOurMinds.failuresToLoseName !== null) {
+        <p data-testid="lose-name">If the next {{ r.changeOurMinds.failuresToLoseName }} channels in {{ bestName() }}
+          all fail, we would stop naming it.</p>
+      }
+      @if (r.changeOurMinds.channelsToCompareTwo !== null) {
+        <p data-testid="compare-two">About {{ r.changeOurMinds.channelsToCompareTwo }} channels per format would let us
+          tell two formats 10 points apart.</p>
+      }
+      @for (n of r.changeOurMinds.notes; track n) { <p class="note">{{ n }}</p> }
+      <p class="note">The table's "To settle" column is how many more channels each format needs before its own range
+        is within 5 points either way.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Shorts and long videos, and other cuts</h2>
+      <app-results-splits [splits]="r.splits" />
+    </section>
+
+    <section class="panel">
+      <h2>Every channel we found</h2>
+      <app-results-funnel [funnel]="r.funnel" [formats]="r.formats" />
+    </section>
+
+    <section class="panel">
+      <h2>By the format our labeller saw</h2>
+      <app-results-labelled [view]="r.labelled" />
+    </section>
+
+    <p class="note">Computed {{ r.computedAt | date: 'medium' }}.</p>
+  }
+</div>

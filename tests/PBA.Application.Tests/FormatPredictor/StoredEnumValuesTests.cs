@@ -12,13 +12,13 @@ public class StoredEnumValuesTests
     {
         { typeof(FormatLength), "LikelyShort", 0 }, { typeof(FormatLength), "Long", 1 }, { typeof(FormatLength), "Either", 2 },
         { typeof(RatingStatus), "Proposed", 0 }, { typeof(RatingStatus), "ConfirmedByOwner", 1 },
-        { typeof(CohortStatus), "Candidate", 0 }, { typeof(CohortStatus), "Deferred", 1 }, { typeof(CohortStatus), "Enrolled", 2 },
+        { typeof(CohortStatus), "Candidate", 0 }, { typeof(CohortStatus), "Enrolled", 2 },
         { typeof(CohortStatus), "Rejected", 3 }, { typeof(CohortStatus), "Vanished", 4 },
         { typeof(EnrolmentOutcome), "Enrolled", 0 }, { typeof(EnrolmentOutcome), "Rejected", 1 },
-        { typeof(EnrolmentOutcome), "Deferred", 2 }, { typeof(EnrolmentOutcome), "Vanished", 3 },
+        { typeof(EnrolmentOutcome), "Vanished", 3 },
         { typeof(EnrolmentRule), "Subscribers", 0 }, { typeof(EnrolmentRule), "SubscribersVisible", 1 },
         { typeof(EnrolmentRule), "UploadHistoryAffordable", 2 }, { typeof(EnrolmentRule), "StratumCapacity", 3 },
-        { typeof(EnrolmentRule), "Age", 4 }, { typeof(EnrolmentRule), "MinimumUploads", 5 },
+        { typeof(EnrolmentRule), "Age", 4 },
         { typeof(RuleResult), "Passed", 0 }, { typeof(RuleResult), "Failed", 1 }, { typeof(RuleResult), "NotEvaluated", 2 },
         { typeof(DataSource), "Unknown", 0 }, { typeof(DataSource), "Fixture", 1 }, { typeof(DataSource), "YouTubeApi", 2 },
         { typeof(QuotaBucket), "Shared", 0 }, { typeof(QuotaBucket), "Search", 1 }, { typeof(QuotaBucket), "BatchGetStats", 2 },
@@ -38,6 +38,17 @@ public class StoredEnumValuesTests
         { typeof(LabelCheckDropReason), "VideoDeleted", 2 },
     };
 
+    // Owner decision Q23 removed deferral and the 3-upload rule. Their numbers may sit in old rows or stored
+    // reasons, so they must never be given to a new member.
+    [Theory]
+    [InlineData(typeof(CohortStatus), 1)]
+    [InlineData(typeof(EnrolmentOutcome), 2)]
+    [InlineData(typeof(EnrolmentRule), 5)]
+    public void StoredEnums_RemovedValues_AreNeverReused(Type enumType, int removed)
+    {
+        Assert.False(Enum.IsDefined(enumType, removed));
+    }
+
     [Theory]
     [MemberData(nameof(Members))]
     public void StoredEnums_NumericValues_ArePinned(Type enumType, string member, int expected)
@@ -50,9 +61,9 @@ public class StoredEnumValuesTests
     [Theory]
     [InlineData(typeof(FormatLength), 3)]
     [InlineData(typeof(RatingStatus), 2)]
-    [InlineData(typeof(CohortStatus), 5)]
-    [InlineData(typeof(EnrolmentOutcome), 4)]
-    [InlineData(typeof(EnrolmentRule), 6)]
+    [InlineData(typeof(CohortStatus), 4)]
+    [InlineData(typeof(EnrolmentOutcome), 3)]
+    [InlineData(typeof(EnrolmentRule), 5)]
     [InlineData(typeof(RuleResult), 3)]
     [InlineData(typeof(DataSource), 3)]
     [InlineData(typeof(QuotaBucket), 3)]

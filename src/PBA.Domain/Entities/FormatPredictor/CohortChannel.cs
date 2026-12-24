@@ -20,11 +20,15 @@ public class CohortChannel
     public DateTimeOffset? EnrolledAt { get; set; }
     public int? AgeAtEnrolmentDays { get; set; }
 
+    // Our own observations at enrolment (Derived): public uploads published before EnrolledAt, and those
+    // uploads per week since the first, over at least 2 weeks. Null for a channel never enrolled.
+    public int? UploadsSeenAtEnrolment { get; set; }
+    public double? UploadsPerWeekAtEnrolment { get; set; }
+
     // A flag only, never a reason to reject.
     public bool ReusedAccount { get; set; }
 
     public int EvaluationCount { get; set; }
-    public DateTimeOffset? NextEvaluationAt { get; set; }
 
     // Last time the API returned this channel. Approved statistics survive only while this is recent.
     public DateTimeOffset? LastConfirmedAt { get; set; }

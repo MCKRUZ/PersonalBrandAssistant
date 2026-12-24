@@ -27,7 +27,8 @@ public class GetFormatPredictorStatusHandlerTests
     internal static FormatPredictorSettingsView Settings(bool enabled = true, FormatPredictorSource source = FormatPredictorSource.Fixture,
         bool approved = false, bool hasReference = false, bool confirmRevoked = false, LabellingSettingsView? labelling = null) =>
         new(enabled, approved, hasReference, confirmRevoked, source, Today, 4000, 90, 5000, 50,
-            Now, TodayStartedAt, new FormatPredictorTrackingOptions().ToThresholds(), labelling ?? Labelling());
+            Now, TodayStartedAt, new FormatPredictorTrackingOptions().ToThresholds(), labelling ?? Labelling(),
+            new FormatPredictorResultsOptions().ToView(new FormatPredictorRetentionOptions()));
 
     internal static LabellingSettingsView Labelling(bool enabled = true, string version = "v1", int checkSize = 100) =>
         new(enabled, version, 2000, checkSize, 29);
@@ -94,7 +95,7 @@ public class GetFormatPredictorStatusHandlerTests
         var (a, b, c) = (Format("a"), Format("b"), Format("c", active: false));
         db.FormatDefinitions.AddRange(a, b, c);
         db.CohortChannels.AddRange(
-            Channel(a.Id, CohortStatus.Candidate), Channel(a.Id, CohortStatus.Candidate), Channel(a.Id, CohortStatus.Deferred),
+            Channel(a.Id, CohortStatus.Candidate), Channel(a.Id, CohortStatus.Candidate),
             Channel(a.Id, CohortStatus.Enrolled), Channel(a.Id, CohortStatus.Enrolled), Channel(a.Id, CohortStatus.Enrolled));
         var vanished = Channel(a.Id, CohortStatus.Vanished);
         db.CohortChannels.Add(vanished);
@@ -104,13 +105,12 @@ public class GetFormatPredictorStatusHandlerTests
         AddRejected(db, a.Id, EnrolmentRule.UploadHistoryAffordable);
         AddRejected(db, a.Id, EnrolmentRule.StratumCapacity);
         AddRejected(db, a.Id, EnrolmentRule.Age);
-        AddRejected(db, a.Id, EnrolmentRule.Age, EnrolmentRule.MinimumUploads);
         AddRejected(db, a.Id);
         var agedOut = Channel(a.Id, CohortStatus.Rejected);
         db.CohortChannels.Add(agedOut);
         db.EnrolmentDecisions.AddRange(
-            Decision(agedOut.Id, EnrolmentOutcome.Deferred, Now.AddDays(-14), EnrolmentRule.MinimumUploads),
-            Decision(agedOut.Id, EnrolmentOutcome.Rejected, Now, EnrolmentRule.Age, EnrolmentRule.MinimumUploads));
+            Decision(agedOut.Id, EnrolmentOutcome.Rejected, Now.AddDays(-14)),
+            Decision(agedOut.Id, EnrolmentOutcome.Rejected, Now, EnrolmentRule.Age));
         db.QuotaLedgerEntries.AddRange(
             Ledger(QuotaBucket.Shared, 1, QuotaCallOutcome.Reserved, Today),
             Ledger(QuotaBucket.Shared, 2, QuotaCallOutcome.Succeeded, Today),
@@ -129,10 +129,10 @@ public class GetFormatPredictorStatusHandlerTests
 
         Assert.Equal(["a", "b"], status.Strata.Select(x => x.FormatKey));
         var sa = status.Strata[0];
-        Assert.Equal((2, 1, 3, 1), (sa.Candidates, sa.Deferred, sa.Enrolled, sa.Vanished));
-        Assert.Equal(new RejectedByRuleDto(1, 1, 1, 1, 1, 2, 1, 0), sa.RejectedByRule);
-        Assert.Equal(8, sa.RejectedTotal);
-        Assert.Equal(new StratumCountsDto(b.Id, "b", "B", true, 50, 0, 0, 0, 0, 0, 0, new RejectedByRuleDto(0, 0, 0, 0, 0, 0, 0, 0)),
+        Assert.Equal((2, 3, 1), (sa.Candidates, sa.Enrolled, sa.Vanished));
+        Assert.Equal(new RejectedByRuleDto(1, 1, 1, 1, 2, 1, 0), sa.RejectedByRule);
+        Assert.Equal(7, sa.RejectedTotal);
+        Assert.Equal(new StratumCountsDto(b.Id, "b", "B", true, 50, 0, 0, 0, 0, 0, new RejectedByRuleDto(0, 0, 0, 0, 0, 0, 0)),
             status.Strata[1]);
         Assert.All(status.Strata, x => Assert.Equal(50, x.Target));
 

@@ -13,7 +13,6 @@ public static class EnrolmentRejectionLabel
     public const string AgeUndeterminable = "AgeUndeterminable";
     public const string StratumFull = "StratumFull";
     public const string TooOld = "TooOld";
-    public const string NeverReachedMinimumUploads = "NeverReachedMinimumUploads";
     public const string EvaluationError = "EvaluationError";
 
     /// <summary>Null unless the outcome is Rejected, and null for a rejected shape the rules cannot produce.</summary>
@@ -31,9 +30,9 @@ public static class EnrolmentRejectionLabel
             _ when failed.Contains(EnrolmentRule.Subscribers) => OverSubscriberCap,
             _ when failed.Contains(EnrolmentRule.UploadHistoryAffordable) => AgeUndeterminable,
             _ when failed.Contains(EnrolmentRule.StratumCapacity) => StratumFull,
-            _ when failed.Contains(EnrolmentRule.Age) && failed.Contains(EnrolmentRule.MinimumUploads) => NeverReachedMinimumUploads,
             _ when failed.Contains(EnrolmentRule.Age) => TooOld,
-            _ when failed.Count == 0 => EvaluationError,
+            // Only a decision no rule produced is an evaluation error; a rejection with every rule passed is a slip.
+            _ when reasons.All(r => r.Result == RuleResult.NotEvaluated) => EvaluationError,
             _ => null,
         };
     }

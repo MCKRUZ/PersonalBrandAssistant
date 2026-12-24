@@ -81,12 +81,12 @@ public class ExistenceSweepStepTests
     public async Task ExistenceSweep_SkipsCandidatesVanishedAndFlaglessRows()
     {
         SyntheticVideo[] v = [V("vanished"), V("noflags")];
-        var world = World(Channel("a", v), Channel("cand"), Channel("def"), Channel("rej"), Channel("gone"));
+        var world = World(Channel("a", v), Channel("cand"), Channel("rej"), Channel("gone"));
         var a = _rows.Enrolled(world, "a", Fresh, Fresh);
         _rows.Finished(a, v[0], Stale, Stale, Stale, Stale, VideoTrackingStatus.Vanished);
         _rows.Finished(a, v[1], Fresh, Fresh);
-        foreach (var (id, status) in new[] { ("cand", CohortStatus.Candidate), ("def", CohortStatus.Deferred),
-            ("rej", CohortStatus.Rejected), ("gone", CohortStatus.Vanished) })
+        foreach (var (id, status) in new[] { ("cand", CohortStatus.Candidate), ("rej", CohortStatus.Rejected),
+            ("gone", CohortStatus.Vanished) })
         {
             H.Seed(new CohortChannel
             {
