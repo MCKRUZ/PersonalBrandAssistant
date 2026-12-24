@@ -108,6 +108,30 @@ public sealed class OwnChannelCheckRehearsalTests : IDisposable
         Assert.Equal(["a wrong key did not map to Misconfigured"], result.Surprises);
     }
 
+    // Each of these answers breaks something the collector assumes, so the check must say so and still finish.
+    [Theory]
+    [InlineData("durations disagree", "batchGetStats and videos.list disagree on durations by more than the rounding up")]
+    [InlineData("a duration won't parse", "videos.list gave a duration the check could not parse")]
+    [InlineData("the durations call fails", "videos.list contentDetails on the owner's own videos failed")]
+    [InlineData("the durations call times out", "5.durations threw TaskCanceledException")]
+    [InlineData("unused IDs fail", "2.batchGetStats.unusedOnly answered 0 item(s) with ")]
+    public async Task Run_AnswerBreakingAnAssumption_IsASurpriseAndTheRunFinishes(string answer, string surprise)
+    {
+        var world = answer switch
+        {
+            "durations disagree" => new World { ListedDuration = "PT1M9S" },
+            "a duration won't parse" => new World { ListedDuration = "about a minute" },
+            "the durations call fails" => new World { DurationsFail = true },
+            "the durations call times out" => new World { DurationsTimeOut = true },
+            _ => new World { UnusedIdsFail = true },
+        };
+
+        var (result, _) = await RunAsync(world);
+
+        Assert.Contains(result.Surprises, s => s.StartsWith(surprise, StringComparison.Ordinal));
+        Assert.True(File.Exists(result.SummaryPath));
+    }
+
     // Google can echo what it was sent, so a reason that isn't letters and underscores is withheld, not stored.
     [Fact]
     public async Task Run_ReasonThatIsntAName_IsWithheld()

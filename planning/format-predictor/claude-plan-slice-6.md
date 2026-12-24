@@ -291,6 +291,8 @@ It is a test, not app code, so nothing in the running app can reach YouTube outs
 - The error probes (malformed and unused IDs, the made-up playlist, the wrong key) go to the SDK directly. The client reduces an unknown reason to "other", and those reasons are what the probes are for. Each records Google's status, its reason names (anything that isn't letters and underscores is withheld) and the code the client's mapping gives the same answer.
 - Unused IDs are generated at run time, with a last character a real 64-bit ID can have. The wrong-key call uses the test fixture key, never a lookalike of a real one, and reports whether Google's reason names an invalid key: only that shows Google read the header.
 - The uploads walk stops at 8 pages and says so when it does.
+- These count as surprises too: a durations difference of more than one second (one second is the rounding up, shown in the counts for the rounding decision), a duration that won't parse, a failed durations call, and an unused ID that comes back as anything but an omission (the collector reads a missing ID as a vanished video). The malformed-ID case is recorded only, since the collector never sends one.
+- A timeout on one probe is recorded as a surprise and the rest still run. Only a cancellation the caller asked for stops the run.
 
 ## 5. Part A, step 3: the live-week report
 

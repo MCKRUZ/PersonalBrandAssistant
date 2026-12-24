@@ -24,6 +24,10 @@ internal sealed class OwnChannelRehearsalYouTube
     public int WrongKeyStatus { get; init; } = 400;
     public string WrongKeyReason { get; init; } = "keyInvalid";
     public string? WrongKeyDetailReason { get; init; } = "API_KEY_INVALID";
+    public string ListedDuration { get; init; } = "PT1M5S";
+    public bool DurationsFail { get; init; }
+    public bool DurationsTimeOut { get; init; }
+    public bool UnusedIdsFail { get; init; }
 
     public FakeYouTubeHandler Handler() => new((request, _) => Task.FromResult(Answer(request)));
 
@@ -82,6 +86,11 @@ internal sealed class OwnChannelRehearsalYouTube
             return Error(400, "invalidParameter", null);
         }
 
+        if (UnusedIdsFail && ids.Any(i => !OwnVideos.Contains(i)))
+        {
+            return Error(500, "backendError", null);
+        }
+
         var answered = ids.Where(i => OwnVideos.Contains(i) || UnusedIdAnswersAStrangersVideo);
         return Ok(new
         {
@@ -95,11 +104,23 @@ internal sealed class OwnChannelRehearsalYouTube
         });
     }
 
-    private static HttpResponseMessage Videos(IReadOnlyList<string> ids, string part)
+    private HttpResponseMessage Videos(IReadOnlyList<string> ids, string part)
     {
         var own = ids.Where(OwnVideos.Contains).ToList();
-        return part.Contains("contentDetails", StringComparison.Ordinal)
-            ? Ok(new { items = own.Select(i => new { id = i, contentDetails = new { duration = "PT1M5S" } }) })
+        var durations = part.Contains("contentDetails", StringComparison.Ordinal);
+        if (durations && DurationsTimeOut)
+        {
+            // What HttpClient throws when its own timeout fires: the caller's token is not cancelled.
+            throw new TaskCanceledException("The request timed out.", new TimeoutException());
+        }
+
+        if (durations && DurationsFail)
+        {
+            return Error(500, "backendError", null);
+        }
+
+        return durations
+            ? Ok(new { items = own.Select(i => new { id = i, contentDetails = new { duration = ListedDuration } }) })
             : Ok(new
             {
                 items = own.Select(i => new

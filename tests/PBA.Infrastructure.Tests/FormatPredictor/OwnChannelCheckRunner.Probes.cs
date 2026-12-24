@@ -15,21 +15,38 @@ internal sealed partial class OwnChannelCheckRunner
 {
     private async Task MadeUpIdsAsync(YouTubeService service, string ownId, IReadOnlySet<string> own, CancellationToken ct)
     {
-        // Mixed with one of his own, as the splitter sees them, and alone.
-        var cases = new (string Name, string[] Ids)[]
+        // Mixed with one of his own, as the splitter sees them, and alone. The collector never sends a malformed ID
+        // (every ID it holds came from the API), so that case is recorded but expects nothing.
+        var cases = new (string Name, string[] Ids, int? Expected)[]
         {
-            ("ownPlusMalformed", [ownId, MalformedVideoId]),
-            ("ownPlusUnused", [ownId, RandomUnusedVideoId()]),
-            ("unusedOnly", [RandomUnusedVideoId(), RandomUnusedVideoId()]),
+            ("ownPlusMalformed", [ownId, MalformedVideoId], null),
+            ("ownPlusUnused", [ownId, RandomUnusedVideoId()], 1),
+            ("unusedOnly", [RandomUnusedVideoId(), RandomUnusedVideoId()], 0),
         };
-        foreach (var (name, ids) in cases)
+        foreach (var (name, ids, expected) in cases)
         {
-            await ProbeAsync($"2.batchGetStats.{name}", () => StatsProbeAsync(service, $"2.batchGetStats.{name}", ids, own, ct));
-            await ProbeAsync($"2.videosList.{name}", () => ListProbeAsync(service, $"2.videosList.{name}", ids, own, ct));
+            var stats = $"2.batchGetStats.{name}";
+            var list = $"2.videosList.{name}";
+            await ProbeAsync(stats, () => StatsProbeAsync(service, stats, ids, own, expected, ct), ct);
+            await ProbeAsync(list, () => ListProbeAsync(service, list, ids, own, expected, ct), ct);
         }
     }
 
-    private async Task StatsProbeAsync(YouTubeService service, string prefix, string[] ids, IReadOnlySet<string> own, CancellationToken ct)
+    // The collector reads an ID missing from an answer as a vanished video. Any other answer to a well-formed unused
+    // ID would leave a deleted video counted as a failed read forever.
+    private void CheckOmission(string prefix, int? expected, int returned, string code)
+    {
+        if (expected is not { } want
+            || (returned == want && (code == "ok" || (want == 0 && code == PublicChannelErrorCodes.NotFound))))
+        {
+            return;
+        }
+
+        _surprises.Add($"{prefix} answered {returned} item(s) with {code}, expected {want} and an omission");
+    }
+
+    private async Task StatsProbeAsync(YouTubeService service, string prefix, string[] ids, IReadOnlySet<string> own,
+        int? expected, CancellationToken ct)
     {
         var call = service.Videos.BatchGetStats();
         call.Id = new Repeatable<string>(ids);
@@ -38,18 +55,21 @@ internal sealed partial class OwnChannelCheckRunner
         var (response, error) = await SendAsync(call.ExecuteAsync, ct);
         if (error is not null)
         {
-            RecordFailure(prefix, error, "videos.batchGetStats");
+            CheckOmission(prefix, expected, 0, RecordFailure(prefix, error, "videos.batchGetStats"));
             return;
         }
 
         var items = response!.Items ?? [];
         EnsureOwnVideos(items.Select(i => i.Id), own, "videos.batchGetStats");
         var mapped = YouTubePublicMappings.Stats(response);
+        var code = mapped.IsSuccess ? "ok" : PublicChannelErrorCodes.CodeOf(mapped) ?? PublicChannelErrorCodes.Upstream;
         _summary[$"{prefix}.returned"] = items.Count;
-        _summary[$"{prefix}.mappedCode"] = mapped.IsSuccess ? "ok" : PublicChannelErrorCodes.CodeOf(mapped);
+        _summary[$"{prefix}.mappedCode"] = code;
+        CheckOmission(prefix, expected, items.Count, code);
     }
 
-    private async Task ListProbeAsync(YouTubeService service, string prefix, string[] ids, IReadOnlySet<string> own, CancellationToken ct)
+    private async Task ListProbeAsync(YouTubeService service, string prefix, string[] ids, IReadOnlySet<string> own,
+        int? expected, CancellationToken ct)
     {
         var call = service.Videos.List(new Repeatable<string>(["snippet", "status"]));
         call.Id = new Repeatable<string>(ids);
@@ -58,7 +78,7 @@ internal sealed partial class OwnChannelCheckRunner
         var (response, error) = await SendAsync(call.ExecuteAsync, ct);
         if (error is not null)
         {
-            RecordFailure(prefix, error, "videos.list");
+            CheckOmission(prefix, expected, 0, RecordFailure(prefix, error, "videos.list"));
             return;
         }
 
@@ -66,8 +86,10 @@ internal sealed partial class OwnChannelCheckRunner
         EnsureOwnVideos(items.Select(i => i.Id), own, "videos.list");
         EnsureOwnChannel(items.Select(i => i.Snippet?.ChannelId), "videos.list");
         var mapped = YouTubePublicMappings.Details(response);
+        var code = mapped.IsSuccess ? "ok" : PublicChannelErrorCodes.CodeOf(mapped) ?? PublicChannelErrorCodes.Upstream;
         _summary[$"{prefix}.returned"] = items.Count;
-        _summary[$"{prefix}.mappedCode"] = mapped.IsSuccess ? "ok" : PublicChannelErrorCodes.CodeOf(mapped);
+        _summary[$"{prefix}.mappedCode"] = code;
+        CheckOmission(prefix, expected, items.Count, code);
     }
 
     // Tracking reads a missing uploads list as a vanished channel, so anything but NotFound is a surprise.
@@ -149,20 +171,23 @@ internal sealed partial class OwnChannelCheckRunner
         }
     }
 
-    private Task ProbeAsync(string probe, Func<Task> run) =>
+    private Task ProbeAsync(string probe, Func<Task> run, CancellationToken ct) =>
         ProbeAsync(probe, async () =>
         {
             await run();
             return true;
-        }, false);
+        }, false, ct);
 
-    private async Task<T> ProbeAsync<T>(string probe, Func<Task<T>> run, T fallback)
+    // A cancellation the caller asked for stops the run. One that it didn't (HttpClient's own timeout throws the
+    // same exception type) is a finding about that call, so the rest of the check still runs.
+    private async Task<T> ProbeAsync<T>(string probe, Func<Task<T>> run, T fallback, CancellationToken ct)
     {
         try
         {
             return await run();
         }
-        catch (Exception ex) when (ex is not OwnChannelSafetyException and not OperationCanceledException)
+        catch (Exception ex) when (ex is not OwnChannelSafetyException
+                                   && !(ex is OperationCanceledException && ct.IsCancellationRequested))
         {
             // The type only: a message can carry text Google wrote.
             _summary[$"{probe}.threw"] = ex.GetType().Name;

@@ -49,13 +49,13 @@ internal sealed partial class OwnChannelCheckRunner(Func<string, YouTubeService>
         var own = uploads.ToHashSet(StringComparer.Ordinal);
         var sample = uploads.Take(50).ToList();
 
-        await ProbeAsync("1.search", () => SearchAsync(service, ct));
-        var stats = await ProbeAsync("1.batchGetStats", () => StatsAsync(client, sample, own, ct), []);
-        await ProbeAsync("5.durations", () => DurationsAsync(service, sample, own, stats, ct));
-        await ProbeAsync("1.videosList", () => DetailsAsync(client, sample, own, ct));
+        await ProbeAsync("1.search", () => SearchAsync(service, ct), ct);
+        var stats = await ProbeAsync("1.batchGetStats", () => StatsAsync(client, sample, own, ct), [], ct);
+        await ProbeAsync("5.durations", () => DurationsAsync(service, sample, own, stats, ct), ct);
+        await ProbeAsync("1.videosList", () => DetailsAsync(client, sample, own, ct), ct);
         await MadeUpIdsAsync(service, sample[0], own, ct);
-        await ProbeAsync("3.madeUpPlaylist", () => MadeUpPlaylistAsync(service, ct));
-        await ProbeAsync("8.wrongKey", () => WrongKeyAsync(ct));
+        await ProbeAsync("3.madeUpPlaylist", () => MadeUpPlaylistAsync(service, ct), ct);
+        await ProbeAsync("8.wrongKey", () => WrongKeyAsync(ct), ct);
 
         _summary["7.callsPerBucket"] = _calls;
         _summary["surprises"] = _surprises;
@@ -211,6 +211,7 @@ internal sealed partial class OwnChannelCheckRunner(Func<string, YouTubeService>
         if (error is not null)
         {
             RecordFailure("5.durations", error, "videos.list");
+            _surprises.Add("videos.list contentDetails on the owner's own videos failed");
             return;
         }
 
@@ -234,6 +235,27 @@ internal sealed partial class OwnChannelCheckRunner(Func<string, YouTubeService>
         _summary["5.durations.exactMatches"] = exact;
         _summary["5.durations.largestDifferenceSeconds"] = largest;
         _summary["5.durations.unparsable"] = unparsable;
+        JudgeDurations(compared, unparsable, largest, stats.Count);
+    }
+
+    // A one-second difference is the record's rounding up of a fraction, and the summary's counts show it for the
+    // rounding decision. More than that means the two methods measure differently.
+    private void JudgeDurations(int compared, int unparsable, int largest, int statsReturned)
+    {
+        if (largest > 1)
+        {
+            _surprises.Add("batchGetStats and videos.list disagree on durations by more than the rounding up");
+        }
+
+        if (unparsable > 0)
+        {
+            _surprises.Add("videos.list gave a duration the check could not parse");
+        }
+
+        if (compared == 0 && statsReturned > 0)
+        {
+            _surprises.Add("no duration could be compared");
+        }
     }
 
     private static int? IsoSeconds(string? text)
