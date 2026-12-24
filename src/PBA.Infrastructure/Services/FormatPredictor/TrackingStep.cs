@@ -27,7 +27,7 @@ public sealed partial class TrackingStep(
 {
     public const int VideosPerCall = 50;
 
-    public string Name => "Tracking";
+    public string Name => CollectorStepNames.Tracking;
 
     async Task<StepOutcome> ICollectorStep.RunAsync(CancellationToken ct) => (await RunAsync(ct)).ToOutcome();
 

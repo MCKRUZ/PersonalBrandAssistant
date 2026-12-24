@@ -11,8 +11,8 @@ namespace PBA.Infrastructure.Services.FormatPredictor;
 /// </summary>
 public sealed record StepOutcome(string Ending, int Due, int Done, int Refusals)
 {
-    public const string Finished = "Finished";
-    public const string Error = "Error";
+    public const string Finished = CollectorStepEndings.Finished;
+    public const string Error = CollectorStepEndings.Error;
 
     public static StepOutcome Threw { get; } = new(Error, 0, 0, 0);
 

@@ -21,7 +21,8 @@ public class QuotaLedgerEntry
     // The collector step that made the call; null outside a pass.
     public string? Step { get; init; }
 
-    // Batch calls only: distinct IDs asked for, and how many of those came back. Null for other calls.
+    // Batch calls: distinct IDs asked for, and how many of those came back. A search has no Requested; its
+    // Returned is the hits on the page. Null for other calls, and for a failed call.
     public int? Requested { get; set; }
     public int? Returned { get; set; }
 

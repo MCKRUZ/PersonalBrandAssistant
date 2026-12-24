@@ -69,13 +69,35 @@ public class MeteredLedgerCountsTests
         Assert.Equal((1, (int?)null), (Row().Requested, Row().Returned));
     }
 
+    // Changed in slice 6 step 3: a search now records its hits (the live-week report's search yield), still
+    // with no Requested, because it asks for no IDs. An uploads page still records nothing.
     [Fact]
-    public async Task NonBatch_NoCounts()
+    public async Task Search_RecordsHitsOnly_UploadsRecordNothing()
     {
-        _inner.OnSearch = _ => Task.FromResult(Result<SearchPage>.Success(new SearchPage([], null)));
+        _inner.OnSearch = _ => Task.FromResult(Result<SearchPage>.Success(
+            new SearchPage([new SearchHit("FIXTURE_V1", "FIXTURE_C1"), new SearchHit("FIXTURE_V2", "FIXTURE_C1")], null)));
+        _inner.OnGetUploads = (_, _) => Task.FromResult(Result<UploadsPage>.Success(new UploadsPage([], null)));
+
+        await Meter().SearchVideosAsync(new SearchRequest("q", DateTimeOffset.UnixEpoch, null), default);
+        Assert.Equal(((int?)null, (int?)2, "Tracking"), (Row().Requested, Row().Returned, Row().Step));
+
+        await using (var db = _factory.CreateDbContext())
+        {
+            db.QuotaLedgerEntries.RemoveRange(db.QuotaLedgerEntries);
+            await db.SaveChangesAsync();
+        }
+
+        await Meter().GetUploadsPageAsync("FIXTURE_UU1", null, default);
+        Assert.Equal(((int?)null, (int?)null), (Row().Requested, Row().Returned));
+    }
+
+    [Fact]
+    public async Task Search_Failed_RecordsNoHits()
+    {
+        _inner.OnSearch = _ => Task.FromResult(PublicChannelErrorCodes.Failure<SearchPage>(PublicChannelErrorCodes.Upstream));
 
         await Meter().SearchVideosAsync(new SearchRequest("q", DateTimeOffset.UnixEpoch, null), default);
 
-        Assert.Equal(((int?)null, (int?)null, "Tracking"), (Row().Requested, Row().Returned, Row().Step));
+        Assert.Equal(((int?)null, (int?)null), (Row().Requested, Row().Returned));
     }
 }

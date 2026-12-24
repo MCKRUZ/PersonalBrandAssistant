@@ -30,27 +30,27 @@ public sealed class MeteredPublicChannelDataSource(
     public DataSource Source => inner.Source;
 
     public Task<Result<SearchPage>> SearchVideosAsync(SearchRequest request, CancellationToken ct) =>
-        MeterAsync(QuotaBucket.Search, "search.list", SearchCost, c => inner.SearchVideosAsync(request, c), null, ct);
+        MeterAsync(QuotaBucket.Search, QuotaLedgerMethods.Search, SearchCost, c => inner.SearchVideosAsync(request, c), SearchHits, ct);
 
     public Task<Result<IReadOnlyList<ChannelFacts>>> GetChannelsAsync(IReadOnlyList<string> ids, CancellationToken ct) =>
-        MeterAsync(QuotaBucket.Shared, "channels.list", ChannelsCost, c => inner.GetChannelsAsync(ids, c),
+        MeterAsync(QuotaBucket.Shared, QuotaLedgerMethods.Channels, ChannelsCost, c => inner.GetChannelsAsync(ids, c),
             Batch(ids, (ChannelFacts f) => f.ChannelId), ct);
 
     public Task<Result<UploadsPage>> GetUploadsPageAsync(string uploadsPlaylistId, string? pageToken, CancellationToken ct) =>
-        MeterAsync(QuotaBucket.Shared, "playlistItems.list", UploadsCost,
+        MeterAsync(QuotaBucket.Shared, QuotaLedgerMethods.Uploads, UploadsCost,
             c => inner.GetUploadsPageAsync(uploadsPlaylistId, pageToken, c), null, ct);
 
     public Task<Result<IReadOnlyList<VideoStats>>> GetVideoStatsAsync(IReadOnlyList<string> ids, CancellationToken ct) =>
-        MeterAsync(QuotaBucket.BatchGetStats, "videos.batchGetStats", VideoStatsCost, c => inner.GetVideoStatsAsync(ids, c),
+        MeterAsync(QuotaBucket.BatchGetStats, QuotaLedgerMethods.VideoStats, VideoStatsCost, c => inner.GetVideoStatsAsync(ids, c),
             Batch(ids, (VideoStats s) => s.VideoId), ct);
 
     public Task<Result<IReadOnlyList<VideoDetails>>> GetVideoDetailsAsync(IReadOnlyList<string> ids, CancellationToken ct) =>
-        MeterAsync(QuotaBucket.Shared, "videos.list", VideoDetailsCost, c => inner.GetVideoDetailsAsync(ids, c),
+        MeterAsync(QuotaBucket.Shared, QuotaLedgerMethods.VideoDetails, VideoDetailsCost, c => inner.GetVideoDetailsAsync(ids, c),
             Batch(ids, (VideoDetails d) => d.VideoId), ct);
 
     private async Task<Result<T>> MeterAsync<T>(
         QuotaBucket bucket, string method, int units, Func<CancellationToken, Task<Result<T>>> call,
-        Func<Result<T>, (int Requested, int? Returned)>? counts, CancellationToken ct)
+        Func<Result<T>, (int? Requested, int? Returned)>? counts, CancellationToken ct)
     {
         if (bucket == QuotaBucket.BatchGetStats)
         {
@@ -94,16 +94,18 @@ public sealed class MeteredPublicChannelDataSource(
                 method, bucket);
         }
 
-        var (requested, returned) = counts is null ? ((int?)null, (int?)null) : Counted(counts(result));
+        var (requested, returned) = counts is null ? ((int?)null, (int?)null) : counts(result);
         await guard.CompleteAsync(reservation.Value, outcome, CancellationToken.None, requested, returned);
         return result;
     }
 
-    private static (int?, int?) Counted((int Requested, int? Returned) c) => (c.Requested, c.Returned);
+    // A search asks for no IDs, so only its hits are counted: the live-week report's search yield.
+    private static (int?, int?) SearchHits(Result<SearchPage> result) =>
+        (null, result.IsSuccess ? result.Value!.Hits.Count : null);
 
     // Distinct requested IDs, and how many of those came back: duplicates or unasked items can't inflate it.
     // A not-found answer returned none; any other failure says nothing, so Returned stays null.
-    private static Func<Result<IReadOnlyList<TItem>>, (int, int?)> Batch<TItem>(IReadOnlyList<string> ids, Func<TItem, string> idOf)
+    private static Func<Result<IReadOnlyList<TItem>>, (int?, int?)> Batch<TItem>(IReadOnlyList<string> ids, Func<TItem, string> idOf)
     {
         var asked = ids.ToHashSet(StringComparer.Ordinal);
         return result => result.IsSuccess

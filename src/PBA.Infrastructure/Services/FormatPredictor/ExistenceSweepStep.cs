@@ -26,7 +26,7 @@ public sealed partial class ExistenceSweepStep(
 {
     public const int ItemsPerCall = 50;
 
-    public string Name => "ExistenceSweep";
+    public string Name => CollectorStepNames.ExistenceSweep;
 
     /// <summary>The one definition of the sweep's cutoff: a clock strictly older than this is due. The status
     /// report's existence backlog must use the same instant.</summary>

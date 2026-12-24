@@ -5,6 +5,7 @@ using PBA.Domain.Entities.FormatPredictor;
 using PBA.Domain.Enums;
 using PBA.Infrastructure.Configuration;
 using PBA.Infrastructure.Data;
+using PBA.Application.Common.Interfaces;
 using PBA.Application.Features.FormatPredictor.Labelling;
 
 namespace PBA.Infrastructure.Services.FormatPredictor;
@@ -26,7 +27,7 @@ public sealed partial class LabellingStep(
 {
     public const string FixtureModel = "fixture";
 
-    public string Name => "Labelling";
+    public string Name => CollectorStepNames.Labelling;
 
     async Task<StepOutcome> ICollectorStep.RunAsync(CancellationToken ct) => (await RunAsync(ct)).ToOutcome();
 

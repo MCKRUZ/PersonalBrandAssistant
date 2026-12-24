@@ -27,7 +27,7 @@ public sealed class EnrolmentEvaluator(
 {
     public const int ChannelsPerCall = 50;
 
-    public string Name => "Enrolment";
+    public string Name => CollectorStepNames.Enrolment;
 
     async Task<StepOutcome> ICollectorStep.RunAsync(CancellationToken ct) => (await RunAsync(ct)).ToOutcome();
 

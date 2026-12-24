@@ -24,7 +24,7 @@ public sealed class DiscoveryStep(
     // A query that returned its last page, or failed, is not paged any deeper this pass.
     private const string Exhausted = "\0exhausted";
 
-    public string Name => "Discovery";
+    public string Name => CollectorStepNames.Discovery;
 
     async Task<StepOutcome> ICollectorStep.RunAsync(CancellationToken ct) => (await RunAsync(ct)).ToOutcome();
 
