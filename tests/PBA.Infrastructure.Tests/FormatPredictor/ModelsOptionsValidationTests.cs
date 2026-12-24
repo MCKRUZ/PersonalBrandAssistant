@@ -35,6 +35,7 @@ public class ModelsOptionsValidationTests
         new() { MinScoredChannels = 0 },
         new() { TestCloseDays = 0 },
         new() { Refits = 0 },
+        new() { AsOfDaysB = 75 },          // B's record (day 75 + 7) lands after the day-78 result: no B prediction ever
     ];
 
     [Theory]

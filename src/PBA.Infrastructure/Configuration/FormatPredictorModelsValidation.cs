@@ -5,8 +5,15 @@ internal static class FormatPredictorModelsValidation
 {
     private const string Prefix = FormatPredictorOptions.SectionName + ":Models";
 
-    public static void Validate(FormatPredictorModelsOptions m, List<string> failures)
+    public static void Validate(FormatPredictorModelsOptions m, FormatPredictorTrackingOptions t, List<string> failures)
     {
+        // A prediction is saved only before the channel's result is due (plan 5.2), so each record must exist by then.
+        var resultDueDays = t.ObservationDays + t.UploadsGraceDays + t.ReadingDay + t.LateToleranceDays;
+        if (m.AsOfDaysB + m.LabelWaitDays >= resultDueDays)
+        {
+            failures.Add($"{Prefix}: AsOfDaysB plus LabelWaitDays must be under the {resultDueDays} days to a result, "
+                + "or no Model B prediction can be saved.");
+        }
         if (m.AsOfDaysA < m.EarlyDays || m.AsOfDaysB < m.AsOfDaysA)
         {
             failures.Add($"{Prefix}: AsOfDaysA must be at least EarlyDays, and AsOfDaysB at least AsOfDaysA.");

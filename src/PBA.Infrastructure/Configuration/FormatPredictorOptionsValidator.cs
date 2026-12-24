@@ -29,7 +29,7 @@ public sealed class FormatPredictorOptionsValidator(
         ValidateTracking(options.Tracking, options.Retention, failures);
         FormatPredictorLabellingValidation.Validate(options.Labelling, failures);
         FormatPredictorResultsValidation.Validate(options.Results, failures);
-        FormatPredictorModelsValidation.Validate(options.Models, failures);
+        FormatPredictorModelsValidation.Validate(options.Models, options.Tracking, failures);
         ValidateGates(options, failures);
         ValidateQuotaZone(failures);
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
