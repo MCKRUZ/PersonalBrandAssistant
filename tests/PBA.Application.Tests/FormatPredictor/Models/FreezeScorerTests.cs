@@ -50,6 +50,19 @@ public class FreezeScorerTests
         Assert.Equal(1, back.Counts.Scored);
     }
 
+    // Every slot can fill while gate 2 still holds the freeze, leaving no test channel at all; the score must still be
+    // written as "not enough data" rather than throw on every pass and leave the page on "Frozen".
+    [Fact]
+    public void Score_WithNoScoredChannel_IsNotEnoughData()
+    {
+        var freeze = Freeze(FreezeRow(T, [F1], 50)) with { Settings = Settings(ModelSettings(minScored: 400)) };
+
+        var draft = FreezeScorer.Score(freeze, [], Predict(freeze, []));
+
+        Assert.Equal((ModelVerdictKind.NotEnoughData, ModelVerdictKind.NotEnoughData), (draft.Decision.ModelA, draft.Decision.ModelB));
+        Assert.Equal(0, ModelJson.Read<VerdictFigures>(ModelJson.Write(draft.Figures)).Counts.Scored);
+    }
+
     [Fact]
     public void Score_CountsLabelsFromVersionsTheFreezeDidNotAccept()
     {

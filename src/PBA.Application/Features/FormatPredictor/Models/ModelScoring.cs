@@ -30,13 +30,14 @@ public static class ModelScoring
         var calibration = kinds.Select(k => Calibrate(scored, k, seed)).ToList();
         var splits = new[] { "Shorts", "Long", "Unknown" }
             .Select(name => (name, rows: scored.Where(c => SplitOf(c) == name).ToList()))
-            .Select(s => new SplitFigure(s.name, s.rows.Count, s.rows.Count == 0 ? [] : Gains(s.rows, tail, seed)))
+            .Select(s => new SplitFigure(s.name, s.rows.Count, Gains(s.rows, tail, seed)))
             .ToList();
         return new LevelFigures(level, scored.Count, brier, Gains(scored, tail, seed), calibration, splits,
-            worstCase.Count == 0 ? [] : Gains(worstCase, tail, seed), worstCase.Count);
+            Gains(worstCase, tail, seed), worstCase.Count);
     }
 
-    public static IReadOnlyList<GainFigure> Gains(IReadOnlyList<ScoredChannel> rows, double tail, int seed) =>
+    /// <summary>The paired gains; none for an empty group (every test channel can drop out, plan 5.3).</summary>
+    public static IReadOnlyList<GainFigure> Gains(IReadOnlyList<ScoredChannel> rows, double tail, int seed) => rows.Count == 0 ? [] :
     [
         .. Comparisons
             .Where(c => rows[0].Predictions.ContainsKey(c.Candidate) && rows[0].Predictions.ContainsKey(c.Comparison))
