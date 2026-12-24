@@ -113,6 +113,7 @@ public sealed class OwnChannelCheckRehearsalTests : IDisposable
     [InlineData("durations disagree", "batchGetStats and videos.list disagree on durations by more than the rounding up")]
     [InlineData("a duration won't parse", "videos.list gave a duration the check could not parse")]
     [InlineData("the durations call fails", "videos.list contentDetails on the owner's own videos failed")]
+    [InlineData("the durations answer is empty", "no duration could be compared")]
     [InlineData("the durations call times out", "5.durations threw TaskCanceledException")]
     [InlineData("unused IDs fail", "2.batchGetStats.unusedOnly answered 0 item(s) with ")]
     public async Task Run_AnswerBreakingAnAssumption_IsASurpriseAndTheRunFinishes(string answer, string surprise)
@@ -123,6 +124,7 @@ public sealed class OwnChannelCheckRehearsalTests : IDisposable
             "a duration won't parse" => new World { ListedDuration = "about a minute" },
             "the durations call fails" => new World { DurationsFail = true },
             "the durations call times out" => new World { DurationsTimeOut = true },
+            "the durations answer is empty" => new World { DurationsEmpty = true },
             _ => new World { UnusedIdsFail = true },
         };
 

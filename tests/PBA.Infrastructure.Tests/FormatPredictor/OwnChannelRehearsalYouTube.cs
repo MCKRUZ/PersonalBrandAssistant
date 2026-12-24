@@ -27,6 +27,7 @@ internal sealed class OwnChannelRehearsalYouTube
     public string ListedDuration { get; init; } = "PT1M5S";
     public bool DurationsFail { get; init; }
     public bool DurationsTimeOut { get; init; }
+    public bool DurationsEmpty { get; init; }
     public bool UnusedIdsFail { get; init; }
 
     public FakeYouTubeHandler Handler() => new((request, _) => Task.FromResult(Answer(request)));
@@ -120,7 +121,7 @@ internal sealed class OwnChannelRehearsalYouTube
         }
 
         return durations
-            ? Ok(new { items = own.Select(i => new { id = i, contentDetails = new { duration = ListedDuration } }) })
+            ? Ok(new { items = own.Where(_ => !DurationsEmpty).Select(i => new { id = i, contentDetails = new { duration = ListedDuration } }) })
             : Ok(new
             {
                 items = own.Select(i => new
