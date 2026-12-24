@@ -31,7 +31,8 @@ public static class FreezeScorer
             headline.Crossed, headline.LaterEpoch, headline.MissingPrediction, LabelsLeftOut(members, freeze.Accepted),
             f.Models.MinScoredChannels);
         return new VerdictDraft(decision,
-            new VerdictFigures(f.HeadlineLevel, freeze.Row.RangeTail, figures, decision.AFailed, decision.BFailed, counts),
+            new VerdictFigures(f.HeadlineLevel, freeze.Row.RangeTail, figures, decision.AFailed, decision.BFailed, counts,
+                f.Outcome.ViewCountEpochs),
             headline.Scored);
     }
 

@@ -109,6 +109,34 @@ public class ModellingRunnerTests
         var verdict = await db.FormatModelVerdicts.SingleAsync();
         Assert.Equal(0, verdict.ScoredChannels);
         Assert.Equal(ModelVerdictKind.NotEnoughData, verdict.ModelA);
+        Assert.Contains(change, ModelJson.Read<VerdictFigures>(verdict.FiguresJson).ViewCountEpochs);
+    }
+
+    // Scoring reads only the stored probabilities, so a feature-set change after the last prediction was due must
+    // not stop the one-time verdict.
+    [Fact]
+    public async Task RunAsync_FeatureSetChangedAfterEveryPredictionWasDue_StillScores()
+    {
+        var (db, formats) = Seed();
+        var s = World();
+        await AddOldFeatureSetFreezeAsync(db, s, formats);
+
+        var report = await ModellingRunner.RunAsync(db, s, TestEnrolled.AddDays(78 + 7 + 1), CancellationToken.None);
+
+        Assert.True(report.Scored);
+        Assert.Single(await db.FormatModelVerdicts.ToListAsync());
+    }
+
+    private static async Task AddOldFeatureSetFreezeAsync(ApplicationDbContext db, FormatPredictorSettingsView s, Guid[] formats)
+    {
+        var settings = FrozenSettings.From(s) with { FeatureSetVersion = "fs-0" };
+        db.FormatModelFreezes.Add(new FormatModelFreeze
+        {
+            FrozenAt = FreezeRun, OutcomeSettingsJson = ModelJson.Write(settings), OutcomeSettingsHash = new string('0', 64),
+            RangeTail = 0.005, AcceptedLabellerVersions = [], FormatIds = [.. formats], SlotsPerFormat = Slots,
+            TestCloseBy = FreezeRun.AddDays(280), GraceDays = 7, TrainingChannels = 40, Source = DataSource.Fixture,
+        });
+        await db.SaveChangesAsync();
     }
 
     // "Should I start this?" is built at the freeze from Model A at the headline level. Every training channel here
@@ -162,14 +190,7 @@ public class ModellingRunnerTests
     {
         var (db, formats) = Seed();
         var s = World();
-        var settings = FrozenSettings.From(s) with { FeatureSetVersion = "fs-0" };
-        db.FormatModelFreezes.Add(new FormatModelFreeze
-        {
-            FrozenAt = FreezeRun, OutcomeSettingsJson = ModelJson.Write(settings), OutcomeSettingsHash = new string('0', 64),
-            RangeTail = 0.005, AcceptedLabellerVersions = [], FormatIds = [.. formats], SlotsPerFormat = Slots,
-            TestCloseBy = FreezeRun.AddDays(280), GraceDays = 7, TrainingChannels = 40, Source = DataSource.Fixture,
-        });
-        await db.SaveChangesAsync();
+        await AddOldFeatureSetFreezeAsync(db, s, formats);
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(
             () => ModellingRunner.RunAsync(db, s, TestEnrolled.AddDays(29), CancellationToken.None));

@@ -28,10 +28,11 @@ public sealed record LevelFigures(long Level, int Channels, IReadOnlyList<BrierF
     IReadOnlyList<CalibrationFigure> Calibration, IReadOnlyList<SplitFigure> Splits, IReadOnlyList<GainFigure> WorstCase,
     int WorstCaseChannels);
 
-/// <summary>Everything a verdict stores in <c>FiguresJson</c>.</summary>
+/// <summary>Everything a verdict stores in <c>FiguresJson</c>. ViewCountEpochs are the live change dates it was scored
+/// with: the one setting not covered by the freeze's hash (plan 5.4).</summary>
 public sealed record VerdictFigures(
     long HeadlineLevel, double RangeTail, IReadOnlyList<LevelFigures> Levels, string? ModelAFailed, string? ModelBFailed,
-    VerdictCounts Counts);
+    VerdictCounts Counts, IReadOnlyList<DateOnly> ViewCountEpochs);
 
 /// <summary>How many test channels there were and why each unscored one was left out.</summary>
 public sealed record VerdictCounts(
