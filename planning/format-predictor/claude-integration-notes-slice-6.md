@@ -32,3 +32,15 @@ I checked each important finding against the code before acting on it.
 | 7 | A retention refusal leaves no pass record | Verified: it returns before the pass | It writes a row with that refusal. |
 | Other | Bad key may arrive as `badRequest` with details; `forbidden` is too broad; made-up IDs only tested malformed input | Agreed (reason names Moderate) | Details checked; one bogus-key call in the own check; plain `forbidden` stays `Upstream`; well-formed unused IDs added. |
 | Nits | Blank key, distinct `Returned`, where the fake handler sits, key in build processes | Agreed | All changed (6.0 builds first, then `--no-build` in try/finally). |
+
+## Round 3 (the last allowed; revision 4 is unreviewed)
+
+All four important findings sat in the daily-run bookkeeping added by revisions 2 and 3, where the same decision was written in five places. Revision 4 replaces those with one code table in section 3 that the other sections point to.
+
+| # | Finding | Checked | Change |
+| --- | --- | --- | --- |
+| 1 | The timeout paragraph still mapped a timeout to `Upstream`, which splits | Verified: plan line 124; `SplittingBatchCaller` labels any exception `Upstream` | Timeouts and network errors become `Transient` inside the client, so nothing reaches the splitter as an exception. |
+| 2 | `Classify` had no category for retry-then-stop, nor for `RetentionUnhealthy` | Verified: `RetentionUnhealthy` is in `Known` | The code table adds `RetryThenStopStep` and `Refuse`, with a row for every code, `RateLimited` included. |
+| 3 | A retention refusal marked the day finished and lost it | Verified: retention's first sweep runs at startup with no delay | A refusal is neither an attempt nor a finished day; one row per day, updated in place. |
+| 4 | Reruns undid discovery's searches; `Transient` didn't rerun; due and refusal counts aren't kept; two stop codes with no precedence | Verified: the four run results have no due or refusal fields | Only steps whose ending says rerun are rerun; Q26 reads each step's last ending and discovery's searches from the ledger; new run-result fields listed; row order sets severity. |
+| Nits | Attempt cap vs a fixed key, labelling's own endings, null codes | Agreed | Recovery is "same day if attempts remain"; labelling's endings named and reported separately; callers keep the null fallback. |

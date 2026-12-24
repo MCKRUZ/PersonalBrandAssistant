@@ -1,6 +1,6 @@
 # Format Predictor: implementation plan, slice 6 (live collection)
 
-Revision 3, 2026-12-23. Draft for the owner's review. Revision 2 folded in review round 1, revision 3 round 2. `claude-integration-notes-slice-6.md` lists each finding and what changed.
+Revision 4, 2026-12-23. Draft for the owner's review. Revisions 2, 3 and 4 fold in review rounds 1, 2 and 3. Revision 4 is unreviewed: round 3 was the last allowed. `claude-integration-notes-slice-6.md` lists each finding and what changed.
 
 This plan extends `claude-plan.md` (slices 0 to 2) and the plans for slices 3, 4 and 5. Their rules still hold:
 - official API only, no scraping;
@@ -54,13 +54,13 @@ No page shows a "last updated" date, so the next slice re-reads them again.
 
 The proposals below have defaults; the owner can accept them all or change any:
 
-- **Q26. A day that passes.** One Pacific quota day passes only if all of these hold:
+- **Q26. A day that passes.** One Pacific quota day passes only if all of these hold. "Ending" means a step's last ending that day; the code table in section 3 says which endings fail the day.
   1. Google's own count of the project's shared-pool use stays under 10,000 that day, read from the Cloud Console (O5). This covers publishing and the analytics poller as well, and only Google's count can.
   2. The predictor gets no `quotaExceeded` answer from Google.
-  3. The day's collector pass is recorded as finished (section 4.2), and retention let it run.
-  4. **The steps with deadlines finished:** tracking and the existence sweep each ended `Finished`, having taken every reading or check due that day, apart from videos that vanished.
-  5. **Discovery** ended `Finished` with at least one search, unless every format is full. It sizes its work to its budget, so a refusal there is a failure.
-  6. **The steps that can wait,** enrolment and labelling, ended any way except `Misconfigured`, an error, or a Google quota stop. Running out of our own daily budget is how they are meant to end: enrolment has no cap of its own and labelling has `MaxCallsPerDay`, so both stop on a refusal by design.
+  3. Retention let at least one attempt run.
+  4. **The steps with deadlines finished:** tracking and the existence sweep each ended `Finished`, with readings or checks done equal to those due, apart from videos that vanished.
+  5. **Discovery** made at least one search that day, counted from the day's ledger rows, unless every format is full. Its ending doesn't fail the day under the code table.
+  6. **The steps that can wait,** enrolment and labelling, ended any way the code table doesn't mark as failing. Enrolment has no cap of its own, so running out of our budget (`QuotaRefused`) is how it is meant to end. Labelling makes no YouTube calls, so its own endings (`DailyCap`, `MaxRunMinutes`, `PromptDrift`, `ConsecutiveFailures`, `Disabled`, `NoActiveFormats`) don't fail a quota day. The week's report lists them separately, so an AI outage or a prompt drift is still seen.
 
   The status report works out points 2 to 6 itself; point 1 is the owner's daily glance, or mine if he grants read access (O5).
 - **Q27. The measured week** is seven consecutive passing days at full settings, after the ramp. A failed day restarts the count. Ramp days don't count.
@@ -68,7 +68,7 @@ The proposals below have defaults; the owner can accept them all or change any:
   - **Day 1:** search 10 calls, shared 500 units, labelling off.
   - **Day 2:** search 50 calls, shared 2,000 units, labelling on with a cap of 200 calls, to measure the language model's cost per video, reasoning tokens included (slice 4 left that **Unverified**). The cost is read from OpenRouter's activity page for that model and day, so the central AI layer, which other features share, doesn't change.
 
-  Then the full settings: search 90, shared 4,000, labelling 2,000 a day. Settings change only after the day's pass has finished, so one day never mixes two sets of settings (section 4.2).
+  Then the full settings: search 90, shared 4,000, labelling 2,000 a day. Settings change only once the day is settled, so one day never mixes two sets of settings (section 4.2).
 - **Q29. Labelling in Part B.** Labelling turns on only if YouTube's answer to application question 4 (titles sent to a language-model provider) is yes. If it is no, labelling stays off, story type isn't available, and slice 7 is re-planned.
 - **Q30. The real hand check** (slice 4's 85% gate) is the owner's own action. It happens once at least 100 enrolled channels each have a labelled real video, because the 100-item draw takes one video per channel. It gates slice 7, not slice 6.
 - **Q31. The week's report stays out of git.** It holds figures derived from other channels' data, and the repository is public. It goes to the owner as a file; the pull request quotes only our own quota spend and pass or fail per day.
@@ -118,10 +118,28 @@ Each mapping is a small static function from the SDK's response type to the reco
 - `EnrolmentHistoryReader.IsStop`;
 - `SplittingBatchCaller.IsStop`.
 
-The meter's outcome mapping ends in a catch-all. The codes are strings, so the compiler can't check that every place handles a new one. All of them move to one function, `PublicChannelErrorCodes.Classify`, which returns `Stop`, `StopStep`, `RetryThenSplit` or `NotFound` for each known code and throws on an unknown one. One test runs every known code through every consumer: discovery, enrolment, the splitter, tracking, the sweep and the meter. It also checks that every code in the known list has a classification, so a missed consumer or a code added later fails the test.
+The meter's outcome mapping ends in a catch-all. The codes are strings, so the compiler can't check that every place handles a new one. All of them move to one function, `PublicChannelErrorCodes.Classify`. It takes a non-null code and throws on an unknown one. Callers keep today's `CodeOf(...) ?? Upstream` fallback for a failure with no code.
+
+**The code table.** This table is the single statement of what each code does. Sections 4.2 and Q26 refer to it and don't restate it, and the classification test is written from it.
+
+| Code | Category | Step ending | Rerun that step today? | Fails the day? |
+| --- | --- | --- | --- | --- |
+| `Misconfigured` | `Stop` (the whole pass) | `Misconfigured`, and later steps don't run | Yes, within the attempt cap | Yes |
+| `QuotaExceeded` | `Stop` (that bucket) | `QuotaExceeded` | No: Google closed the bucket | Yes (Q26 point 2) |
+| `NotApproved` | `Stop` (the whole pass) | `NotApproved` | No | Yes on a measured day; expected on the dry day |
+| `Transient` | `RetryThenStopStep` | `Transient` | Yes, within the attempt cap | Only if it is a deadline step's last ending |
+| `RateLimited` | `RetryThenStopStep` | `RateLimited` | Yes, within the attempt cap | Only if it is a deadline step's last ending |
+| `QuotaRefused` | `StopStep` | `QuotaRefused` | No: our budget is spent | For tracking, the sweep, or discovery with no search; not for enrolment |
+| `RetentionUnhealthy` | `Refuse` (before any step) | none | Yes, every hour, and not counted as an attempt | Only if no attempt ran all day (Q26 point 3) |
+| `NotFound` | `NotFound` (one item) | none: the item is handled as missing, as built | n/a | No |
+| `Upstream` | `RetryThenSplit` (one batch) | none: the step goes on | n/a | No |
+
+- **The order of the rows is their severity.** A step that records two stop codes, as tracking and the sweep do (`StatsStopCode` and `SharedStopCode`), takes the more severe one, the higher row, as its ending.
+- A step that throws ends `Error`, which reruns within the cap and fails the day if it is a deadline step's last ending.
+- The test runs every row through every consumer: discovery, enrolment, the splitter, tracking, the sweep and the meter. It also checks that every code in the known list has a row, so a missed consumer or a code added later fails it.
 
 **Timeouts can't stop the server.** An HTTP timeout surfaces in .NET as a cancellation error even though nobody cancelled. The predictor's catch blocks skip cancellation errors (22 of them, found by search). One that gets through reaches the hosted service, and .NET's default then **stops the whole API**, publishing included. The fix is at two places that cover the class:
-1. The live client turns a cancellation that the caller didn't ask for into `Upstream`.
+1. The live client turns a cancellation that the caller didn't ask for into `Transient`, and catches network errors itself and returns `Transient` too, so no exception reaches the splitter, which would label it `Upstream` and split.
 2. The collector's two outer catches change from "not a cancellation error" to "unless the app is shutting down". So no stray cancellation, from this client or the labeller's AI calls, can stop the server.
 
 The test throws a timeout from a step while the app isn't shutting down. The pass must end as failed while the service keeps running.
@@ -187,7 +205,13 @@ The collector runs one pass per Pacific day: it checks hourly and skips a day it
 
 **Steps report how they ended.**
 - `ICollectorStep.RunAsync` returns a `StepOutcome`: the ending (`Finished`, `NotApproved`, `QuotaRefused`, `QuotaExceeded`, `Misconfigured`, `Transient`, its own failure stop, or `Error`), items due, items done, and refusals.
-- Each step builds it from the run result it already keeps (`TrackingRunResult`, `EnrolmentRunResult`, `ExistenceSweepRunResult`, `LabellingRunResult`), and discovery from its own counts.
+- Each step builds it from its run result. Done counts are already there; due counts and refusals are not, so the run results gain them:
+  - `TrackingRunResult`: readings due (today a local in `TrackingStep.Settle.cs`) and refusals;
+  - `ExistenceSweepRunResult`: checks due (today a local in `ExistenceSweepStep.Channels.cs`) and refusals;
+  - `EnrolmentRunResult`: channels awaiting evaluation, and refusals;
+  - `LabellingRunResult`: videos awaiting labels (it makes no YouTube calls, so no refusals);
+  - discovery reports its own counts.
+- The ending comes from the code table, the more severe stop code winning.
 - A step that throws is recorded as `Error` by the collector.
 - `Misconfigured` stops the rest of the pass.
 
@@ -198,19 +222,23 @@ The collector runs one pass per Pacific day: it checks hourly and skips a day it
 
 The row is written at the start and completed last, the poller's pattern the handoff asks for.
 
-**When a day counts as done.** A pass is finished when every step reached an ending other than `Misconfigured` or `Error`, or when retention refused it. `NotApproved` counts as finished, so the dry day doesn't rerun every hour.
-- On startup and each hour, the collector skips a day with a finished pass.
-- It reruns a day whose last pass is unfinished, at most 3 attempts a day. So a crash, or a key fixed by recreating the container, is recovered the same day, but a persistent error can't loop all day.
+**Reruns.** Each step's ending is looked up in the code table.
+- A step whose ending says "rerun" (or that never ran because an earlier `Misconfigured` stopped the pass, or because the process died) is rerun on the next hourly tick. Steps that reached any other ending are not rerun that day. The order among the steps that do run is unchanged.
+- Each such rerun is one attempt; a day has at most 3. A key fixed by recreating the container is recovered the same day if attempts remain, otherwise the next day.
+- `NotApproved` doesn't rerun, so the dry day doesn't run every hour.
+- **A settled day** is one with no step left to rerun, or with its attempts used up. Setting switches in the runbook wait for a settled day.
+- **A retention refusal** is neither an attempt nor a finished day. The day keeps one refusal row, updated in place with a count and the last reason, so the hourly retries leave one row, not 24. Today's behaviour, trying again next hour, is kept.
+- Q26 reads each step's last ending, and discovery's searches from the day's ledger rows, so a rerun that finds no budget left doesn't undo the first attempt's searches.
 
 Rows follow the ledger's retention.
 
 **Tests:**
-- A restart after a finished pass doesn't run again.
-- A restart after an unfinished pass does, up to 3 attempts.
-- Each ending is recorded.
-- `Misconfigured` stops the later steps.
-- A retention refusal writes a row.
-- A crash mid-pass leaves the row unfinished.
+- A restart after a day whose steps all reached non-rerun endings doesn't run again.
+- A rerun runs only the steps whose endings say rerun, up to 3 attempts.
+- Each code-table row produces its ending, and two stop codes resolve to the more severe.
+- `Misconfigured` stops the later steps, which then rerun.
+- Retention refusals update one row and don't use an attempt.
+- A crash mid-pass leaves the unfinished steps to rerun.
 - The step order is unchanged.
 
 ### 4.3 The own-channel check (Q25)
@@ -358,7 +386,7 @@ The owner:
 
 ### 6.3 Ramp, then the week (owner's go-ahead for each switch)
 
-Each switch is made after that day's pass has finished, then `docker compose up -d api`. The new settings take effect at the next Pacific day.
+Each switch is made once that day is settled, then `docker compose up -d api`. The new settings take effect at the next Pacific day.
 
 1. Set `FP_DERIVED_METRICS_APPROVED=true` and `FP_APPROVAL_REFERENCE` to YouTube's case reference, with day 1's ramp settings (`FP_SEARCH_DAILY_CALLS=10`, `FP_SHARED_DAILY_UNITS=500`).
 2. After day 1, read the report and Google's count. Stop if any point of Q26 failed.
@@ -372,7 +400,7 @@ Each switch is made after that day's pass has finished, then `docker compose up 
   - read Google's count (O5);
   - check that the day's real uploads went out.
   I can do the first and third over SSH and report them in one line.
-- **Miss rules.** Slice 3's settings for partial batches (`FP_VANISH_AFTER_MISSES`, `FP_MIN_HOURS_BETWEEN_MISSES`) are tuned from the measured omission rates. A change is a setting, needs the owner's go-ahead, and is made after a finished pass.
+- **Miss rules.** Slice 3's settings for partial batches (`FP_VANISH_AFTER_MISSES`, `FP_MIN_HOURS_BETWEEN_MISSES`) are tuned from the measured omission rates. A change is a setting, needs the owner's go-ahead, and is made once the day is settled.
 - **Kill switch:** `FP_ENABLED=false`, then `docker compose up -d api`. Stored data stays under its retention rules, so turning off deletes nothing early.
 
 ### 6.5 The week's report (Q31)
