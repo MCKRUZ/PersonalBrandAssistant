@@ -151,7 +151,7 @@ The meter's outcome mapping ends in a catch-all. The codes are strings, so the c
 
 The test throws a timeout from a step while the app isn't shutting down. The pass must end as failed while the service keeps running.
 
-**The key never leaves memory.** *Built differently (2026-12-24, after the security review):* the key travels in Google's `x-goog-api-key` header, not the `key=` query parameter, so no URL that a log, trace or proxy records holds it. That Google accepts the header for the YouTube Data API is **High** confidence, not yet seen live; the own-channel check's first call proves it (section 4.3). The client, its service key and the wrappers' `Inner` are internal, and the HTTP-factory test seam is keyed to the client, so no other code can reach Google past the gate. The client must:
+**The key never leaves memory.** *Built differently (2026-12-24, after the security review):* the key travels in Google's `x-goog-api-key` header, not the `key=` query parameter, so no URL that a log, trace or proxy records holds it. That Google accepts the header for the YouTube Data API is **Verified**: the own-channel check ran on 2026-12-24, every call carried the key only in the header, and Google answered them all (section 4.3). The client, its service key and the wrappers' `Inner` are internal, and the HTTP-factory test seam is keyed to the client, so no other code can reach Google past the gate. The client must:
 - never log a request URL;
 - keep the key out of every error message it builds;
 - not use the app's logged `HttpClient` pipeline.
@@ -293,6 +293,16 @@ It is a test, not app code, so nothing in the running app can reach YouTube outs
 - The uploads walk stops at 8 pages and says so when it does.
 - These count as surprises too: a durations difference of more than one second (one second is the rounding up, shown in the counts for the rounding decision), a duration that won't parse, a failed durations call, and an unused ID that comes back as anything but an omission (the collector reads a missing ID as a vanished video). The malformed-ID case is recorded only, since the collector never sends one.
 - A timeout on one probe is recorded as a surprise and the rest still run. Only a cancellation the caller asked for stops the run.
+
+**Result (run 2026-12-24 on the owner's machine, test passed, no surprises).** The summary stayed in the user temp folder, outside the repository. Its answers, by question:
+1. Every mapped field arrived as expected: yes, for `channels.list`, `playlistItems.list`, `search.list`, `batchGetStats` and `videos.list` (50 of 50 asked returned by both video calls). No likes or comments were hidden.
+2. A malformed ID and a well-formed unused ID are both left out silently by `batchGetStats` and `videos.list`: the call succeeds and returns only the real video. A batch of only unused IDs returns an empty list, not a not-found error. This settles slice 3's **Unverified** item, and it matches the collector, which reads a missing ID as a vanished video.
+3. A made-up playlist ID returns 404 `playlistNotFound`, which the client maps to `NotFound`, as the collector assumes.
+4. The uploads list's count matches the channel's video count: yes, without hitting the page cap.
+5. Durations: `batchGetStats` and `videos.list` agreed exactly on all 50 videos compared, with no rounding difference at all.
+6. Subscriber rounding: not answerable from this channel. Its count has too few digits for YouTube's rounding to show. It stays open for Part B.
+7. Spend: 15 calls in all, 9 shared, 4 `batchGetStats`, 1 search and 1 wrong-key call, inside the plan's cost.
+8. A wrong key returns 400 with reasons `badRequest` and `API_KEY_INVALID`, which the client maps to `Misconfigured`, as built.
 
 ## 5. Part A, step 3: the live-week report
 
@@ -466,13 +476,14 @@ From earlier plans, where they were marked "confirm in slice 6":
 
 | Question | Settled by |
 | --- | --- |
-| Partial-batch pattern; empty list vs not-found error for an all-missing batch | Own-channel check (form of the answer), Part B (rates) |
+| Partial-batch pattern; empty list vs not-found error for an all-missing batch | Own-channel check settled the form (2026-12-24: missing IDs are left out, an all-missing batch is an empty list); Part B (rates) |
 | A deleted video and a private video look the same | Part B |
 | Uploads list not-found for a channel with no public videos | Part B |
 | Discovery yield and how fast formats fill | Part B |
 | Quota at full scale | **Projected** from the week, not measured |
 | Reasoning tokens in the labeller's cost | Part B, ramp day 2 |
-| Duration rounding | Own-channel check |
+| Duration rounding | Own-channel check, settled 2026-12-24: the two calls agree exactly |
+| Subscriber count rounding | Part B (the owner's channel is too small to show it) |
 
 ## 9. Risks
 
