@@ -10,7 +10,7 @@ namespace PBA.Infrastructure.Tests.FormatPredictor;
 public class ResultsOptionsValidationTests
 {
     private static ValidateOptionsResult Validate(FormatPredictorResultsOptions results) =>
-        new FormatPredictorOptionsValidator(new TestHostEnvironment("Development"), TimeZoneInfo.FindSystemTimeZoneById)
+        new FormatPredictorOptionsValidator(new TestHostEnvironment("Development"), TimeZoneInfo.FindSystemTimeZoneById, () => null)
             .Validate(Options.DefaultName, new FormatPredictorOptions { Results = results });
 
     [Fact]

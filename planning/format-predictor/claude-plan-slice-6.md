@@ -110,6 +110,12 @@ Each mapping is a small static function from the SDK's response type to the reco
 
 - **A bad key.** The reason names in the details are **Moderate** confidence: Google has moved where it reports a bad key. The own-channel check makes one call with a deliberately wrong key to see the real answer (section 4.3), and the mapping follows what it sees.
 - **A plain `forbidden`** can be about one resource, so it isn't treated as a bad key; it would otherwise stop the pass every day.
+- **Built wider than the table (2026-12-24):**
+  - A 429 is `RateLimited` whatever its reason, and a 401 is `Misconfigured`. Splitting either would only send more calls.
+  - Any `API_KEY_*` detail reason counts as a bad key (IP, referrer and app blocks too), as do `CONSUMER_SUSPENDED`, `CONSUMER_INVALID` and `BILLING_DISABLED`.
+  - An answer the SDK can't read (a status below 400, or a body that won't parse) is `Transient`.
+  - A video or channel that Google returned without a field its record needs fails the call as `Upstream`. It is never left out, which would read as omitted and count toward vanishing, and never given a default such as 0 views or "not for kids". The splitter then isolates it as one failed ID.
+  - The detail text holds only the method, the status and a short reason name, never Google's message or body, because a key error can echo the key.
 - **Why `Transient` is new.** Splitting exists to isolate one bad ID in a batch that Google rejected as invalid. Splitting on a timeout or a server error does nothing useful. When Google hangs, one 50-ID batch could cost about 198 calls, each waiting for its timeout.
 - **Timeout.** The client sets an explicit 30-second timeout, not the SDK's default.
 
@@ -145,7 +151,7 @@ The meter's outcome mapping ends in a catch-all. The codes are strings, so the c
 
 The test throws a timeout from a step while the app isn't shutting down. The pass must end as failed while the service keeps running.
 
-**The key never leaves memory.** The API key travels in the request's query string. The client must:
+**The key never leaves memory.** *Built differently (2026-12-24, after the security review):* the key travels in Google's `x-goog-api-key` header, not the `key=` query parameter, so no URL that a log, trace or proxy records holds it. That Google accepts the header for the YouTube Data API is **High** confidence, not yet seen live; the own-channel check's first call proves it (section 4.3). The client, its service key and the wrappers' `Inner` are internal, and the HTTP-factory test seam is keyed to the client, so no other code can reach Google past the gate. The client must:
 - never log a request URL;
 - keep the key out of every error message it builds;
 - not use the app's logged `HttpClient` pipeline.
