@@ -58,7 +58,8 @@ All proposals, with defaults. The owner can accept them all or change any.
 - **Q37. Sizes and the scoring point are fixed in advance** (section 7, 5.3). Freeze at 600 finished training channels. Test enrolment closes when every format's slots are full at the slot count in force at the freeze, or 280 days after the freeze, whichever comes first; scoring happens 85 days after that close. Fewer than 400 scored channels is "not enough data". With the 2,000-channel cohort, that tests on up to 1,400 channels, fewer after missing results. Splitting the same 2,000 as 600 to train and 1,400 to test finds a real effect more often than 1,000 and 1,000: at the 99% range (Q40), 41% against 32% of the time for a moderate effect, 86% against 75% for a strong one (section 7, about 2 points of noise each). The alternative, 1,000 and 1,000, trains a better model but tests it on fewer channels, and finds less.
 - **Q38. One freeze, one verdict.** The handoff asks for one test, and the 600 + 1,400 split uses the whole planned cohort, so a second freeze would have no new channels. There is one freeze per data source. If the verdict is "not enough data" or "B1 stays", B1 stays in use; testing again needs more slots, more months and a new plan, which is the owner's decision. Revision 3 allowed up to three freezes with stricter ranges; review round 3 found that design kept breaking (when to refreeze, which model is in use after a later verdict, how the error budget holds), so it is gone.
 - **Q39. A0 doesn't replace B1.** If A0 beats B1 but A doesn't beat A0, the page reports it and B1 stays the "should I start this?" model. The alternative is to use A0: slightly better odds, but a model the spec didn't ask for, won on how it pools formats.
-- **Q40. The ship range is 99%, not the spec's 95%.** *This makes the spec's rule stricter.* In the prototype (section 7), with nothing real to find and the planned 600/1,400 split, Q35's rule at a 95% range still ships Model A 4.4% of the time, against the 2.5% such a range should allow; the prototype shows the range comes out too narrow here but not why. At a 99% range (0.5% in each tail) it ships 1.9% of the time. The price: a moderate real effect is found 41% of the time instead of 60%, a strong one 86% instead of 93%. The level was chosen by a rule written down before the run: the least strict level that brings no-effect false wins to 2.5% or below. Q36's comparisons for Model B use the same level.
+- **Q40. The ship range is 99%, not the spec's 95%.** *This makes the spec's rule stricter.* In the prototype (section 7), with nothing real to find and the planned 600/1,400 split, Q35's rule at a 95% range still ships Model A 4.4% of the time, against the 2.5% such a range should allow; the prototype shows the range comes out too narrow here but not why. At a 99% range (0.5% in each tail) it ships 1.9% of the time. The price: a moderate real effect is found 41% of the time instead of 60%, a strong one 86% instead of 93%. The level was chosen by a rule written down while the run was going, before any result was seen: the least strict level that brings no-effect false wins to 2.5% or below. Q36's comparisons for Model B use the same level.
+- **Q41. The label gate is 80%.** The freeze waits until at least 80% of the training channels that posted early have at least one story-type label from a labeller version that passed its hand check. Below that, story type would be mostly averages. The alternative, a lower bar, freezes sooner on a weaker story-type feature.
 - **Q11 (open since slice 3). The day-7 tolerance.** Built with the default: on time from 7 to 8 days, late from 8 to 9, missing past 9. Model B is its first user, so it needs the owner's yes now. Model B counts a late day-7 reading as known, as day 14 does.
 
 ## 3. What each model may see
@@ -70,7 +71,7 @@ Each model predicts for a channel at a fixed moment after enrolment, its **as-of
 **A feature record is written for every enrolled channel when its as-of time passes**, whatever its status. A channel that vanished before then still gets one, from what we keep; spec section 5 counts it as an outcome. The record is the only thing training and prediction ever read, so a feature can't change after its as-of time.
 
 - The record waits 7 days for its early videos' labels and reads only labels written by the end of that wait (`LabelledAt`). The same wait applies to every channel. A record written later, after an outage, reads by the same cut-off, so it comes out the same, and it is marked late.
-- It stores each value as read, **with missing values left missing**, and the labeller version of each label. Filling the gaps needs training averages, which exist only at a freeze, so the freeze does it (3.2).
+- It stores each value as read, **with missing values left missing**, and the labeller version of each label. Filling the gaps needs training averages, which exist only once the models freeze, so the freeze does it (3.2).
 - `ModellingStep` (5.1) writes records each day. It reads only channel facts fixed at enrolment, videos published by the as-of time, day-7 rows due by then, and labels written by the end of the wait.
 
 ### 3.2 Features
@@ -78,10 +79,10 @@ Each model predicts for a channel at a fixed moment after enrolment, its **as-of
 | Feature | Model | Read from, at the as-of time | For a channel that vanished | Why it is allowed |
 | --- | --- | --- | --- | --- |
 | Search format | B1, A0, A, B | `CohortChannel.StratumFormatId` | Kept | B1's own grouping (Q16) |
-| Pace at enrolment (uploads a week) | A, B | `CohortChannel.UploadsPerWeekAtEnrolment` | Kept | Counted before enrolment (Q34), so not driven by the outcome. Discovery finds channels through a video search, so an enrolled channel has at least one upload, and slice 4's pace spreads its uploads over at least 2 weeks. |
+| Pace at enrolment (uploads a week) | A, B | `CohortChannel.UploadsPerWeekAtEnrolment` | Kept | Counted before enrolment (Q34), so not driven by the outcome. Discovery finds channels through a video search, so an enrolled channel is expected to have at least one upload; one with none (rare: its videos went private before enrolment) gets pace 0. `EnrolmentRules.UploadsPerWeek` spreads uploads over at least 2 weeks. |
 | Uploads seen at enrolment | A, B | `CohortChannel.UploadsSeenAtEnrolment` | Kept | Fixed at enrolment |
 | Channel age at enrolment | A, B | `CohortChannel.AgeAtEnrolmentDays` | Kept | Fixed at enrolment |
-| Shorts share of early videos | A, B | `CohortVideo.LikelyShort` of at most 3 window videos published by day 21. Publish time comes from `VideoSettler.PublishBasis`, worked out from `SettleBy` and the settings in force when the snapshot is written; it outlives the metadata, and the snapshot stores it, so a later settings change can't move it. | Kept | Derived from duration (Q33) |
+| Shorts share of early videos | A, B | `CohortVideo.LikelyShort` of at most 3 window videos published by day 21. Publish time comes from `VideoSettler.PublishBasis`, worked out from `SettleBy` and the settings in force when the snapshot is written; it outlives the metadata. The snapshot stores which videos were counted, not their publish times, so a later settings change can't change the record. | Kept | Derived from duration (Q33) |
 | Story-type mix of early videos | A, B | `VideoLabel.StoryType` of the same videos, labelled by the end of the 7-day wait, with its labeller version | Videos that vanished before labelling have no label | Our label; needs Q29 and Q30. Only labels from the labeller versions the freeze accepted are used; any other label is treated as missing (5.1). |
 | Early videos reaching 1,000 and 10,000 views at day 7 | B | `CohortVideoOutcome` day-7 `ReachedLevel1` and `ReachedLevel2` of the same videos, rows whose deadline (`DueAt`) is by the as-of time | Kept; written as missing if never read | Our derived flag; no view count is stored or read |
 
@@ -106,8 +107,8 @@ Each model predicts for a channel at a fixed moment after enrolment, its **as-of
 
 All are derived metrics and carry `Source`.
 
-- **`ModelFeatureSnapshot`**: channel, model (A or B), as-of time, written at, whether it was written late, and the feature values as JSON: each early video's publish time, Shorts flag, story-type label with its labeller version, and day-7 flags, with missing values marked missing. Never a title, a YouTube metadata field or a view count.
-- **`FormatModelFreeze`**: frozen at (the split time), the outcome settings in force (JSON plus a hash), the range level it must clear, the labeller versions it accepted, the slot count per format in force, and the scoring plan: the latest test close (`TestCloseBy`, freeze + 280 days) and the grace period (7 days). One row per source.
+- **`ModelFeatureSnapshot`**: channel, model (A or B), as-of time, written at, whether it was written late, and the feature values as JSON: each counted early video's internal row ID, Shorts flag, story-type label with its labeller version, and day-7 flags, with missing values marked missing. Never a title, a YouTube metadata field or a view count.
+- **`FormatModelFreeze`**: frozen at (the split time), the outcome settings in force (JSON plus a hash), the range level it must clear, the labeller versions it accepted, the list of formats and the slot count per format in force, and the scoring plan: the latest test close (`TestCloseBy`, freeze + 280 days) and the grace period (7 days). One row per source.
 - **`FormatModelVersion`**: freeze, kind (`B1`, `A0`, `A`, `B`), level, training channels and successes, feature-set version, seed, penalty, the fitted figures, the imputation averages, and for A the section 6 plan table with its ranges, as JSON. They never leave the database.
 - **`FormatPrediction`**: version, channel, the snapshot it used, `PredictedAt` (database clock, `now()`), probability.
 - **`FormatModelVerdict`**: freeze, the moment test enrolment closed and why (slots full or `TestCloseBy`), scored at, the verdict for each model, Brier scores, gains and calibration with their ranges, the counts, and the outcome-settings hash used.
@@ -137,16 +138,16 @@ Without approval nothing freezes, so these rules never act on live data. Logs ne
 
 It freezes B1, A0, A and B at each level when all of these hold:
 1. 600 channels have a training result at 10,000 views (3.3), each with an A and a B snapshot, all in the current view-count epoch, with at least 20 successes among them;
-2. **enough of the training channels' labels come from a labeller version that has passed its hand check** (Q30): at least 80% of the early-video labels the training snapshots read, a default the owner can change. A passed version is read from `LabellerVersionRecord.CheckGate`, which is kept after the check samples expire;
+2. **enough training channels have a usable label** (Q30): of the training channels with at least one early video, at least 80% have at least one label from a labeller version that has passed its hand check (Q41). No usable label at all means blocked. A passed version is read from `LabellerVersionRecord.CheckGate`, which is kept after the check samples expire;
 3. no freeze exists yet for this source (Q38).
 
 **The accepted versions are fixed at the freeze.** The freeze row stores the set of labeller versions that had passed at that moment. Training and every later test prediction use only labels from that set; any other label, including one from a version created or passed after the freeze, is treated as missing and imputed. So a later change to `CheckGate` can't change a frozen model or its predictions, and a prediction can be repeated exactly. The page counts the labels left out.
 
 Fixture rows are exempt from gate 2, as `LabelledViewBuilder` already does (the gate reads `NotOnRealData` for synthetic data); live rows never are.
 
-If 1 holds and 2 doesn't, it ends `Blocked` and the page shows the share of usable labels against the 80% needed. Without labelling (Q29 no) the gate never opens, and slice 7 is re-planned, as Q29 says.
+If 1 holds and 2 doesn't, it ends `Blocked` and the page shows the share of training channels with a usable label against the 80% needed. Without labelling (Q29 no) the gate never opens, and slice 7 is re-planned, as Q29 says.
 
-**The split is fixed by the freeze time T.** Training channels are those whose result was due by T. Test channels are those whose result is due after T. No channel can be in both. Every test channel's records were written at its own as-of time, before or after T, and every prediction is saved before its result is due. The capped cohort doesn't starve the test: channels enrolled in the 78 days before T are all test channels.
+**The split is fixed by the freeze time T.** Training channels are those whose result was due by T. Test channels are those whose result is due after T and that meet 5.3's test conditions (enrolled by the close, in a frozen format, within its frozen slot count). No channel can be in both. Every test channel's records were written at its own as-of time, before or after T, and every prediction is saved before its result is due. The capped cohort doesn't starve the test: channels enrolled in the 78 days before T are all test channels.
 
 **Format mix.** Each format has 50 slots, claimed for good (slice 5, Q23). Formats that fill fast land mostly in training and slow ones mostly in test. The page shows each format's training and test counts. The prototype draws formats evenly over time, so section 7's figures don't include this.
 
@@ -156,7 +157,7 @@ At the freeze, and each day after, every frozen model saves one prediction for e
 
 ### 5.3 Scoring, once
 
-**Test enrolment closes** at the first moment every format has reached the slot count stored in the freeze row, or at `TestCloseBy` (freeze + 280 days), whichever comes first. Slots are claimed for good (slice 5, Q23), so "full" can't revert. Raising the slot setting later adds channels to the study but not to this test, and doesn't delay the close. The test channels are those whose result is due after the freeze and who enrolled by the close.
+**Test enrolment closes** at the first moment every format has reached the slot count stored in the freeze row, or at `TestCloseBy` (freeze + 280 days), whichever comes first. Slots are claimed for good (slice 5, Q23), so "full" can't revert. The freeze row also stores the list of formats; a format added later is not part of this test and doesn't delay the close. **A test channel** is one whose result is due after the freeze, that enrolled by the close, in a frozen format, and among the first N to enrol in its format, where N is the frozen slot count. So raising the slot setting later adds channels to the study but never to this test.
 
 **It scores once**, 85 days after the close: the last test channel's result falls due 78 days after it enrolled, and 7 more days let late readings arrive. A test channel whose result is still `Overdue` or running then counts as a missing result: left out of the headline and counted, and a failure in the worst case. Every input to this moment is fixed in the freeze row or in enrolment times, so no one picks it, and it is never later than a year after the freeze.
 
@@ -187,7 +188,7 @@ A freeze trains within one view-count epoch. Test channels whose result crosses 
 A **Models** section on the results page, under the format table:
 - **The freeze:** waiting for N more finished channels; blocked, and by which gate; frozen on a date, X of its test channels finished; or its verdict sentence. It shows the training and test counts per format.
 - **For a scored freeze:** a table per level with model, channels, Brier score with range, each gain with its range, and calibration. The Shorts, long and worst-case splits sit under it. Every figure is marked as ours.
-- **When Model A is in use:** the "should I start this?" table shows, for each format, A's chance of success for a brand-new channel posting long videos and for one posting Shorts. The row describes a channel as the cohort first sees one: 1 upload, age 0 and the pace slice 4's formula gives for that (1 upload spread over 2 weeks, 0.5 a week), worked out by the same function rather than typed in. The model learned pace from before enrolment, so it can't say what a planned pace would do. Story types are weighted by the training channels' mix. The table shows how many training channels sit near that row (at most 3 uploads and at most 14 days old at enrolment), and says the figures are an extrapolation if fewer than 30 do. Each chance comes with a 90% range from 200 refits on resampled training channels, made at the freeze and stored with the version, and the format's training count. AI feasibility and work per video sit beside it, never blended in. Otherwise the page keeps slice 5's B1 table and says "B1 in use".
+- **When Model A is in use:** the "should I start this?" table shows, for each format, A's chance of success for a brand-new channel posting long videos and for one posting Shorts. The row describes a channel as the cohort first sees one: 1 upload, age 0 and the pace `EnrolmentRules.UploadsPerWeek` gives for that (1 upload spread over 2 weeks, 0.5 a week), worked out by the same function rather than typed in. The model learned pace from before enrolment, so it can't say what a planned pace would do. Story types are weighted by the training channels' mix. The table shows how many training channels sit near that row (at most 3 uploads and at most 14 days old at enrolment), and says the figures are an extrapolation if fewer than 30 do. Each chance comes with a 90% range from 200 refits on resampled training channels, made at the freeze and stored with the version, and the format's training count. AI feasibility and work per video sit beside it, never blended in. Otherwise the page keeps slice 5's B1 table and says "B1 in use".
 - The left-out features and why (Q32).
 
 `GET /api/format-predictor/models` serves it (MediatR query, as slice 5's results).
@@ -214,7 +215,7 @@ A clickable mockup of the section, with sample data and labelled as a mockup, go
 | Features matter, moderate | 1,000 | 60% | 7% | 62% | 57% |
 | Features matter, strong | 1,000 | 89% | 7% | 88% | 88% |
 
-**Revision 4's run** matches the plan: no made-for-kids; the Shorts share read from 0 to 3 early videos; story types relabelled at random 15% of the time (about 13% wrong, under the hand check's 15%); channels with no early video imputed; every channel has a pace, as every enrolled channel has at least one upload; uploads seen and age as features with no effect; the overall rate held at 10% in every world; the penalty folded in enrolment order. 2,000 bootstrap resamples. "Ships" is Q35's rule, A beats B1 and A0, recorded at three range levels in the same runs.
+**Revision 4's run** matches the plan: no made-for-kids; the Shorts share read from 0 to 3 early videos; story types relabelled at random 15% of the time (about 13% wrong, under the hand check's 15%); channels with no early video imputed; every channel has a pace, as nearly every enrolled channel has at least one upload; uploads seen and age as features with no effect; the overall rate held at 10% in every world; the penalty folded in enrolment order. 2,000 bootstrap resamples. "Ships" is Q35's rule, A beats B1 and A0, recorded at three range levels in the same runs.
 
 | World | Train | Test | Runs | 95% range | 98% range | 99% range |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -232,7 +233,7 @@ What the runs show:
 - **The test is weak for a moderate effect.** At the 99% range and the whole planned cohort (600 to train, 1,400 to test), a moderate real effect is found about 4 times in 10 and a strong one about 9 times in 10. Three early videos, label errors and imputation blur the features, and a 10% success rate leaves few successes to learn from.
 - **Test channels matter more than training channels.** For the same 2,000, 600/1,400 beats 1,000/1,000 at every level. Hence Q37: train on 600 and test on every channel the cohort gives.
 - **Resampling whole formats** instead of channels gave figures within 4 points of each other in every row of revision 2's run, so ranges resample channels.
-- **Earlier runs are superseded.** Revision 2's run let the planted effects raise the overall rate to 13 to 15%, which overstated power. Revision 3's run gave 30% of channels no pace, which no enrolled channel lacks, and understated it (moderate 39% at a 95% range).
+- **Earlier runs are superseded.** Revision 2's run let the planted effects raise the overall rate to 13 to 15%, which overstated power. Revision 3's run gave 30% of channels no pace, far more than the cohort can have, and understated it (moderate 39% at a 95% range).
 - **Model B was not simulated.** Early views likely predict the 14-day result strongly, so B probably needs fewer channels than A. That is a guess (**Low** confidence); the planted tests only prove that B's code finds a planted effect.
 - **What the prototype leaves out:** formats filling at different speeds, so training and test differ in format mix (5.1); a test set smaller than 1,400 after missing results.
 
@@ -256,21 +257,21 @@ Other tests:
 - A snapshot ignores rows written after its as-of time, and is written for a vanished channel.
 - Every new row rejects an update; a prediction can't be saved at or after its due time, for a training channel, or twice.
 - The split puts no channel in both sets, and channels enrolled just before the freeze are test channels.
-- Test enrolment closes when the frozen slot count fills, or at `TestCloseBy`; raising the slot setting after the freeze neither adds test channels nor delays the close; scoring happens 85 days after the close, and an `Overdue` channel then counts as missing.
+- Test enrolment closes when the frozen slot count fills, or at `TestCloseBy`; raising the slot setting after the freeze neither adds test channels nor delays the close; a channel beyond its format's frozen slot count, or in a format added after the freeze, is not a test channel; scoring happens 85 days after the close, and an `Overdue` channel then counts as missing.
 - The scored channels use the freeze's own settings; a later settings change leaves a stored verdict unchanged.
 - A second freeze for the same source never happens.
 - A gain whose 95% range clears zero but whose 99% range doesn't is not a ship (Q40).
-- The freeze is blocked below 80% usable labels; a label from a version outside the freeze's accepted set is treated as missing, including one that passes after the freeze, and a test prediction is the same whenever it is made; fixture rows are exempt.
+- The freeze is blocked when fewer than 80% of the training channels that posted early have a usable label, and when there are no labels at all; a label from a version outside the freeze's accepted set is treated as missing, including one that passes after the freeze, and a test prediction is the same whenever it is made; fixture rows are exempt.
 - A snapshot written late, after an outage, reads the same labels as one written on time.
 - Each verdict produces its sentence, including "did not beat B1" and "not enough data, B1 stays in use".
-- The owner table's row uses slice 4's pace function, and the page warns when fewer than 30 training channels sit near it.
+- The owner table's row uses `EnrolmentRules.UploadsPerWeek`, and the page warns when fewer than 30 training channels sit near it.
 - Fits are the same for the same records and seed; a level with too few successes gets no model.
 - Retention deletes snapshots and predictions with their channel and a freeze's rows with it, on Postgres.
 
 ## 9. Files
 
 - **Domain:** `ModelFeatureSnapshot`, `FormatModelFreeze`, `FormatModelVersion`, `FormatPrediction`, `FormatModelVerdict`, `FormatVerdictChannel`, `FormatModelKind`, `ModelVerdictKind`.
-- **Application:** `Features/FormatPredictor/Models/` with `SnapshotWriter`, `PenalisedLogistic`, `ModelTrainer`, `FreezeRule`, `PredictionWriter`, `FreezeScorer`, `ShipRule`, `GetFormatPredictorModels` and its DTOs.
+- **Application:** `Features/FormatPredictor/Models/` with `SnapshotWriter`, `PenalisedLogistic`, `ModelTrainer`, `FreezeRule`, `PredictionWriter`, `FreezeScorer`, `ShipRule`, `GetFormatPredictorModels` and its DTOs; `EnrolmentRules.UploadsPerWeek`, now private, made callable for the owner table's row.
 - **Infrastructure:** `ModellingStep` and its registration; EF configurations; the update check; `RetentionRegistry` entries; migration `AddFormatPredictorModels` and `scripts/migrate-add-format-predictor-models.sql`, with the triggers.
 - **Api:** the `/models` endpoint. **Web:** the Models section of the results page.
 - **Planning:** the prototype in `planning/format-predictor/prototypes/`.
@@ -279,7 +280,7 @@ Other tests:
 
 1. **The test may be too small to see a real effect.** Even with the whole planned cohort and the 99% range, a moderate real effect is found about 4 times in 10, a strong one about 9 times in 10 (section 7). A "B1 stays" verdict doesn't prove the features don't matter, and the page says so whenever A loses.
 2. **Labelling may never run** (Q29). Then the freeze stays blocked and slice 7 is re-planned without story type.
-3. **Ship rules stricter than the spec** (Q35, Q36, and the range level in section 7). A false "Model A works" is less likely, a true one slower to show.
+3. **Ship rules stricter than the spec** (Q35, Q36, Q40). A false "Model A works" is less likely, a true one slower to show.
 4. **Channels enrolled before slice 7 runs never get feature records** (3.1), so slice 7 should be deployed first.
 5. **Q33 departs from "known before posting".** A channel's early videos stand in for its plan; a slow poster's second video may follow its first one's views.
 6. **Older code:** the new endpoint, like the others, has no sign-in or rate limit. The host is on the owner's private network.
