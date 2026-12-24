@@ -32,7 +32,7 @@ public sealed partial class ExistenceSweepStep
         foreach (var chunk in ordered.Chunk(ItemsPerCall))
         {
             var (found, code) = await ReadChannelsAsync([.. chunk.Select(c => c.ChannelId)], ct);
-            if (SplittingBatchCaller.IsStop(code))
+            if (PublicChannelErrorCodes.EndsStep(code))
             {
                 s.SharedStop = code;
                 logger.LogWarning("Existence sweep Shared work stopped by {Code}", code);

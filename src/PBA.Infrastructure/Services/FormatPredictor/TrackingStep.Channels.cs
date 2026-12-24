@@ -26,7 +26,7 @@ public sealed partial class TrackingStep
         foreach (var chunk in ordered.Chunk(VideosPerCall))
         {
             var (found, code) = await ReadChannelsAsync([.. chunk.Select(c => c.ChannelId)], ct);
-            if (StoppedShared(run, SplittingBatchCaller.IsStop(code) ? code : null))
+            if (StoppedShared(run, PublicChannelErrorCodes.EndsStep(code) ? code : null))
             {
                 return;
             }

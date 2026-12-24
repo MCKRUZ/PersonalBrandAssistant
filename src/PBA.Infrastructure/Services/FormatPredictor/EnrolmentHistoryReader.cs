@@ -22,7 +22,7 @@ public sealed class EnrolmentHistoryReader(IPublicChannelDataSource dataSource)
             if (!page.IsSuccess)
             {
                 var code = PublicChannelErrorCodes.CodeOf(page);
-                return IsStop(code)
+                return PublicChannelErrorCodes.EndsStep(code)
                     ? new UploadHistory(null, 0, false, code)
                     : throw new UploadHistoryUnavailableException(code);
             }
@@ -40,8 +40,4 @@ public sealed class EnrolmentHistoryReader(IPublicChannelDataSource dataSource)
 
         return new UploadHistory(first, count, token is null, null);
     }
-
-    // Stops are not attempts: a refusal says nothing about the channel in hand.
-    public static bool IsStop(string? code) => code is PublicChannelErrorCodes.QuotaRefused
-        or PublicChannelErrorCodes.QuotaExceeded or PublicChannelErrorCodes.RateLimited or PublicChannelErrorCodes.NotApproved;
 }

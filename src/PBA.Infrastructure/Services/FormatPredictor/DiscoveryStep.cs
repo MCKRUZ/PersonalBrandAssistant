@@ -95,8 +95,7 @@ public sealed class DiscoveryStep(
         if (!result.IsSuccess)
         {
             var code = PublicChannelErrorCodes.CodeOf(result);
-            if (code is PublicChannelErrorCodes.QuotaRefused or PublicChannelErrorCodes.QuotaExceeded
-                or PublicChannelErrorCodes.RateLimited or PublicChannelErrorCodes.NotApproved)
+            if (PublicChannelErrorCodes.EndsStep(code))
             {
                 logger.LogWarning("Discovery stopped for this pass: search returned {Code}", code);
                 return false;

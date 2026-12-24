@@ -83,7 +83,8 @@ public sealed class EnrolmentEvaluator(
         if (!result.IsSuccess)
         {
             var code = PublicChannelErrorCodes.CodeOf(result);
-            if (EnrolmentHistoryReader.IsStop(code))
+            // Stops are not attempts: a refusal or an outage says nothing about the channel in hand.
+            if (PublicChannelErrorCodes.EndsStep(code))
             {
                 return code;
             }

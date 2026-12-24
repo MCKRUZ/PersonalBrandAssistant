@@ -91,11 +91,12 @@ public sealed class MeteredPublicChannelDataSource(
         return result;
     }
 
-    // RateLimited is Failed, not QuotaExceeded: the call failed but the bucket stays open.
+    // RateLimited is its own outcome, not QuotaExceeded: the call failed but the bucket stays open.
     private static QuotaCallOutcome OutcomeOf(Result result) => PublicChannelErrorCodes.CodeOf(result) switch
     {
         null => QuotaCallOutcome.Succeeded,
         PublicChannelErrorCodes.QuotaExceeded => QuotaCallOutcome.QuotaExceeded,
+        PublicChannelErrorCodes.RateLimited => QuotaCallOutcome.RateLimited,
         _ => QuotaCallOutcome.Failed,
     };
 }

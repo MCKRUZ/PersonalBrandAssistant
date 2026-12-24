@@ -124,16 +124,17 @@ The meter's outcome mapping ends in a catch-all. The codes are strings, so the c
 
 | Code | Category | Step ending | Rerun that step today? | Fails the day? |
 | --- | --- | --- | --- | --- |
-| `Misconfigured` | `Stop` (the whole pass) | `Misconfigured`, and later steps don't run | Yes, within the attempt cap | Yes |
-| `QuotaExceeded` | `Stop` (that bucket) | `QuotaExceeded` | No: Google closed the bucket | Yes (Q26 point 2) |
-| `NotApproved` | `Stop` (the whole pass) | `NotApproved` | No | Yes on a measured day; expected on the dry day |
-| `Transient` | `RetryThenStopStep` | `Transient` | Yes, within the attempt cap | Only if it is a deadline step's last ending |
-| `RateLimited` | `RetryThenStopStep` | `RateLimited` | Yes, within the attempt cap | Only if it is a deadline step's last ending |
+| `Misconfigured` | `StopPass` | `Misconfigured`, and later steps don't run | Yes, within the attempt cap | Yes |
+| `QuotaExceeded` | `StopStep` (that bucket) | `QuotaExceeded` | No: Google closed the bucket | Yes (Q26 point 2) |
+| `NotApproved` | `StopStep` | `NotApproved` | No | Yes on a measured day; expected on the dry day |
+| `Transient` | `StopStep`, after one retry by the `RetryTransient` wrapper | `Transient` | Yes, within the attempt cap | Only if it is a deadline step's last ending |
+| `RateLimited` | `StopStep`, no immediate retry, as built | `RateLimited` | Yes, within the attempt cap | Only if it is a deadline step's last ending |
 | `QuotaRefused` | `StopStep` | `QuotaRefused` | No: our budget is spent | For tracking, the sweep, or discovery with no search; not for enrolment |
 | `RetentionUnhealthy` | `Refuse` (before any step) | none | Yes, every hour, and not counted as an attempt | Only if no attempt ran all day (Q26 point 3) |
 | `NotFound` | `NotFound` (one item) | none: the item is handled as missing, as built | n/a | No |
 | `Upstream` | `RetryThenSplit` (one batch) | none: the step goes on | n/a | No |
 
+- **Built differently from revision 4 (2026-12-24):** `NotApproved` stops each step, not the pass, so every step records its own ending, as built. `RateLimited` keeps today's behaviour of stopping at once; the hourly rerun is its retry. `Transient` is retried once in one place, a `RetryTransient` wrapper between the gate and the meter (`ApprovalGated(RetryTransient(Metered(YouTubePublic)))`), so every try is metered and no consumer retries on its own.
 - **The order of the rows is their severity.** A step that records two stop codes, as tracking and the sweep do (`StatsStopCode` and `SharedStopCode`), takes the more severe one, the higher row, as its ending.
 - A step that throws ends `Error`, which reruns within the cap and fails the day if it is a deadline step's last ending.
 - The test runs every row through every consumer: discovery, enrolment, the splitter, tracking, the sweep and the meter. It also checks that every code in the known list has a row, so a missed consumer or a code added later fails it.
