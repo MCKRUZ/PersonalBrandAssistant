@@ -57,7 +57,8 @@ public static partial class DependencyInjection
         services.AddScoped<EnrolmentHistoryReader>();
         services.AddScoped<EnrolmentEvaluator>();
         services.AddScoped<ICollectorStep>(sp => sp.GetRequiredService<EnrolmentEvaluator>());
-        services.AddSingleton<FixtureVideoLabeller>();
+        // Keyed, so a test can give fixture runs a labeller with a known answer; production always uses this one.
+        services.AddKeyedSingleton<IVideoLabeller, FixtureVideoLabeller>(LabellingStep.FixtureModel);
         services.AddScoped<LlmVideoLabeller>();
         services.AddScoped<LabellingStep>();
         services.AddScoped<ICollectorStep>(sp => sp.GetRequiredService<LabellingStep>());
