@@ -83,6 +83,9 @@ public class ModellingRunnerTests
         var screen = await Screen(db, s with { Now = TestEnrolled.AddDays(90) });
         Assert.Equal("Scored", screen.Stage);
         Assert.NotNull(screen.Verdict);
+        // Every model figure is visibly ours, not YouTube's (plan 1).
+        Assert.Equal(("ours", "ours"), (screen.Source, screen.Verdict!.Source));
+        Assert.All(screen.Owner?.Rows ?? [], r => Assert.Equal("ours", r.Source));
         Assert.Equal(20, screen.Freeze!.TestChannels);
         Assert.True(screen.Freeze.Closed);
     }
