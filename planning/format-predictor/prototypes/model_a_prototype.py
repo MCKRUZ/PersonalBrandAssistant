@@ -2,26 +2,35 @@
 
 Synthetic only, no collected data. 40 formats, an overall rate of 10%, channels in enrolment
 order: the earlier block trains, the later block is held out.
-Data as the plan reads it (revision 3): the Shorts share from 0 to 3 early videos, story types
-with a 15% relabelling rate (about 13% wrong, under the hand check's 15%), channels with no early video given their format's training average,
-30% of channels with no pace history, uploads seen and age as features with no
-effect, no made-for-kids. The intercept is set so the overall rate stays 10% in every world.
+Data as the plan reads it (revision 4): the Shorts share from 0 to 3 early videos; story types
+with a 15% relabelling rate (about 13% wrong, under the hand check's 15%); channels with no
+early video given their format's training average, or the overall average when the format has
+no training channel; every channel has a pace, because discovery finds channels through a video;
+uploads seen and age as features with no effect; no made-for-kids.
+The intercept is set so the overall rate stays 10% in every world.
 B1: beta-binomial per format, posterior mean averaged over a (mu, M) grid with the M^(-3/2)
 prior, as slice 5's B1 does. A0: L2 logistic on format alone. A: the same plus the features.
-Penalty by 5-fold CV, 2,000 bootstrap resamples. Ships = Q35's rule: A beats B1 and A beats A0, each with the 95% channel
-bootstrap range of the mean paired Brier gain above zero.
-The revision 1 figures in the plan came from this file's first version (commit a78c924).
-Run: python -I -W ignore model_a_prototype.py 100   (100 runs per row, about 20 minutes)
+Penalty by 5-fold cross-validation in enrolment order, 2,000 channel bootstrap resamples.
+Ships = Q35's rule: A beats B1 and A beats A0, each with the bootstrap range of the mean paired
+Brier gain above zero. Every run records the verdict at three range levels (one-sided 2.5%,
+1% and 0.5% in each tail), so the level can be chosen without a rerun.
+Earlier figures in the plan came from this file's earlier versions (commits a78c924, 30a3eb4,
+1a61b42).
+Run: python -I -W ignore model_a_prototype.py 1000 400   (no-effect runs, other runs per row)
 """
 import os
 import sys
+import time
 
 os.environ.setdefault("OMP_NUM_THREADS", "2")
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "2")
+os.environ.setdefault("MKL_NUM_THREADS", "2")
 import numpy as np
-from scipy.special import betaln, expit, logit
+from scipy.special import betaln, expit
 
 FORMATS = 40
 STORY_TYPES = 7
+TAILS = (0.025, 0.01, 0.005)
 
 
 def make_world(rng, n, base, format_sd, beta, label_error=0.15):
@@ -30,11 +39,9 @@ def make_world(rng, n, base, format_sd, beta, label_error=0.15):
     fmt_eff = rng.normal(0, format_sd, FORMATS)
     short_lean = rng.uniform(0, 1, n)
     pace = rng.normal(0, 1, n)
-    no_history = rng.uniform(0, 1, n) < 0.3
     story = rng.integers(0, STORY_TYPES, n)
     story_eff = rng.normal(0, beta["story_sd"], STORY_TYPES)
-    rest = (fmt_eff[fmt] + beta["shorts"] * (short_lean - 0.5) * 2
-            + beta["pace"] * np.where(no_history, 0.0, pace) + story_eff[story])
+    rest = fmt_eff[fmt] + beta["shorts"] * (short_lean - 0.5) * 2 + beta["pace"] * pace + story_eff[story]
     y = rng.uniform(0, 1, n) < expit(centred_intercept(rest, base) + rest)
     early = np.minimum(rng.poisson(1.8, n), 3)
     shorts_seen = rng.binomial(early, short_lean)
@@ -45,10 +52,9 @@ def make_world(rng, n, base, format_sd, beta, label_error=0.15):
             seen = story[i] if rng.uniform() > label_error else rng.integers(0, STORY_TYPES)
             mix[i, seen] += 1.0 / early[i]
     mix[early == 0] = np.nan
-    pace_seen = np.where(no_history, 0.0, pace)
-    uploads_seen = np.log1p(rng.poisson(3, n))
+    uploads_seen = np.log1p(1 + rng.poisson(3, n))
     age = np.log1p(rng.integers(0, 90, n))
-    x = np.column_stack([share, pace_seen, no_history.astype(float), uploads_seen, age, mix[:, 1:]])
+    x = np.column_stack([share, pace, uploads_seen, age, mix[:, 1:]])
     return fmt, x, y.astype(float)
 
 
@@ -62,7 +68,7 @@ def centred_intercept(rest, base):
 
 
 def impute(fmt_tr, x_tr, fmt_te, x_te):
-    """Format's training average for early content, no flag (plan 3.2)."""
+    """Format's training average for early content, else the overall average (plan 3.2)."""
     x_tr, x_te = x_tr.copy(), x_te.copy()
     overall = np.nanmean(x_tr, axis=0)
     for f in range(FORMATS):
@@ -111,9 +117,9 @@ def fit_logistic(d, y, lam):
     return w
 
 
-def model_a_predict(fmt_tr, x_tr, y_tr, fmt_te, x_te, rng):
+def model_a_predict(fmt_tr, x_tr, y_tr, fmt_te, x_te):
     d_tr, d_te = design(fmt_tr, x_tr), design(fmt_te, x_te)
-    folds = rng.permutation(len(y_tr)) % 5
+    folds = np.arange(len(y_tr)) * 5 // len(y_tr)
     best_lam, best = None, np.inf
     for lam in (1.0, 4.0, 16.0, 64.0):
         loss = 0.0
@@ -126,35 +132,27 @@ def model_a_predict(fmt_tr, x_tr, y_tr, fmt_te, x_te, rng):
     return expit(d_te @ fit_logistic(d_tr, y_tr, best_lam))
 
 
-def ships(gain, rng, groups=None, reps=2000):
-    if groups is None:
-        idx = rng.integers(0, len(gain), (reps, len(gain)))
-        return np.quantile(gain[idx].mean(axis=1), 0.025) > 0
-    ids = np.unique(groups)
-    by = [gain[groups == g] for g in ids]
-    sums = np.array([v.sum() for v in by]); counts = np.array([len(v) for v in by])
-    pick = rng.integers(0, len(ids), (reps, len(ids)))
-    means = sums[pick].sum(axis=1) / counts[pick].sum(axis=1)
-    return np.quantile(means, 0.025) > 0
+def lower_bounds(gain, rng, reps=2000):
+    """The bootstrap range's lower end at each tail in TAILS."""
+    idx = rng.integers(0, len(gain), (reps, len(gain)))
+    return np.quantile(gain[idx].mean(axis=1), TAILS)
 
 
-def run(world, n, sims, seed, test_share=0.4):
+def run(world, train, test, sims, seed):
     rng = np.random.default_rng(seed)
-    out = {"chan": 0, "fmt": 0}
+    wins = np.zeros(len(TAILS))
     for _ in range(sims):
-        fmt, x, y = make_world(rng, n, *world)
-        cut = int(n * (1 - test_share))
-        x_tr, x_te = impute(fmt[:cut], x[:cut], fmt[cut:], x[cut:])
-        yt, ft = y[cut:], fmt[cut:]
-        p_b1 = b1_predict(fmt[:cut], y[:cut], ft)
-        p_a = model_a_predict(fmt[:cut], x_tr, y[:cut], ft, x_te, rng)
-        e = np.zeros((n, 0))
-        p_a0 = model_a_predict(fmt[:cut], e[:cut], y[:cut], ft, e[cut:], rng)
-        g1 = (p_b1 - yt) ** 2 - (p_a - yt) ** 2
-        g2 = (p_a0 - yt) ** 2 - (p_a - yt) ** 2
-        out["chan"] += ships(g1, rng) and ships(g2, rng)
-        out["fmt"] += ships(g1, rng, ft) and ships(g2, rng, ft)
-    return {k: v / sims for k, v in out.items()}
+        fmt, x, y = make_world(rng, train + test, *world)
+        x_tr, x_te = impute(fmt[:train], x[:train], fmt[train:], x[train:])
+        yt, ft = y[train:], fmt[train:]
+        p_b1 = b1_predict(fmt[:train], y[:train], ft)
+        p_a = model_a_predict(fmt[:train], x_tr, y[:train], ft, x_te)
+        e = np.zeros((train + test, 0))
+        p_a0 = model_a_predict(fmt[:train], e[:train], y[:train], ft, e[train:])
+        over_b1 = lower_bounds((p_b1 - yt) ** 2 - (p_a - yt) ** 2, rng)
+        over_a0 = lower_bounds((p_a0 - yt) ** 2 - (p_a - yt) ** 2, rng)
+        wins += (over_b1 > 0) & (over_a0 > 0)
+    return wins / sims
 
 
 ZERO = {"shorts": 0.0, "pace": 0.0, "story_sd": 0.0}
@@ -166,13 +164,22 @@ WORLDS = {
     "features, moderate": (0.10, 0.6, MODERATE),
     "features, strong": (0.10, 0.6, STRONG),
 }
+ROWS = (
+    ("no effect", 600, 1400),
+    ("format only", 600, 1400),
+    ("features, moderate", 600, 1400),
+    ("features, moderate", 1000, 1000),
+    ("features, strong", 600, 1400),
+    ("features, strong", 1000, 1000),
+)
 
-N_LIST = (200, 500, 1000, 2000)
-SPLITS = ((600, 400), (600, 800), (600, 1000), (600, 1400))
 if __name__ == "__main__":
-    sims = int(sys.argv[1]) if len(sys.argv) > 1 else 100
-    print(f"{'world':20s} {'train':>5s} {'test':>5s}  ships")
-    for name, world in WORLDS.items():
-        for tr, te in SPLITS:
-            r = run(world, tr + te, sims, seed=13 + 7 * tr + te, test_share=te / (tr + te))
-            print(f"{name:20s} {tr:5d} {te:5d}  {r['chan']:.2f}", flush=True)
+    null_sims = int(sys.argv[1]) if len(sys.argv) > 1 else 1000
+    sims = int(sys.argv[2]) if len(sys.argv) > 2 else 400
+    print(f"{'world':20s} {'train':>5s} {'test':>5s} {'runs':>5s}  " + "  ".join(f"tail {t:.3f}" for t in TAILS))
+    for number, (name, tr, te) in enumerate(ROWS):
+        start = time.time()
+        n = null_sims if name == "no effect" else sims
+        r = run(WORLDS[name], tr, te, n, seed=1000 + 101 * number)
+        cells = "  ".join(f"{v:10.3f}" for v in r)
+        print(f"{name:20s} {tr:5d} {te:5d} {n:5d}  {cells}   ({time.time() - start:.0f}s)", flush=True)
