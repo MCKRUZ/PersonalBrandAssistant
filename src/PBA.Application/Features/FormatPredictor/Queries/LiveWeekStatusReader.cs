@@ -57,7 +57,7 @@ public static class LiveWeekStatusReader
             .CountAsync(t => t.Source == source && t.WindowClosedAt == null, ct);
         var end = days[^1].End;
         var windows = await db.CohortChannelTracking.AsNoTracking()
-            .Where(t => t.Source == source && t.StartedAt < end && (t.WindowClosedAt == null || t.WindowClosedAt >= start))
+            .Where(t => t.Source == source && t.StartedAt < end && (t.WindowClosedAt == null || t.WindowClosedAt > start))
             .Select(t => new TrackingWindow(t.StartedAt, t.WindowClosedAt))
             .ToListAsync(ct);
         var trackedVideos = await db.CohortVideos.AsNoTracking()
@@ -156,7 +156,7 @@ public static class LiveWeekStatusReader
     {
         var measured = ledger.Where(r => r.Step == CollectorStepNames.Tracking).Select(r => r.Day).ToHashSet();
         return days.Where(w => measured.Contains(w.Day))
-            .Sum(w => windows.Count(t => t.StartedAt < w.End && (t.ClosedAt is null || t.ClosedAt >= w.Start)));
+            .Sum(w => windows.Count(t => t.StartedAt < w.End && (t.ClosedAt is null || t.ClosedAt > w.Start)));
     }
 
     private sealed record FunnelRow(DateTimeOffset FirstFoundAt, DateTimeOffset? EnrolledAt);

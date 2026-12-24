@@ -144,9 +144,9 @@ public class LiveWeekStatusTests
         Assert.Equal(5.0, p.EnrolmentSharedUnitsPerEnrolledChannel);
     }
 
-    // The week is expected to start small and grow. One channel tracked yesterday and four today, at 1 unit a
-    // channel a day, is 5 units over 5 channel-days: dividing by today's 4 channels for both days would say 0.625
-    // and put the 2,000-channel figure 37.5% low.
+    // The week is expected to start small and grow. Three channels tracked yesterday and four today, at 1 unit a
+    // channel a day, is 7 units over 7 channel-days: dividing by today's 4 channels for both days would say 0.875
+    // and put the 2,000-channel figure 12.5% low.
     [Fact]
     public async Task Projection_GrowingCohort_DividesByEachDaysTrackedChannels()
     {
@@ -167,15 +167,19 @@ public class LiveWeekStatusTests
             CohortChannelId = closed.Id, StartedAt = today.AddDays(-39), WindowClosedAt = today.AddDays(-9), Source = DataSource.Fixture,
         });
 
-        // A window that closed yesterday counts yesterday only: yesterday has 2 channels, today 4.
-        var closedYesterday = Plant(w, stratum, today.AddDays(-3), today.AddDays(-2));
-        w.Save(new CohortChannelTracking
+        // A window that closed during yesterday, or exactly as today began, counts yesterday only: days are
+        // half-open, so yesterday has 3 channels and today 4.
+        foreach (var closedAt in new[] { today.AddDays(-1).AddHours(2), today })
         {
-            CohortChannelId = closedYesterday.Id, StartedAt = today.AddDays(-2), WindowClosedAt = today.AddDays(-1).AddHours(2),
-            Source = DataSource.Fixture,
-        });
+            var closedYesterday = Plant(w, stratum, today.AddDays(-3), today.AddDays(-2));
+            w.Save(new CohortChannelTracking
+            {
+                CohortChannelId = closedYesterday.Id, StartedAt = today.AddDays(-2), WindowClosedAt = closedAt,
+                Source = DataSource.Fixture,
+            });
+        }
 
-        w.Ledger(Today.AddDays(-1), QuotaBucket.Shared, QuotaLedgerMethods.Uploads, step: CollectorStepNames.Tracking, units: 2);
+        w.Ledger(Today.AddDays(-1), QuotaBucket.Shared, QuotaLedgerMethods.Uploads, step: CollectorStepNames.Tracking, units: 3);
         w.Ledger(Today, QuotaBucket.Shared, QuotaLedgerMethods.Uploads, step: CollectorStepNames.Tracking, units: 4);
 
         var p = (await w.ReadAsync()).Projection;
