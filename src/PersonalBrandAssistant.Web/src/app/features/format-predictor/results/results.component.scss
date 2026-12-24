@@ -1,0 +1,20 @@
+.page { padding: 28px; display: flex; flex-direction: column; gap: 16px; max-width: 1240px; }
+.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.page-title { font-family: var(--font-display); font-size: 28px; line-height: 1.1; color: var(--text-primary); margin: 0; }
+.page-sub { margin: 6px 0 0; color: var(--text-secondary); font-size: 13px; max-width: 640px; }
+.note { margin: 0; color: var(--text-secondary); font-size: 12px; }
+.pickers { display: flex; gap: 12px; }
+.pickers label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; text-transform: uppercase; color: var(--text-secondary); }
+.pickers select { padding: 6px 10px; border-radius: var(--r-control); border: 1px solid var(--surface-border); background: var(--surface-elevated); color: var(--text-primary); font-size: 13px; text-transform: none; }
+.banner { margin: 0; padding: 10px 14px; border-radius: var(--r-control); background: color-mix(in srgb, #f0b35f 16%, transparent); color: #f0b35f; font-size: 13px; }
+.error { margin: 0; padding: 10px 14px; border-radius: var(--r-control); background: color-mix(in srgb, #f0935f 16%, transparent); color: #f0935f; font-size: 13px; }
+.panel { background: var(--surface-card); border: 1px solid var(--surface-border); border-radius: var(--r); padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+.panel h2 { font-family: var(--font-display); font-size: 17px; font-weight: 400; color: var(--text-primary); margin: 0; }
+.panel p { margin: 0; font-size: 13px; color: var(--text-primary); line-height: 1.5; }
+.panel p.note { color: var(--text-secondary); font-size: 12px; }
+.verdict { padding: 12px 14px; border-radius: var(--r-control); font-size: 14px; color: var(--text-primary); border-left: 3px solid var(--text-secondary); background: color-mix(in srgb, var(--text-secondary) 10%, transparent); }
+.verdict.Named { border-left-color: var(--brand-primary); background: color-mix(in srgb, var(--brand-primary) 12%, transparent); }
+.verdict.NoGoodBet { border-left-color: #f0935f; background: color-mix(in srgb, #f0935f 12%, transparent); }
+.b0 { color: var(--text-secondary); }
+.sentences, .limits { margin: 0; padding-left: 18px; font-size: 13px; color: var(--text-primary); display: flex; flex-direction: column; gap: 4px; }
+.limits { color: var(--text-secondary); font-size: 12px; }
