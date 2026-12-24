@@ -294,3 +294,15 @@ Other tests:
 5. **Each fitted model stores its channels per format**, so the screen's channel counts come from the fit itself.
 6. **Planted worlds run on the pure core** (Freezer.Fit, PredictionWriter.Due, FreezeScorer.Score), not through slice 5's generator and the database. They are fast and need no Docker. The database path is not yet proven: the Postgres tests are written but have not run, because Docker would not start from this session.
 7. **The flagged-silence world uses a clean step** (0 uploads if silent, 3 otherwise). With a noisy upload count the flag was blurred and the world shipped 15 of 20, one short.
+8. **View-count change dates are read live, not frozen.** Everything else stays frozen, but a change YouTube announces after the freeze must still split epochs (5.4), so the freeze loads with the current list.
+9. **Two guards the plan didn't list:** startup refuses settings where Model B's record (as-of day plus label wait) lands on or after the day a result is due, and the modelling step refuses to predict if the code's feature set differs from the one the freeze was fitted with.
+10. **An A0-versus-B1 gain is reported** (never a ship condition), so the page can say when the format-only model beat B1 (Q39). Model A's sentence says "beat B1 but not the format-only model" when that is what happened, instead of the plan's "did not beat B1".
+
+### Review findings recorded, not fixed
+
+- A late feature record reads two video fields (the settle-by date and the likely-Short flag) as they are when it is written, not as they were at its as-of time. Neither carries the outcome.
+- The early-video cut-off combines frozen tracking settings with a settle-by date computed under live ones; it shifts only if those tracking settings change after the freeze.
+- Retention deletes a freeze with every derived row (29 days without approval, 36 months with it), after which a second freeze could happen. This matches every other derived row; live data needs approval anyway.
+- Missing-result channels join the worst case without the epoch check scored channels get. The worst case is reported, never used to ship.
+- A channel whose early videos are exactly half Shorts is shown under "Unknown" in the splits.
+- Model B's records use day 30 and day 37 cut-offs against A's day 21 and day 28, so the B-versus-A gain also includes labels that arrived later.
