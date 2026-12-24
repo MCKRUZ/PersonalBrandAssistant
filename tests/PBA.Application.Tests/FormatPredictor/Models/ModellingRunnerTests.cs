@@ -110,6 +110,50 @@ public class ModellingRunnerTests
         Assert.Equal(ModelVerdictKind.NotEnoughData, verdict.ModelA);
     }
 
+    // "Should I start this?" is built at the freeze from Model A at the headline level. Every training channel here
+    // was older and busier than a brand-new one, so none sits near the row and the page must call it extrapolation.
+    [Fact]
+    public async Task RunAsync_Freeze_StoresTheOwnerTableWithRangesAndTheNearCount()
+    {
+        var (db, formats) = Seed();
+        var s = World();
+
+        await ModellingRunner.RunAsync(db, s, FreezeRun, CancellationToken.None);
+
+        var freeze = await FreezeStore.LoadAsync(db, DataSource.Fixture, s.Tracking.ViewCountEpochs, CancellationToken.None);
+        var a = freeze!.At(freeze.Settings.HeadlineLevel).Single(v => v.Row.Kind == FormatModelKind.A).Model;
+        var owner = Assert.IsType<OwnerTable>(a.Owner);
+        Assert.Equal(formats.Order(), owner.Cells.Select(c => c.FormatId).Order());
+        Assert.All(owner.Cells.SelectMany(c => new[] { c.Long, c.Shorts }),
+            r => Assert.InRange(r.Estimate, r.Low, r.High));
+        Assert.Equal(0, owner.NearCount);
+        Assert.StartsWith("Only 0 training channels started like this", ModelsWording.Owner(owner.NearCount < OwnerTable.FewNear, owner.NearCount));
+        Assert.All(freeze.Versions.Where(v => v != freeze.At(freeze.Settings.HeadlineLevel).Single(x => x.Row.Kind == FormatModelKind.A)),
+            v => Assert.Null(v.Model.Owner));
+    }
+
+    // The score is fixed once written: a later change to the live minimum must not change the stored verdict or the
+    // sentence the page builds from it (plan 5.3).
+    [Fact]
+    public async Task Screen_AfterALiveSettingsChange_StillShowsTheStoredVerdict()
+    {
+        var (db, _) = Seed();
+        var s = World();
+        foreach (var at in new[] { FreezeRun, TestEnrolled.AddDays(29), TestEnrolled.AddDays(38), TestEnrolled.AddDays(78 + 7 + 1) })
+        {
+            await ModellingRunner.RunAsync(db, s, at, CancellationToken.None);
+        }
+        var before = await Screen(db, s with { Now = TestEnrolled.AddDays(90) });
+
+        var changed = s with { Now = TestEnrolled.AddDays(90), Models = s.Models with { MinScoredChannels = 1, RangeTail = 0.2 } };
+        await ModellingRunner.RunAsync(db, changed, TestEnrolled.AddDays(91), CancellationToken.None);
+        var after = await Screen(db, changed);
+
+        Assert.Equal((before.Verdict!.ModelA, before.Verdict.SentenceA, before.Verdict.SentenceB),
+            (after.Verdict!.ModelA, after.Verdict.SentenceA, after.Verdict.SentenceB));
+        Assert.Single(await db.FormatModelVerdicts.ToListAsync());
+    }
+
     [Fact]
     public async Task RunAsync_BeforeTrainingResultsAreDue_WritesRecordsButDoesNotFreeze()
     {
