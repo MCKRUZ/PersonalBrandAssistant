@@ -55,12 +55,18 @@ public static class LiveWeekStatusReader
 
         var tracked = await db.CohortChannelTracking.AsNoTracking()
             .CountAsync(t => t.Source == source && t.WindowClosedAt == null, ct);
+        var end = days[^1].End;
+        var windows = await db.CohortChannelTracking.AsNoTracking()
+            .Where(t => t.Source == source && t.StartedAt < end && (t.WindowClosedAt == null || t.WindowClosedAt >= start))
+            .Select(t => new TrackingWindow(t.StartedAt, t.WindowClosedAt))
+            .ToListAsync(ct);
         var trackedVideos = await db.CohortVideos.AsNoTracking()
             .CountAsync(v => v.Source == source && v.Status != VideoTrackingStatus.Vanished, ct);
         var enrolled = funnel.Count(f => f.EnrolledAt >= start);
 
         var dayDtos = days.Select(w => Day(w, s, ledger, passes, steps, refusals.GetValueOrDefault(w.Day), funnel)).ToList();
-        var projection = Build(ledger, tracked, trackedVideos, enrolled, s.Tracking.ExistenceRecheckDays);
+        var projection = Build(ledger, tracked, TrackedChannelDays(days, ledger, windows), trackedVideos, enrolled,
+            s.Tracking.ExistenceRecheckDays);
         return new LiveWeekDto(Label, Point1Note, dayDtos, projection);
     }
 
@@ -143,5 +149,17 @@ public static class LiveWeekStatusReader
         return answered.Count == 0 ? null : (double)answered.Sum(r => r.Returned!.Value) / answered.Sum(r => r.Requested!.Value);
     }
 
+    // Each measured day's own tracked channels, summed: the cohort grows during the week, so dividing every day's
+    // cost by today's count would put the full-scale figure low.
+    private static int TrackedChannelDays(IReadOnlyList<QuotaDayWindow> days, IReadOnlyList<LedgerFact> ledger,
+        IReadOnlyList<TrackingWindow> windows)
+    {
+        var measured = ledger.Where(r => r.Step == CollectorStepNames.Tracking).Select(r => r.Day).ToHashSet();
+        return days.Where(w => measured.Contains(w.Day))
+            .Sum(w => windows.Count(t => t.StartedAt < w.End && (t.ClosedAt is null || t.ClosedAt >= w.Start)));
+    }
+
     private sealed record FunnelRow(DateTimeOffset FirstFoundAt, DateTimeOffset? EnrolledAt);
+
+    private sealed record TrackingWindow(DateTimeOffset StartedAt, DateTimeOffset? ClosedAt);
 }

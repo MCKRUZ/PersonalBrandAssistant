@@ -6,7 +6,8 @@ namespace PBA.Application.Features.FormatPredictor.Queries;
 
 /// <summary>
 /// Plan slice 6, section 5.3. Tracking's cost is measured from the week's ledger rows (each carries its step) and
-/// divided by the channels tracked now, then scaled to <see cref="FullScaleChannels"/>. The existence sweep re-checks
+/// divided by the channel-days tracked (each measured day's own tracked channels, summed, since the cohort grows
+/// during the week), then scaled to <see cref="FullScaleChannels"/>. The existence sweep re-checks
 /// each channel and video once every ExistenceRecheckDays, longer than a week, so its cost is worked out instead: the
 /// batch calls a full cohort needs per cycle, spread over the cycle. Enrolment is a one-off cost per channel.
 /// </summary>
@@ -24,13 +25,13 @@ public static class LiveWeekProjection
     public sealed record LedgerFact(DateOnly Day, QuotaBucket Bucket, string Method, int Units, QuotaCallOutcome Outcome,
         string? Step, int? Requested, int? Returned);
 
-    public static LiveProjectionDto Build(IReadOnlyList<LedgerFact> ledger, int trackedChannels, int trackedVideos,
-        int enrolledThisWeek, int existenceRecheckDays)
+    public static LiveProjectionDto Build(IReadOnlyList<LedgerFact> ledger, int trackedChannels, int trackedChannelDays,
+        int trackedVideos, int enrolledThisWeek, int existenceRecheckDays)
     {
         var tracking = ledger.Where(r => r.Step == CollectorStepNames.Tracking).ToList();
         var days = tracking.Select(r => r.Day).Distinct().Count();
-        var perChannel = PerChannelPerDay(tracking, QuotaBucket.Shared, days, trackedChannels);
-        var statsPerChannel = PerChannelPerDay(tracking, QuotaBucket.BatchGetStats, days, trackedChannels);
+        var perChannel = PerChannelDay(tracking, QuotaBucket.Shared, trackedChannelDays);
+        var statsPerChannel = PerChannelDay(tracking, QuotaBucket.BatchGetStats, trackedChannelDays);
         double? videosPerChannel = trackedChannels == 0 ? null : (double)trackedVideos / trackedChannels;
 
         // Per cycle at full scale: channels.list for every channel, and videos.list plus batchGetStats for every video.
@@ -47,8 +48,8 @@ public static class LiveWeekProjection
             existenceRecheckDays, videosPerChannel, sweepShared, sweepStats, perEnrolled);
     }
 
-    private static double? PerChannelPerDay(IEnumerable<LedgerFact> rows, QuotaBucket bucket, int days, int channels) =>
-        days == 0 || channels == 0 ? null : (double)rows.Where(r => r.Bucket == bucket).Sum(r => r.Units) / days / channels;
+    private static double? PerChannelDay(IEnumerable<LedgerFact> rows, QuotaBucket bucket, int channelDays) =>
+        channelDays == 0 ? null : (double)rows.Where(r => r.Bucket == bucket).Sum(r => r.Units) / channelDays;
 
     private static double Calls(double ids) => Math.Ceiling(ids / IdsPerCall);
 }

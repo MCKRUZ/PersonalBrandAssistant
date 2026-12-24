@@ -144,6 +144,45 @@ public class LiveWeekStatusTests
         Assert.Equal(5.0, p.EnrolmentSharedUnitsPerEnrolledChannel);
     }
 
+    // The week is expected to start small and grow. One channel tracked yesterday and four today, at 1 unit a
+    // channel a day, is 5 units over 5 channel-days: dividing by today's 4 channels for both days would say 0.625
+    // and put the 2,000-channel figure 37.5% low.
+    [Fact]
+    public async Task Projection_GrowingCohort_DividesByEachDaysTrackedChannels()
+    {
+        using var w = new LiveWeekWorld();
+        var stratum = Guid.NewGuid();
+        var today = LiveWeekWorld.StartOf(Today);
+        for (var i = 0; i < 4; i++)
+        {
+            var started = i == 0 ? today.AddDays(-1).AddHours(1) : today.AddHours(1);
+            var channel = Plant(w, stratum, started.AddDays(-1), started);
+            w.Save(new CohortChannelTracking { CohortChannelId = channel.Id, StartedAt = started, Source = DataSource.Fixture });
+        }
+
+        // A window closed before the week counts on no day.
+        var closed = Plant(w, stratum, today.AddDays(-40), today.AddDays(-39));
+        w.Save(new CohortChannelTracking
+        {
+            CohortChannelId = closed.Id, StartedAt = today.AddDays(-39), WindowClosedAt = today.AddDays(-9), Source = DataSource.Fixture,
+        });
+
+        // A window that closed yesterday counts yesterday only: yesterday has 2 channels, today 4.
+        var closedYesterday = Plant(w, stratum, today.AddDays(-3), today.AddDays(-2));
+        w.Save(new CohortChannelTracking
+        {
+            CohortChannelId = closedYesterday.Id, StartedAt = today.AddDays(-2), WindowClosedAt = today.AddDays(-1).AddHours(2),
+            Source = DataSource.Fixture,
+        });
+
+        w.Ledger(Today.AddDays(-1), QuotaBucket.Shared, QuotaLedgerMethods.Uploads, step: CollectorStepNames.Tracking, units: 2);
+        w.Ledger(Today, QuotaBucket.Shared, QuotaLedgerMethods.Uploads, step: CollectorStepNames.Tracking, units: 4);
+
+        var p = (await w.ReadAsync()).Projection;
+
+        Assert.Equal((1.0, 2000.0), (p.TrackingSharedUnitsPerChannelPerDay, p.TrackingSharedUnitsPerDayAtFullScale));
+    }
+
     [Fact]
     public async Task Projection_NothingToMeasure_IsNull()
     {
