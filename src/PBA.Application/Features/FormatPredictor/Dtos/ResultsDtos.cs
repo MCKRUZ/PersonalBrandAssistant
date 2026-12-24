@@ -36,17 +36,18 @@ public sealed record RateDto(
 public sealed record ExclusionDto(string Reason, int Count);
 
 /// <summary>A format's odds. AI feasibility, work per video and rating status sit beside the odds and are never
-/// blended into them (handoff 2.3).</summary>
+/// blended into them (handoff 2.3). ChanceBest is null unless at least two formats have results and this is one
+/// of them: a lone format is best by default, not on evidence.</summary>
 public sealed record FormatRowDto(
     Guid FormatId, string Key, string Name, FormatLength ExpectedLength, bool IsActive,
     int AiFeasibility, int WorkPerVideo, RatingStatus RatingStatus,
-    ThreeWaysDto Rates, double ChanceAboveB0, double ChanceBest, int ChannelsToSettle, int? MedianAgeAtEnrolmentDays,
+    ThreeWaysDto Rates, double ChanceAboveB0, double? ChanceBest, int ChannelsToSettle, int? MedianAgeAtEnrolmentDays,
     string Sentence);
 
 public sealed record SpreadTestDto(double Statistic, double P, int Runs, bool Skipped, bool Detected, double Alpha);
 
 /// <summary>Kind is NoGoodBet, Named or CannotTell, in that order of precedence: "no good bet" is said whatever
-/// the ranking. BestFormatId is set only when the rule names a format, which can happen under NoGoodBet too.
+/// the ranking. BestFormatId is set only when Kind is Named, never beside "no good bet".
 /// LeaderProbability is the top format's, named or not.</summary>
 public sealed record VerdictDto(
     string Kind, Guid? BestFormatId, string? BestFormatName, NoBestFormatReason? Reason, double LeaderProbability,

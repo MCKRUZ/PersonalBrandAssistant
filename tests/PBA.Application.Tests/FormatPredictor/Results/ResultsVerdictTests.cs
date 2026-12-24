@@ -56,6 +56,32 @@ public class ResultsVerdictTests
         Assert.Null(dto.ChangeOurMinds.FailuresToLoseName);
     }
 
+    // Plan 4.3: with fewer than two formats holding results the page says so, rather than "can't tell them apart",
+    // which would suggest a comparison was made. This is the live page until approval is given. A lone low format is
+    // not "no good bet" either (Q22 speaks of every format, and the rest are untested), and "chance best" is blank:
+    // a lone format is best by default, not on evidence.
+    [Theory]
+    [InlineData(0, 0, 0)]
+    [InlineData(1, 10, 40)]
+    [InlineData(1, 0, 400)]
+    public async Task Handle_FewerThanTwoFormatsWithResults_SaysSo(int formatsWithChannels, int successes, int n)
+    {
+        using var db = CreateContext();
+        var a = AddFormat(db, "a");
+        AddFormat(db, "b");
+        if (formatsWithChannels == 1)
+        {
+            Channels(db, a.Id, successes, n);
+        }
+
+        var dto = await ValueAsync(db, Settings());
+
+        Assert.Equal((VerdictKinds.CannotTell, (NoBestFormatReason?)NoBestFormatReason.TooFewFormats, false),
+            (dto.Verdict.Kind, dto.Verdict.Reason, dto.Verdict.NoGoodBet));
+        Assert.Equal("Fewer than two formats have results yet, so there is nothing to compare.", dto.Verdict.Sentence);
+        Assert.All(dto.Formats, f => Assert.Null(f.ChanceBest));
+    }
+
     // Q22: every upper bound under 10% says "no good bet" whatever the ranking.
     [Fact]
     public async Task Handle_EveryFormatLow_NoGoodBet()
@@ -82,6 +108,49 @@ public class ResultsVerdictTests
         Assert.Equal((false, VerdictKinds.CannotTell, NoBestFormatReason.NotHeadlineView, false),
             (dto.IsHeadlineView, dto.Verdict.Kind, dto.Verdict.Reason, dto.Verdict.NoGoodBet));
         Assert.Contains("headline view", dto.Verdict.Sentence);
+        Assert.True(dto.Spread.Skipped);
+    }
+
+    // The headline view is the headline level on the default epoch. "No good bet" and the spread test belong to it
+    // alone, so a reader can't shop older epochs for either verdict.
+    [Fact]
+    public async Task Handle_OlderEpoch_EveryFormatLow_NeitherNoGoodBetNorSpreadTest()
+    {
+        using var db = CreateContext();
+        var (a, b, c) = Seed(db, 0, 1, 0, n: 60);
+        var later = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+        foreach (var f in new[] { a, b, c })
+        {
+            for (var i = 0; i < 70; i++)
+            {
+                Enrolled(db, f.Id, [new SeedVideo(i < 30)], enrolledAt: later);
+            }
+        }
+
+        var s = Settings() with { Now = new DateTimeOffset(2027, 3, 1, 0, 0, 0, TimeSpan.Zero) };
+        var older = await ValueAsync(db, s, epoch: new DateOnly(2025, 3, 31));
+
+        Assert.All(older.Formats, r => Assert.True(r.Rates.Headline.High < 0.10));
+        Assert.Equal((VerdictKinds.CannotTell, false, NoBestFormatReason.NotDefaultEpoch),
+            (older.Verdict.Kind, older.Verdict.NoGoodBet, older.Verdict.Reason));
+        Assert.True(older.Spread.Skipped);
+    }
+
+    // A format can clear the naming bar while every format is under the good-bet line. "No good bet" wins, and no
+    // format is then reported as best, so the table can't tag a winner beside it.
+    [Fact]
+    public async Task Handle_NoGoodBet_EvenWhenALeaderClearsTheBar_ReportsNoBestFormat()
+    {
+        using var db = CreateContext();
+        Seed(db, 12, 0, 0, n: 400);
+
+        var dto = await ValueAsync(db, Settings());
+
+        Assert.True(dto.Verdict.LeaderProbability >= 0.9, $"precondition: leader at {dto.Verdict.LeaderProbability}");
+        Assert.True(dto.Spread.Detected, "precondition: spread detected");
+        Assert.Equal((VerdictKinds.NoGoodBet, (Guid?)null, (string?)null),
+            (dto.Verdict.Kind, dto.Verdict.BestFormatId, dto.Verdict.BestFormatName));
+        Assert.Null(dto.ChangeOurMinds.FailuresToLoseName);
     }
 
     // The default epoch has the most resolved channels; a winner in another epoch is shown but not named.

@@ -41,32 +41,45 @@ public static class FormatTableBuilder
         var worstFit = Fit(fitted, RateWay.WorstCase, r.Draws, WorstCaseSeed);
         var optimisticFit = Fit(optimistic, RateWay.Optimistic, r.Draws, OptimisticSeed);
 
-        var spread = fitted.Count >= 2
+        // The headline view is the headline level on the default epoch: the spread test, naming a format and "no
+        // good bet" all belong to it alone (plan 4.4, 4.5, Q22), so no other view can be shopped for a verdict. Each
+        // also needs two formats with results: one format alone is best by default and "every format" would mean it.
+        var headlineView = isHeadlineView && isDefaultEpoch;
+        var compared = fitted.Count >= 2;
+        var spread = headlineView && compared
             ? SpreadTest.Run(headlineFit!.Grid, Counts(fitted, RateWay.Headline), r.BootstrapRuns, SpreadSeed)
             : new SpreadTestResult(0, 1, 0, Skipped: true);
         var decision = headlineFit is null
             ? new BestFormatVerdict(null, NoBestFormatReason.TooFewFormats, 0, 0)
             : BestFormatRule.Decide(headlineFit, worstFit!, spread, isHeadlineView, isDefaultEpoch, r.SpreadTestAlpha,
                 r.BestFormatProbability);
-        var noGoodBet = isHeadlineView && headlineFit is not null
-            && BestFormatRule.NoGoodBet(fitted.Select((_, i) => headlineFit.Range(i)), r.GoodBetThreshold);
+        var noGoodBet = headlineView && compared
+            && BestFormatRule.NoGoodBet(fitted.Select((_, i) => headlineFit!.Range(i)), r.GoodBetThreshold);
 
         var fallback = b0.Headline.RawShare ?? r.GoodBetThreshold;
-        var rows = groups.Select(g => Row(g, fitted.IndexOf(g), optimistic.IndexOf(g), headlineFit, optimisticFit, worstFit,
+        var rows = groups.Select(g => Row(g, fitted.IndexOf(g), optimistic.IndexOf(g), compared, headlineFit, optimisticFit, worstFit,
                 b0.Headline.Estimate, fallback, level))
             .OrderByDescending(row => row.Rates.Headline.Pooled)
             .ThenByDescending(row => row.Rates.Headline.Estimate)
             .ThenBy(row => row.Key, StringComparer.Ordinal)
             .ToList();
 
-        // Only a named leader is reported as best; the top format by mean is not a winner the rule refused to name.
-        var leader = decision.Named ? fitted[decision.Leader!.Value].Format : null;
-        var kind = noGoodBet ? VerdictKinds.NoGoodBet : decision.Named ? VerdictKinds.Named : VerdictKinds.CannotTell;
-        var verdict = new VerdictDto(kind, leader?.Id, leader?.Name, decision.Reason, decision.LeaderProbability,
-            decision.WorstCaseLeaderProbability, noGoodBet, r.GoodBetThreshold,
-            ResultsWording.Verdict(kind, leader?.Name, decision, r.GoodBetThreshold, headlineLevel));
+        var (verdict, named) = Verdict(decision, noGoodBet, fitted, r, headlineLevel);
         return new FormatTable(b0, rows, new SpreadTestDto(spread.Statistic, spread.P, spread.Runs, spread.Skipped,
-            spread.Detected(r.SpreadTestAlpha), r.SpreadTestAlpha), verdict, ChangeMinds(decision, headlineFit, b0, r));
+            spread.Detected(r.SpreadTestAlpha), r.SpreadTestAlpha), verdict, ChangeMinds(named, decision, headlineFit, b0, r));
+    }
+
+    // Only a named leader is reported as best, and never beside "no good bet"; the top format by mean is not a winner
+    // the rule refused to name.
+    private static (VerdictDto Verdict, bool Named) Verdict(BestFormatVerdict decision, bool noGoodBet,
+        IReadOnlyList<Group> fitted, ResultsSettingsView r, long headlineLevel)
+    {
+        var named = decision.Named && !noGoodBet;
+        var leader = named ? fitted[decision.Leader!.Value].Format : null;
+        var kind = noGoodBet ? VerdictKinds.NoGoodBet : named ? VerdictKinds.Named : VerdictKinds.CannotTell;
+        return (new VerdictDto(kind, leader?.Id, leader?.Name, decision.Reason, decision.LeaderProbability,
+            decision.WorstCaseLeaderProbability, noGoodBet, r.GoodBetThreshold,
+            ResultsWording.Verdict(kind, leader?.Name, decision, r.GoodBetThreshold, headlineLevel)), named);
     }
 
     private static IReadOnlyList<FormatCount> Counts(IEnumerable<Group> groups, RateWay way) =>
@@ -75,7 +88,7 @@ public static class FormatTableBuilder
     private static B1Fit? Fit(IReadOnlyList<Group> groups, RateWay way, int draws, int seed) =>
         groups.Count == 0 ? null : B1Estimator.Fit(Counts(groups, way), draws, seed);
 
-    private static FormatRowDto Row(Group g, int fi, int oi, B1Fit? headline, B1Fit? optimistic, B1Fit? worst, double b0Estimate,
+    private static FormatRowDto Row(Group g, int fi, int oi, bool compared, B1Fit? headline, B1Fit? optimistic, B1Fit? worst, double b0Estimate,
         double fallback, long level)
     {
         RateDto Way(B1Fit? fit, int index, RateWay way) => fit is not null && index >= 0
@@ -87,14 +100,15 @@ public static class FormatTableBuilder
         var ages = g.Channels.Select(c => c.Channel.AgeAtEnrolmentDays).OfType<int>().Order().ToList();
         var f = g.Format;
         return new FormatRowDto(f.Id, f.Key, f.Name, f.ExpectedLength, f.IsActive, f.AiFeasibility, f.WorkPerVideo, f.RatingStatus,
-            rates, fi >= 0 ? headline!.ProbabilityAbove(fi, b0Estimate) : 0, fi >= 0 ? headline!.ProbabilityBest(fi) : 0,
+            rates, fi >= 0 ? headline!.ProbabilityAbove(fi, b0Estimate) : 0, compared && fi >= 0 ? headline!.ProbabilityBest(fi) : null,
             ChangeOurMinds.ChannelsToSettle(RateCounting.Count(g.Results, RateWay.Headline), fallback),
             ages.Count == 0 ? null : ages[(ages.Count - 1) / 2], ResultsWording.FormatSentence(rates.Headline, level));
     }
 
-    private static ChangeOurMindsDto ChangeMinds(BestFormatVerdict decision, B1Fit? headline, ThreeWaysDto b0, ResultsSettingsView r)
+    private static ChangeOurMindsDto ChangeMinds(bool named, BestFormatVerdict decision, B1Fit? headline, ThreeWaysDto b0,
+        ResultsSettingsView r)
     {
-        if (decision.Named)
+        if (named)
         {
             return new ChangeOurMindsDto(
                 ChangeOurMinds.FailuresToLoseName(headline!, decision.Leader!.Value, r.BestFormatProbability, LoseNameSeed), null,

@@ -45,6 +45,7 @@ public static class ResultsWording
             NoBestFormatReason.NotHeadlineView =>
                 $"Formats are named only on the headline view: {Views(headlineLevel)} views, with late readings counted.",
             NoBestFormatReason.NotDefaultEpoch => "Formats are named only on the default epoch.",
+            NoBestFormatReason.TooFewFormats => "Fewer than two formats have results yet, so there is nothing to compare.",
             _ => "The data can't tell the formats apart yet.",
         },
     };

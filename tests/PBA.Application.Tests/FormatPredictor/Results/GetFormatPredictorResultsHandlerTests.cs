@@ -132,7 +132,7 @@ public class GetFormatPredictorResultsHandlerTests
         Assert.Equal((1, 3), (low.Formats.Single(r => r.Key == "a").AiFeasibility, low.Formats.Single(r => r.Key == "a").WorkPerVideo));
         Assert.Equal(low.Formats.Select(r => r.Rates.Headline.Estimate), high.Formats.Select(r => r.Rates.Headline.Estimate));
         var empty = low.Formats[^1];
-        Assert.Equal(("c", false, 0, 0.0), (empty.Key, empty.Rates.Headline.Pooled, empty.Rates.Headline.N, empty.ChanceBest));
+        Assert.Equal(("c", false, 0, (double?)null), (empty.Key, empty.Rates.Headline.Pooled, empty.Rates.Headline.N, empty.ChanceBest));
         Assert.Equal("No channel in this format has a result yet.", empty.Sentence);
         Assert.StartsWith("Our estimate: between", low.Formats[0].Sentence);
         Assert.All(low.Formats.Take(2), r => Assert.True(r.Rates.Headline.Pooled));
