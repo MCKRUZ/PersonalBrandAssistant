@@ -14,8 +14,14 @@ public sealed record FormatPredictorSettingsView(
     bool Enabled, bool DerivedMetricsApproved, bool HasApprovalReference, bool ConfirmApprovalRevoked,
     FormatPredictorSource Source, DateOnly CurrentQuotaDay,
     int SharedDailyUnits, int SearchDailyCalls, int BatchGetStatsDailyCalls, int StratumTarget,
-    DateTimeOffset Now, DateTimeOffset QuotaDayStartedAt, TrackingThresholds Tracking, LabellingSettingsView Labelling);
+    DateTimeOffset Now, DateTimeOffset QuotaDayStartedAt, TrackingThresholds Tracking, LabellingSettingsView Labelling,
+    ResultsSettingsView Results);
 
 /// <summary>The labelling settings the hand-check and the status report need. TitleKeptDays is the text clock
 /// as retention applies it (the limit minus the safety margin), so the page can show when a title goes.</summary>
 public sealed record LabellingSettingsView(bool Enabled, string LabellerVersion, int MaxCallsPerDay, int CheckSize, int TitleKeptDays);
+
+/// <summary>Slice 5 thresholds, mapped from FormatPredictor:Results.</summary>
+public sealed record ResultsSettingsView(
+    double PoorCoverageShare, double MissingShareLimit, double SpreadTestAlpha, double BestFormatProbability,
+    double GoodBetThreshold, IReadOnlyList<double> PaceBands, int Draws, int BootstrapRuns);

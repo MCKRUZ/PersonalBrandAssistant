@@ -21,6 +21,7 @@ public class FormatPredictorSettingsReaderTests
             Quota = new FormatPredictorQuotaOptions { SearchDailyCalls = 80 },
             Enrolment = new FormatPredictorEnrolmentOptions { StratumTarget = 40 },
             Labelling = new FormatPredictorLabellingOptions { Enabled = true, LabellerVersion = "v7", MaxCallsPerDay = 900, CheckSize = 50 },
+            Results = new FormatPredictorResultsOptions { PoorCoverageShare = 0.7, PaceBands = [2, 4], Draws = 4000 },
         });
         var now = new DateTimeOffset(2026, 7, 1, 6, 30, 0, TimeSpan.Zero);
         var reader = new FormatPredictorSettingsReader(options, new TestClock(now));
@@ -31,9 +32,13 @@ public class FormatPredictorSettingsReaderTests
         Assert.Equal(
             new FormatPredictorSettingsView(true, false, true, false, FormatPredictorSource.Fixture, new DateOnly(2026, 6, 30),
                 4000, 80, 5000, 40, now, new DateTimeOffset(2026, 6, 30, 7, 0, 0, TimeSpan.Zero), view.Tracking,
-                new LabellingSettingsView(true, "v7", 900, 50, 29)),
+                new LabellingSettingsView(true, "v7", 900, 50, 29), view.Results),
             view);
         AssertSameThresholds(new FormatPredictorTrackingOptions().ToThresholds(), view.Tracking);
+        Assert.Equal((0.7, 0.5, 0.10, 0.9, 0.10, 4000, 500), (view.Results.PoorCoverageShare, view.Results.MissingShareLimit,
+            view.Results.SpreadTestAlpha, view.Results.BestFormatProbability, view.Results.GoodBetThreshold, view.Results.Draws,
+            view.Results.BootstrapRuns));
+        Assert.Equal([2.0, 4.0], view.Results.PaceBands);
 
         options.CurrentValue = new FormatPredictorOptions { ApprovalReference = "   " };
         Assert.False(reader.Read().HasApprovalReference);
