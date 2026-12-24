@@ -26,7 +26,8 @@ internal static class PublicChannelDataSourceFactory
                 new FixturePublicChannelDataSource(sp.GetRequiredService<SyntheticWorld>(), sp.GetRequiredService<TimeProvider>()),
                 sp.GetRequiredService<IQuotaGuard>(),
                 sp.GetRequiredService<PerMinutePacer>(),
-                sp.GetRequiredService<ILogger<MeteredPublicChannelDataSource>>()),
+                sp.GetRequiredService<ILogger<MeteredPublicChannelDataSource>>(),
+                sp.GetRequiredService<CollectorStepContext>()),
             // Deliberate: the validator already rejects YouTubeApi at startup until slice 6 builds the live client.
             FormatPredictorSource.YouTubeApi =>
                 throw new InvalidOperationException("The live YouTube source is not available before slice 6."),

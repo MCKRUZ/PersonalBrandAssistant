@@ -29,7 +29,7 @@ public sealed class EnrolmentEvaluator(
 
     public string Name => "Enrolment";
 
-    Task ICollectorStep.RunAsync(CancellationToken ct) => RunAsync(ct);
+    async Task<StepOutcome> ICollectorStep.RunAsync(CancellationToken ct) => (await RunAsync(ct)).ToOutcome();
 
     public async Task<EnrolmentRunResult> RunAsync(CancellationToken ct)
     {
@@ -43,7 +43,8 @@ public sealed class EnrolmentEvaluator(
 
         // Loaded once: a channel that fails stays due, and must not be picked up again within this run.
         string? stop = null;
-        foreach (var batch in (await LoadDueAsync(run, ct)).Chunk(ChannelsPerCall))
+        var due = await LoadDueAsync(run, ct);
+        foreach (var batch in due.Chunk(ChannelsPerCall))
         {
             stop = await RunBatchAsync(run, batch, ct);
             if (stop is not null)
@@ -52,7 +53,7 @@ public sealed class EnrolmentEvaluator(
             }
         }
 
-        var result = run.Result(stop);
+        var result = run.Result(stop) with { Awaiting = due.Count };
         logger.LogInformation("Enrolment run: {Enrolled} enrolled, {Rejected} rejected, {Vanished} vanished, "
             + "{Failed} failed attempts; stopped by {StopCode}", result.Enrolled, result.Rejected, result.Vanished, result.FailedAttempts, result.StopCode ?? "nothing");
         return result;

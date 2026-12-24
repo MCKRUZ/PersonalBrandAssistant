@@ -28,6 +28,7 @@ public sealed partial class ExistenceSweepStep
             .ToListAsync(ct);
         var ordered = due.OrderBy(d => Older(d.LastConfirmedAt, d.MetadataAt)).ThenBy(d => d.ChannelId, StringComparer.Ordinal)
             .Select(d => (d.Id, d.ChannelId)).ToList();
+        s.ChecksDue += ordered.Count;
 
         foreach (var chunk in ordered.Chunk(ItemsPerCall))
         {
@@ -46,6 +47,7 @@ public sealed partial class ExistenceSweepStep
                 continue;
             }
 
+            s.ChecksAnswered += chunk.Length;
             foreach (var (id, channelId) in chunk)
             {
                 await CheckChannelAsync(s, id, found.GetValueOrDefault(channelId), ct);

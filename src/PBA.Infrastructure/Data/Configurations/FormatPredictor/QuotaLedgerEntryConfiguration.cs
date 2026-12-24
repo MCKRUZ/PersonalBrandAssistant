@@ -14,6 +14,7 @@ public class QuotaLedgerEntryConfiguration : IEntityTypeConfiguration<QuotaLedge
         builder.Property(e => e.Source).HasConversion<int>();
         builder.Property(e => e.Outcome).HasConversion<int>();
         builder.Property(e => e.Method).IsRequired().HasMaxLength(100);
+        builder.Property(e => e.Step).HasMaxLength(50);
         builder.HasIndex(e => new { e.QuotaDay, e.Bucket, e.Source });
         builder.HasIndex(e => e.At);
         builder.HasIndex(e => e.Source);

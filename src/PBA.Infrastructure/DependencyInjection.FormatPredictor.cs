@@ -62,6 +62,8 @@ public static partial class DependencyInjection
         services.AddScoped<LlmVideoLabeller>();
         services.AddScoped<LabellingStep>();
         services.AddScoped<ICollectorStep>(sp => sp.GetRequiredService<LabellingStep>());
+        services.AddSingleton<CollectorPassStore>();
+        services.AddScoped<CollectorStepContext>();
         services.AddHostedService<FormatPredictorCollectorService>();
 
         // Retention runs whether or not the feature is enabled.

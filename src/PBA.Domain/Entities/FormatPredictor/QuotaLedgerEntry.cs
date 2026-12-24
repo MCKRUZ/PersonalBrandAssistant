@@ -15,8 +15,15 @@ public class QuotaLedgerEntry
     public int Units { get; init; }
     public DataSource Source { get; init; }
 
-    // Written as Reserved, then updated to Succeeded, Failed or QuotaExceeded.
+    // Written as Reserved, then updated to Succeeded, Failed, QuotaExceeded or RateLimited.
     public QuotaCallOutcome Outcome { get; set; }
+
+    // The collector step that made the call; null outside a pass.
+    public string? Step { get; init; }
+
+    // Batch calls only: distinct IDs asked for, and how many of those came back. Null for other calls.
+    public int? Requested { get; set; }
+    public int? Returned { get; set; }
 
     // Retention clock.
     public DateTimeOffset At { get; init; }

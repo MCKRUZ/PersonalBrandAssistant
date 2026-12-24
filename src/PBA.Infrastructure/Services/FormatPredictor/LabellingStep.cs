@@ -28,7 +28,7 @@ public sealed partial class LabellingStep(
 
     public string Name => "Labelling";
 
-    Task ICollectorStep.RunAsync(CancellationToken ct) => RunAsync(ct);
+    async Task<StepOutcome> ICollectorStep.RunAsync(CancellationToken ct) => (await RunAsync(ct)).ToOutcome();
 
     public async Task<LabellingRunResult> RunAsync(CancellationToken ct)
     {
@@ -70,7 +70,9 @@ public sealed partial class LabellingStep(
         }
 
         var run = new Run(o.Labelling, source, live, hash, formats, system, timeProvider.GetUtcNow());
-        foreach (var candidate in await LoadCandidatesAsync(run, ct))
+        var candidates = await LoadCandidatesAsync(run, ct);
+        run.Awaiting = candidates.Count;
+        foreach (var candidate in candidates)
         {
             if (await StopBeforeCallAsync(run, ct) is { } stop)
             {
@@ -231,6 +233,9 @@ public sealed partial class LabellingStep(
 
         public LabelContext Context(int callNumber) => new(formats, system, L.Model, callNumber);
 
-        public LabellingRunResult Result(string? stop) => new(Labelled, Rejected, CallFailures, Exhausted, SaveFailures, stop);
+        public int Awaiting { get; set; }
+
+        public LabellingRunResult Result(string? stop) =>
+            new(Labelled, Rejected, CallFailures, Exhausted, SaveFailures, stop) { Awaiting = Awaiting };
     }
 }

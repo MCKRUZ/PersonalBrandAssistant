@@ -21,7 +21,7 @@ public class RetentionCoverageTests
             .Where(t => t.Namespace == EntityNamespace)
             .ToList();
 
-        Assert.Equal(21, entities.Count);
+        Assert.Equal(24, entities.Count);
         foreach (var type in entities)
         {
             Assert.True(RetentionRegistry.Rules.TryGetValue(type, out var rule), $"{type.Name} has no retention rule");
@@ -46,6 +46,9 @@ public class RetentionCoverageTests
     [InlineData(typeof(LabelCheckSample), RetentionClass.Derived, nameof(LabelCheckSample.CreatedAt))]
     [InlineData(typeof(LabelCheckItem), RetentionClass.Derived, nameof(LabelCheckItem.CreatedAt))]
     [InlineData(typeof(LabellingCall), RetentionClass.Own, nameof(LabellingCall.At))]
+    [InlineData(typeof(CollectorPassRun), RetentionClass.Own, nameof(CollectorPassRun.StartedAt))]
+    [InlineData(typeof(CollectorStepRun), RetentionClass.Own, nameof(CollectorStepRun.EndedAt))]
+    [InlineData(typeof(CollectorRetentionRefusal), RetentionClass.Own, nameof(CollectorRetentionRefusal.LastAt))]
     public void RetentionRegistry_TrackingTables_PinClassAndClock(Type entity, RetentionClass expectedClass, string expectedClock)
     {
         Assert.True(RetentionRegistry.Rules.TryGetValue(entity, out var rule), $"{entity.Name} has no retention rule");

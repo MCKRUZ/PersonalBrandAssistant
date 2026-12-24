@@ -32,7 +32,7 @@ public sealed partial class ExistenceSweepStep(
     /// report's existence backlog must use the same instant.</summary>
     public static DateTimeOffset CutoffFor(DateTimeOffset now, TrackingThresholds t) => now.AddDays(-t.ExistenceRecheckDays);
 
-    Task ICollectorStep.RunAsync(CancellationToken ct) => RunAsync(ct);
+    async Task<StepOutcome> ICollectorStep.RunAsync(CancellationToken ct) => (await RunAsync(ct)).ToOutcome();
 
     public async Task<ExistenceSweepRunResult> RunAsync(CancellationToken ct)
     {
@@ -111,11 +111,17 @@ public sealed partial class ExistenceSweepStep(
         public DataSource Source { get; } = source;
         public string? StatsStop { get; set; }
         public string? SharedStop { get; set; }
+        public int ChecksDue { get; set; }
+        public int ChecksAnswered { get; set; }
         public Tally Totals { get; } = new();
 
         public ExistenceSweepRunResult Result() => new(Totals.VideosRefreshed, Totals.VideosOmitted, Totals.VideosFailed,
             Totals.DetailsRefreshed, Totals.ChannelsSeen, Totals.ChannelMissesCounted, Totals.ChannelsVanished,
-            Totals.ChannelSaveFailures, StatsStop, SharedStop);
+            Totals.ChannelSaveFailures, StatsStop, SharedStop)
+        {
+            ChecksDue = ChecksDue,
+            ChecksAnswered = ChecksAnswered,
+        };
     }
 
     /// <summary>Counts staged for one save; added to the run totals only once that save succeeds.</summary>

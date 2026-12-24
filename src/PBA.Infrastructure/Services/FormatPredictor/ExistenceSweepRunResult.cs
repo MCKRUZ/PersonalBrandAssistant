@@ -12,4 +12,13 @@ public sealed record ExistenceSweepRunResult(
     int ChannelsVanished,
     int ChannelSaveFailures,
     string? StatsStopCode,
-    string? SharedStopCode);
+    string? SharedStopCode)
+{
+    /// <summary>Video and channel checks due this run.</summary>
+    public int ChecksDue { get; init; }
+
+    /// <summary>Of those, how many YouTube answered (returned or omitted).</summary>
+    public int ChecksAnswered { get; init; }
+
+    public StepOutcome ToOutcome() => StepOutcome.FromStops(StatsStopCode, SharedStopCode, ChecksDue, ChecksAnswered);
+}
