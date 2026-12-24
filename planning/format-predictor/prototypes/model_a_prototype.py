@@ -2,12 +2,13 @@
 
 Synthetic only, no collected data. 40 formats, an overall rate of 10%, channels in enrolment
 order: the earlier block trains, the later block is held out.
-Data as the plan reads it (revision 2): the Shorts share from 0 to 3 early videos, story types
-with a 15% labelling error, channels with no early video given their format's training average,
-30% of channels with no pace history, no made-for-kids.
+Data as the plan reads it (revision 3): the Shorts share from 0 to 3 early videos, story types
+with a 15% relabelling rate (about 13% wrong, under the hand check's 15%), channels with no early video given their format's training average,
+30% of channels with no pace history, uploads seen and age as features with no
+effect, no made-for-kids. The intercept is set so the overall rate stays 10% in every world.
 B1: beta-binomial per format, posterior mean averaged over a (mu, M) grid with the M^(-3/2)
 prior, as slice 5's B1 does. A0: L2 logistic on format alone. A: the same plus the features.
-Penalty by 5-fold CV. Ships = Q35's rule: A beats B1 and A beats A0, each with the 95% channel
+Penalty by 5-fold CV, 2,000 bootstrap resamples. Ships = Q35's rule: A beats B1 and A beats A0, each with the 95% channel
 bootstrap range of the mean paired Brier gain above zero.
 The revision 1 figures in the plan came from this file's first version (commit a78c924).
 Run: python -I -W ignore model_a_prototype.py 100   (100 runs per row, about 20 minutes)
@@ -32,9 +33,9 @@ def make_world(rng, n, base, format_sd, beta, label_error=0.15):
     no_history = rng.uniform(0, 1, n) < 0.3
     story = rng.integers(0, STORY_TYPES, n)
     story_eff = rng.normal(0, beta["story_sd"], STORY_TYPES)
-    eta = (logit(base) + fmt_eff[fmt] + beta["shorts"] * (short_lean - 0.5) * 2
-           + beta["pace"] * np.where(no_history, 0.0, pace) + story_eff[story])
-    y = rng.uniform(0, 1, n) < expit(eta)
+    rest = (fmt_eff[fmt] + beta["shorts"] * (short_lean - 0.5) * 2
+            + beta["pace"] * np.where(no_history, 0.0, pace) + story_eff[story])
+    y = rng.uniform(0, 1, n) < expit(centred_intercept(rest, base) + rest)
     early = np.minimum(rng.poisson(1.8, n), 3)
     shorts_seen = rng.binomial(early, short_lean)
     share = np.where(early > 0, shorts_seen / np.maximum(early, 1), np.nan)
@@ -45,8 +46,19 @@ def make_world(rng, n, base, format_sd, beta, label_error=0.15):
             mix[i, seen] += 1.0 / early[i]
     mix[early == 0] = np.nan
     pace_seen = np.where(no_history, 0.0, pace)
-    x = np.column_stack([share, pace_seen, no_history.astype(float), mix[:, 1:]])
+    uploads_seen = np.log1p(rng.poisson(3, n))
+    age = np.log1p(rng.integers(0, 90, n))
+    x = np.column_stack([share, pace_seen, no_history.astype(float), uploads_seen, age, mix[:, 1:]])
     return fmt, x, y.astype(float)
+
+
+def centred_intercept(rest, base):
+    """The intercept that keeps the overall rate at base whatever the planted effects."""
+    lo, hi = -15.0, 5.0
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if expit(mid + rest).mean() < base else (lo, mid)
+    return (lo + hi) / 2
 
 
 def impute(fmt_tr, x_tr, fmt_te, x_te):
@@ -114,7 +126,7 @@ def model_a_predict(fmt_tr, x_tr, y_tr, fmt_te, x_te, rng):
     return expit(d_te @ fit_logistic(d_tr, y_tr, best_lam))
 
 
-def ships(gain, rng, groups=None, reps=1000):
+def ships(gain, rng, groups=None, reps=2000):
     if groups is None:
         idx = rng.integers(0, len(gain), (reps, len(gain)))
         return np.quantile(gain[idx].mean(axis=1), 0.025) > 0
@@ -156,11 +168,11 @@ WORLDS = {
 }
 
 N_LIST = (200, 500, 1000, 2000)
-SPLITS = ((600, 400), (600, 800), (600, 1400), (1000, 1000))
+SPLITS = ((600, 400), (600, 800), (600, 1000), (600, 1400))
 if __name__ == "__main__":
     sims = int(sys.argv[1]) if len(sys.argv) > 1 else 100
     print(f"{'world':20s} {'train':>5s} {'test':>5s}  ships")
     for name, world in WORLDS.items():
         for tr, te in SPLITS:
-            r = run(world, tr + te, sims, seed=13 + tr + te, test_share=te / (tr + te))
+            r = run(world, tr + te, sims, seed=13 + 7 * tr + te, test_share=te / (tr + te))
             print(f"{name:20s} {tr:5d} {te:5d}  {r['chan']:.2f}", flush=True)
