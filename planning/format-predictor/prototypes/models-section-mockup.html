@@ -103,7 +103,7 @@ const LEFT_OUT = [
   ["Day-14 readings","They are the outcome itself."],
 ];
 const LEVELS_FIT = [[1000,true,214,null],[10000,true,61,null],[100000,false,7,"Too few successes to fit."]];
-const FREEZE = { frozenAt:"2027-03-02", training:640, accepted:["labeller v3"], slots:50, closeBy:"2027-12-07", closeAt:"2027-08-19", closeReason:"every format's 50 slots filled", scoreAt:"2027-11-12", test:1512, finished:488 };
+const FREEZE_CLOSED = { closed:true, frozenAt:"2027-03-02", training:640, accepted:["labeller v3"], slots:50, closeBy:"2027-12-07", closeAt:"2027-08-19", closeReason:"every format's 50 slots filled", scoreAt:"2027-11-12", test:1512, finished:488 };
 const fig = (v,lo,hi) => ({v,lo,hi});
 const SCORED_A = {
   verdictA:"Model A beat B1 and the format-only model. We use Model A.", verdictB:"Model B beat Model A and the model in use.",
@@ -124,6 +124,8 @@ const SCORED_B1 = { ...SCORED_A,
   gains:[["A","B1",fig(.0014,.0003,.0027),true],["A","A0",fig(.0007,-.0006,.0021),false],["B","A",fig(.0006,-.0005,.0018),false],["B","B1",fig(.0020,.0004,.0037),true]],
   worst:[["A","B1",fig(.0010,-.0001,.0022)],["A","A0",fig(.0005,-.0008,.0018)]],
 };
+const FREEZE_OPEN = { ...FREEZE_CLOSED, closed:false, closeAt:null, scoreAt:"2028-03-01", test:930, finished:120 };
+let FREEZE = FREEZE_CLOSED;
 const STATES = {
   collecting:{ label:"Collecting (waiting for the freeze)", stage:0,
     headline:"Waiting for 188 more finished training channels (412 of 600).", kind:"",
@@ -131,7 +133,9 @@ const STATES = {
   blocked:{ label:"Blocked (too few usable labels)", stage:0,
     headline:"Blocked: 68% of training channels with an early video have a usable label; 80% needed.", kind:"blocked",
     gate:{training:640,trainNeed:600,succ:61,succNeed:20,early:590,usable:401,share:.68,shareNeed:.8,labelGate:true} },
-  frozen:{ label:"Frozen (test running)", stage:2,
+  frozenOpen:{ label:"Frozen (test still enrolling)", stage:2, freeze:FREEZE_OPEN,
+    headline:"Frozen on 2027-03-02. Test enrolment is open: 930 test channels so far, 120 finished. Scoring on 2028-03-01 at the latest, sooner if every format fills.", kind:"" },
+  frozen:{ label:"Frozen (enrolment closed)", stage:2,
     headline:"Frozen on 2027-03-02. 488 of 1,512 test channels have finished. Scoring on 2027-11-12.", kind:"" },
   scoredA:{ label:"Scored: Model A ships", stage:3, headline:SCORED_A.verdictA, kind:"ships", s:SCORED_A },
   scoredB1:{ label:"Scored: B1 stays", stage:3, headline:SCORED_B1.verdictA, kind:"stays", s:SCORED_B1 },
@@ -159,18 +163,20 @@ function steps(stage) {
 }
 function gateBlock(g) {
   return `<div class="grid tiles">
-    <div class="tile"><div class="k">Finished training channels</div><div class="v">${n(g.training)} <span class="sub">of ${n(g.trainNeed)}</span></div>${meter(g.training,g.trainNeed,Math.max(g.trainNeed,g.training)*1.15)}</div>
-    <div class="tile"><div class="k">Successes at 10,000 views</div><div class="v">${g.succ} <span class="sub">of ${g.succNeed}</span></div>${meter(g.succ,g.succNeed,Math.max(g.succ,g.succNeed)*1.15)}</div>
-    <div class="tile"><div class="k">Usable labels (channels that posted early)</div><div class="v">${pct(g.share)} <span class="sub">of ${pct(g.shareNeed)}</span></div>${meter(g.share,g.shareNeed,1)}<div class="s">${n(g.usable)} of ${n(g.early)}, from labeller versions that passed the hand check</div></div>
+    <div class="tile"><div class="k">Finished training channels</div><div class="v">${n(g.training)} <span class="sub">needs ${n(g.trainNeed)}</span></div>${meter(g.training,g.trainNeed,Math.max(g.trainNeed,g.training)*1.15)}</div>
+    <div class="tile"><div class="k">Successes at 10,000 views</div><div class="v">${g.succ} <span class="sub">needs ${g.succNeed}</span></div>${meter(g.succ,g.succNeed,Math.max(g.succ,g.succNeed)*1.15)}</div>
+    <div class="tile"><div class="k">Usable labels (channels that posted early)</div><div class="v">${pct(g.share)} <span class="sub">needs ${pct(g.shareNeed)}</span></div>${meter(g.share,g.shareNeed,1)}<div class="s">${n(g.usable)} of ${n(g.early)}, from labeller versions that passed the hand check</div></div>
   </div>`;
 }
 function freezeFacts() {
   const f = FREEZE;
   return `<div class="grid tiles">
     <div class="tile"><div class="k">Frozen on</div><div class="v">${f.frozenAt}</div><div class="s">${n(f.training)} training channels; labels from ${f.accepted.join(", ")}</div></div>
-    <div class="tile"><div class="k">Test enrolment closed</div><div class="v">${f.closeAt}</div><div class="s">${f.closeReason} (latest possible ${f.closeBy})</div></div>
-    <div class="tile"><div class="k">Test channels finished</div><div class="v">${n(f.finished)} <span class="sub">of ${n(f.test)}</span></div>${meter(f.finished,f.test,f.test)}</div>
-    <div class="tile"><div class="k">Scoring, once</div><div class="v">${f.scoreAt}</div><div class="s">Fixed at the freeze; nobody picks it</div></div>
+    ${f.closed
+      ? `<div class="tile"><div class="k">Test enrolment closed</div><div class="v">${f.closeAt}</div><div class="s">${f.closeReason} (latest possible ${f.closeBy})</div></div>`
+      : `<div class="tile"><div class="k">Test enrolment</div><div class="v">Open</div><div class="s">Closes when every format has ${f.slots} test channels, or on ${f.closeBy} at the latest</div></div>`}
+    <div class="tile"><div class="k">Test channels finished</div><div class="v">${n(f.finished)} <span class="sub">of ${n(f.test)}${f.closed ? "" : " so far"}</span></div>${meter(f.finished,f.test,f.test)}</div>
+    <div class="tile"><div class="k">Scoring, once</div><div class="v">${f.scoreAt}</div><div class="s">${f.closed ? "" : "At the latest. "}85 days after enrolment closes, by a rule fixed at the freeze; nobody picks the date</div></div>
   </div>`;
 }
 function formatCounts(withTest) {
@@ -179,8 +185,10 @@ function formatCounts(withTest) {
     <tr><td class="sub">32 more formats</td><td class="num sub">484</td>${withTest?'<td class="num sub">1,268</td>':""}</tr></tbody></table></div>
     <p class="sub">Formats that fill fast land mostly in training, slow ones mostly in test.</p>`;
 }
-function levelsFit() {
-  return `<ul class="plain">${LEVELS_FIT.map(l => `<li>${n(l[0])} views: ${l[1] ? `fitted on ${l[2]} successes` : `<span class="neg">${l[3]}</span> (${l[2]} successes, 20 needed)`}</li>`).join("")}</ul>`;
+function levelsFit(frozen) {
+  return `<ul class="plain">${LEVELS_FIT.map(l => `<li>${n(l[0])} views: ${frozen
+    ? (l[1] ? `fitted on ${l[2]} successes` : `<span class="neg">${l[3]}</span>`)
+    : (l[2] >= 20 ? `${l[2]} successes so far, enough to fit` : `<span class="neg">${l[2]} successes so far, 20 needed to fit</span>`)}</li>`).join("")}</ul>`;
 }
 function figuresTable(s) {
   const gainRows = s.gains.map(([a,b,r,ok]) => `<tr><td>${a} vs ${b}</td><td class="num ${ok?"pos":"neg"}">${g4(r.v)}</td><td class="num range">${g4(r.lo)} to ${g4(r.hi)}</td><td>${rangeBar(r)}</td><td>${ok?"clears zero":"<span class=\"neg\">does not clear zero</span>"}</td></tr>`).join("");
@@ -226,8 +234,8 @@ const scaffold = body => `
 // ---------- Variant A: stage ladder ----------
 function variantA(st) {
   let main = "";
-  if (st.gate) main = `<h3>The freeze waits for both gates</h3>${gateBlock(st.gate)}<h3>Training channels per format so far</h3>${formatCounts(false)}<h3>Levels</h3>${levelsFit()}`;
-  else if (!st.s) main = `${freezeFacts()}<h3>Channels per format</h3>${formatCounts(true)}<h3>Levels</h3>${levelsFit()}`;
+  if (st.gate) main = `<h3>The freeze waits for both gates</h3>${gateBlock(st.gate)}<h3>Training channels per format so far</h3>${formatCounts(false)}<h3>Levels</h3>${levelsFit(false)}`;
+  else if (!st.s) main = `${freezeFacts()}<h3>Channels per format</h3>${formatCounts(true)}<h3>Levels</h3>${levelsFit(true)}`;
   else main = `<div class="verdict ${st.s.kindA}">${st.s.verdictA}</div><div class="verdict">${st.s.verdictB}</div>
       <h3>Should I start this?</h3>${ownerTable(st.s)}
       <h3>How the models did</h3>${figuresTable(st.s)}<h3>Calibration</h3>${calibration(st.s)}<h3>Shorts, long and worst case</h3>${splits(st.s)}
@@ -248,7 +256,7 @@ function variantB(st) {
     : st.gate ? [["summary","Gates"],["formats","Formats"],["left","Left out"]] : [["summary","Test"],["formats","Formats"],["left","Left out"]];
   if (!tabs.some(t => t[0] === tabB)) tabB = "summary";
   const body = {
-    summary: s ? ownerTable(s) : st.gate ? gateBlock(st.gate) + levelsFit() : freezeFacts() + levelsFit(),
+    summary: s ? ownerTable(s) : st.gate ? gateBlock(st.gate) + levelsFit(false) : freezeFacts() + levelsFit(true),
     figures: s ? figuresTable(s) + `<h3>Calibration</h3>` + calibration(s) : "",
     splits: s ? splits(s) + `<h3>Who was scored</h3>` + leftOutCounts(s) : "",
     formats: formatCounts(!st.gate), left: leftOutFeatures(),
@@ -267,8 +275,8 @@ function variantC(st) {
        ${s ? "" : `<p class="sub">${st.headline}</p>`}</section>`;
   const drawer = (title, peek, html, open) => `<details${open?" open":""}><summary>${title}<span class="peek">${peek}</span></summary><div class="body">${html}</div></details>`;
   const d = [];
-  if (st.gate) d.push(drawer("Freeze gates", st.headline, gateBlock(st.gate) + levelsFit(), st.kind === "blocked"));
-  else d.push(drawer("The freeze and the test", `Frozen ${FREEZE.frozenAt}, scoring ${FREEZE.scoreAt}`, freezeFacts() + levelsFit(), !s));
+  if (st.gate) d.push(drawer("Freeze gates", st.headline, gateBlock(st.gate) + levelsFit(false), st.kind === "blocked"));
+  else d.push(drawer("The freeze and the test", `Frozen ${FREEZE.frozenAt}, scoring ${FREEZE.scoreAt}`, freezeFacts() + levelsFit(true), !s));
   if (s) {
     d.push(drawer("How the models did", `A vs B1 ${g4(s.gains[0][2].v)}, A vs A0 ${g4(s.gains[1][2].v)}`, figuresTable(s) + `<h3>Calibration</h3>` + calibration(s)));
     d.push(drawer("Model B (uses day-7 views)", s.verdictB.split(".")[0] + ".", `<div class="verdict">${s.verdictB}</div>`));
@@ -289,6 +297,7 @@ sel.innerHTML = Object.entries(STATES).map(([k,v]) => `<option value="${k}">${v.
 function render() {
   sel.value = state;
   document.getElementById("vlabel").textContent = `${VARIANTS[vi][0]} (${VARIANTS[vi][1]})`;
+  FREEZE = STATES[state].freeze || FREEZE_CLOSED;
   document.getElementById("page").innerHTML = VARIANTS[vi][2](STATES[state]);
   try { history.replaceState(null, "", `?variant=${VARIANTS[vi][0]}&state=${state}`); } catch { /* preview panes block this */ }
 }

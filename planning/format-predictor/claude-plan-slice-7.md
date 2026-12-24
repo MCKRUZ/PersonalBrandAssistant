@@ -281,7 +281,7 @@ Other tests:
 1. **The test may be too small to see a real effect.** Even with the whole planned cohort and the 99% range, a moderate real effect is found about 4 times in 10, a strong one about 9 times in 10 (section 7). A "B1 stays" verdict doesn't prove the features don't matter, and the page says so whenever A loses.
 2. **Labelling may never run** (Q29). Then the freeze stays blocked and slice 7 is re-planned without story type.
 3. **Ship rules stricter than the spec** (Q35, Q36, Q40). A false "Model A works" is less likely, a true one slower to show.
-4. **Channels enrolled before slice 7 runs never get feature records** (3.1), so slice 7 should be deployed first.
+4. **Channels enrolled before slice 7 runs get their feature records late** (3.1, and 11 item 1), so slice 7 should be deployed first.
 5. **Q33 departs from "known before posting".** A channel's early videos stand in for its plan; a slow poster's second video may follow its first one's views.
 6. **Older code:** the new endpoint, like the others, has no sign-in or rate limit. The host is on the owner's private network.
 
@@ -289,8 +289,8 @@ Other tests:
 
 1. **Channels enrolled before the deploy do get records, marked late** (changes risk 4). A record written more than a day after its label wait ends carries a late flag, and the screen can count them. Deploying first is still better.
 2. **Fixture freezes accept every labeller version.** Live freezes still need a version that passed the hand check, and zero usable labels blocks them.
-3. **Two extra cut-offs** in the feature record: a day-7 reading counts only if it settled by the read-by time, and a video counts as vanished only if it vanished by the as-of time. Both close leaks the planted worlds found.
+3. **Two extra cut-offs** in the feature record: a day-7 reading counts only if it settled by the read-by time, and a video counts as vanished only if it vanished by the as-of time. Both stop a record from seeing something that happened after its as-of time.
 4. **The modelling step's endings are Finished, NothingToDo, Blocked and NotApproved**, not "Misconfigured". The existing Misconfigured code stops the whole pass and logs "check the API key", which is wrong here.
 5. **Each fitted model stores its channels per format**, so the screen's channel counts come from the fit itself.
-6. **Planted worlds run on the pure core** (Freezer.Fit, PredictionWriter.Due, FreezeScorer.Score), not through slice 5's generator and the database. They are fast and need no Docker; the database path is covered by the Postgres tests.
+6. **Planted worlds run on the pure core** (Freezer.Fit, PredictionWriter.Due, FreezeScorer.Score), not through slice 5's generator and the database. They are fast and need no Docker. The database path is not yet proven: the Postgres tests are written but have not run, because Docker would not start from this session.
 7. **The flagged-silence world uses a clean step** (0 uploads if silent, 3 otherwise). With a noisy upload count the flag was blurred and the world shipped 15 of 20, one short.
