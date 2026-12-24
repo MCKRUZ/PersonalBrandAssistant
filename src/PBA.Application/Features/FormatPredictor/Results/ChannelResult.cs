@@ -7,4 +7,4 @@ namespace PBA.Application.Features.FormatPredictor.Results;
 /// </summary>
 public sealed record ChannelResult(
     ChannelOutcome Outcome, bool IsQuitter, int WindowVideos, int MissingVideos, int LevelNotStored,
-    DateOnly? Epoch, ChannelLength Length, bool VanishedInWindow);
+    DateOnly? Epoch, ChannelLength Length, bool VanishedInWindow, bool UploadsAtEnrolmentUnknown);

@@ -49,11 +49,30 @@ public class ChannelOutcomeRuleTests
     }
 
     [Fact]
-    public void Evaluate_ChecksUnderEightyPercent_PoorlyWatched_NoRowMeansNoChecks()
+    public void Evaluate_ChecksUnderEightyPercent_PoorlyWatched()
     {
         Assert.Equal(ChannelOutcome.PoorlyWatched, Evaluate(Channel(Video()) with { UploadsChecksSucceeded = 49 }).Outcome);
         Assert.Equal(ChannelOutcome.Success, Evaluate(Channel(Video()) with { UploadsChecksSucceeded = 50 }).Outcome);
-        Assert.Equal(ChannelOutcome.PoorlyWatched, Evaluate(Channel(Video()) with { UploadsChecksSucceeded = null }).Outcome);
+    }
+
+    // The database shape of a channel tracking never started: no coverage row, so no closed window and no checks.
+    // Its result is due but was never produced, so it stays on the page as overdue rather than being left out.
+    [Fact]
+    public void Evaluate_NoTrackingRow_Overdue()
+    {
+        var untracked = Channel() with { WindowClosedAt = null, UploadsChecksSucceeded = 0 };
+
+        Assert.Equal(ChannelOutcome.Overdue, Evaluate(untracked).Outcome);
+    }
+
+    [Fact]
+    public void Evaluate_UploadsAtEnrolmentUnknown_QuitterByWindowVideosAlone_AndFlagged()
+    {
+        var unknown = Channel(Video(), Video(), Video()) with { UploadsSeenAtEnrolment = null };
+
+        Assert.Equal((false, true), (Evaluate(unknown).IsQuitter, Evaluate(unknown).UploadsAtEnrolmentUnknown));
+        Assert.True(Evaluate(unknown with { Videos = [Video()] }).IsQuitter);
+        Assert.False(Evaluate(Channel(Video())).UploadsAtEnrolmentUnknown);
     }
 
     // A channel that vanished during its window is judged on what we saw, never left out as poorly watched:

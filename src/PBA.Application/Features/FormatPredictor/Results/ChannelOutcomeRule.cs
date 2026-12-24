@@ -23,11 +23,11 @@ public static class ChannelOutcomeRule
         var epoch = ViewCountEpoch.Classify(facts.EnrolledAt, settings.ResultDueDays, settings.ViewCountEpochs);
         var vanishedInWindow = facts.Status == CohortStatus.Vanished
             && facts.WindowClosedAt < facts.EnrolledAt.AddDays(settings.WindowDays);
-        var isQuitter = facts.UploadsSeenAtEnrolment + facts.Videos.Count < OutcomeSettings.QuitterUploads;
+        var isQuitter = (facts.UploadsSeenAtEnrolment ?? 0) + facts.Videos.Count < OutcomeSettings.QuitterUploads;
         var readings = facts.Videos.Select(v => Classify(v, settings)).ToList();
         ChannelResult Result(ChannelOutcome outcome) => new(outcome, isQuitter, facts.Videos.Count,
             readings.Count(r => r.Reached is null), readings.Count(r => r.LevelNotStored), epoch.EpochStartedOn,
-            Length(readings), vanishedInWindow);
+            Length(readings), vanishedInWindow, facts.UploadsSeenAtEnrolment is null);
 
         if (now < facts.EnrolledAt.AddDays(settings.ResultDueDays))
         {
@@ -74,7 +74,7 @@ public static class ChannelOutcomeRule
         }
 
         var daysOpen = (windowEnd - facts.EnrolledAt).TotalDays;
-        return daysOpen > 0 && (facts.UploadsChecksSucceeded ?? 0) < settings.PoorCoverageShare * daysOpen;
+        return daysOpen > 0 && facts.UploadsChecksSucceeded < settings.PoorCoverageShare * daysOpen;
     }
 
     private static VideoReading Classify(WindowVideoFacts video, OutcomeSettings settings)
