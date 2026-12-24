@@ -285,6 +285,13 @@ It is a test, not app code, so nothing in the running app can reach YouTube outs
 
 **Not answerable here:** whether a deleted video and a private one look the same. An API key can't see the owner's private videos either. Part B measures it.
 
+**As built (2026-12-24):**
+- The steps live in `OwnChannelCheckRunner`, apart from the test that runs them, and the whole run is rehearsed offline against a fake YouTube (`OwnChannelCheckRehearsalTests`). The rehearsal proves it keeps to his channel, sends the key only in the header, stays under 20 shared units, stores no title, key or ID, and stops before writing when an answer names a stranger.
+- Only safety stops end the run: an answer naming another channel or a video not his, a summary path inside a repository, or his own channel not answering. Any other odd answer is recorded and the remaining questions still run. An answer that differs from what the collector's code assumes is listed as a surprise, and the test fails on any surprise after the summary is written.
+- The error probes (malformed and unused IDs, the made-up playlist, the wrong key) go to the SDK directly. The client reduces an unknown reason to "other", and those reasons are what the probes are for. Each records Google's status, its reason names (anything that isn't letters and underscores is withheld) and the code the client's mapping gives the same answer.
+- Unused IDs are generated at run time, with a last character a real 64-bit ID can have. The wrong-key call uses the test fixture key, never a lookalike of a real one, and reports whether Google's reason names an invalid key: only that shows Google read the header.
+- The uploads walk stops at 8 pages and says so when it does.
+
 ## 5. Part A, step 3: the live-week report
 
 ### 5.1 Ledger changes

@@ -80,7 +80,7 @@ internal static class YouTubeErrorMapping
     }
 
     // error.details[].reason from the raw body. A body that isn't the expected JSON (a 5xx HTML page) has none.
-    private static IReadOnlyList<string> DetailReasons(string? body)
+    internal static IReadOnlyList<string> DetailReasons(string? body)
     {
         if (string.IsNullOrWhiteSpace(body))
         {
