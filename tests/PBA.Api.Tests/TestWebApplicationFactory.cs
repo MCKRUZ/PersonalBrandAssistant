@@ -44,7 +44,13 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
             foreach (var d in descriptorsToRemove)
                 services.Remove(d);
 
+            // Registered as production registers it (Infrastructure DependencyInjection): a scoped context over
+            // singleton options, plus the factory that the Format Predictor's quota guard and pass store use. The
+            // collector's background service takes the pass store in its constructor, so without the factory the
+            // host can't start.
             services.AddDbContext<ApplicationDbContext>(options =>
+                options.UseInMemoryDatabase(_dbName), optionsLifetime: ServiceLifetime.Singleton);
+            services.AddDbContextFactory<ApplicationDbContext>(options =>
                 options.UseInMemoryDatabase(_dbName));
 
             services.AddScoped<IAppDbContext>(sp =>
