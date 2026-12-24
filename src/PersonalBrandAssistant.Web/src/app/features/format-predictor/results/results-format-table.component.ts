@@ -95,7 +95,7 @@ import { LENGTH_TEXT, barScale, barSpan, leftOut, pct, range } from './results-f
     .name { font-weight: 500; min-width: 140px; }
     .estimate { white-space: nowrap; }
     td.channels { white-space: normal; width: 200px; min-width: 200px; }
-    td.way { white-space: normal; min-width: 170px; }
+    td.way { white-space: normal; min-width: 130px; }
     .more { background: none; border: 1px solid var(--surface-border); border-radius: 6px; color: var(--text-secondary); padding: 5px 12px; font-size: 12px; cursor: pointer; }
     .more:hover { color: var(--text-primary); }
     .tag { margin-left: 8px; padding: 1px 7px; border-radius: 999px; font-size: 10px; background: color-mix(in srgb, var(--brand-primary) 22%, transparent); color: var(--text-primary); }
