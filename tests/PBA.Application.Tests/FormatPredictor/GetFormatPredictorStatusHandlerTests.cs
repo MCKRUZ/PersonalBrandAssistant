@@ -28,7 +28,7 @@ public class GetFormatPredictorStatusHandlerTests
         bool approved = false, bool hasReference = false, bool confirmRevoked = false, LabellingSettingsView? labelling = null) =>
         new(enabled, approved, hasReference, confirmRevoked, source, Today, 4000, 90, 5000, 50,
             Now, TodayStartedAt, new FormatPredictorTrackingOptions().ToThresholds(), labelling ?? Labelling(),
-            new FormatPredictorResultsOptions().ToView());
+            new FormatPredictorResultsOptions().ToView(new FormatPredictorRetentionOptions()));
 
     internal static LabellingSettingsView Labelling(bool enabled = true, string version = "v1", int checkSize = 100) =>
         new(enabled, version, 2000, checkSize, 29);

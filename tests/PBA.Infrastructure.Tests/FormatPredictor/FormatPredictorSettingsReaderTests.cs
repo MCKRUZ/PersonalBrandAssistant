@@ -39,6 +39,7 @@ public class FormatPredictorSettingsReaderTests
             view.Results.SpreadTestAlpha, view.Results.BestFormatProbability, view.Results.GoodBetThreshold, view.Results.Draws,
             view.Results.BootstrapRuns));
         Assert.Equal([2.0, 4.0], view.Results.PaceBands);
+        Assert.Equal((29, 36), (view.Results.UnapprovedKeptDays, view.Results.ApprovedKeptMonths));
 
         options.CurrentValue = new FormatPredictorOptions { ApprovalReference = "   " };
         Assert.False(reader.Read().HasApprovalReference);

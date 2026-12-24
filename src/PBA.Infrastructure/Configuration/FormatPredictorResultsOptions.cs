@@ -37,7 +37,9 @@ public sealed class FormatPredictorResultsOptions
 
     public IReadOnlyList<double> PaceBandsOrDefault() => PaceBands ?? DefaultPaceBands;
 
-    public ResultsSettingsView ToView() => new(
+    /// <summary>The retention limits ride along so the page can say how long its inputs are kept.</summary>
+    public ResultsSettingsView ToView(FormatPredictorRetentionOptions retention) => new(
         PoorCoverageShare, MissingShareLimit, SpreadTestAlpha, BestFormatProbability, GoodBetThreshold,
-        PaceBandsOrDefault().ToArray(), Draws, BootstrapRuns);
+        PaceBandsOrDefault().ToArray(), Draws, BootstrapRuns,
+        retention.UnapprovedDays - retention.SafetyMarginDays, retention.ApprovedMonths);
 }

@@ -21,6 +21,6 @@ public sealed class FormatPredictorSettingsReader(
             now, QuotaDay.StartOf(today), o.Tracking.ToThresholds(),
             new LabellingSettingsView(o.Labelling.Enabled, o.Labelling.LabellerVersion, o.Labelling.MaxCallsPerDay,
                 o.Labelling.CheckSize, o.Retention.TextDays - o.Retention.SafetyMarginDays),
-            o.Results.ToView());
+            o.Results.ToView(o.Retention));
     }
 }

@@ -21,7 +21,9 @@ public sealed record FormatPredictorSettingsView(
 /// as retention applies it (the limit minus the safety margin), so the page can show when a title goes.</summary>
 public sealed record LabellingSettingsView(bool Enabled, string LabellerVersion, int MaxCallsPerDay, int CheckSize, int TitleKeptDays);
 
-/// <summary>Slice 5 thresholds, mapped from FormatPredictor:Results.</summary>
+/// <summary>Slice 5 thresholds, mapped from FormatPredictor:Results, plus how long derived rows are kept: days
+/// before approval (after the safety margin) and months once approved.</summary>
 public sealed record ResultsSettingsView(
     double PoorCoverageShare, double MissingShareLimit, double SpreadTestAlpha, double BestFormatProbability,
-    double GoodBetThreshold, IReadOnlyList<double> PaceBands, int Draws, int BootstrapRuns);
+    double GoodBetThreshold, IReadOnlyList<double> PaceBands, int Draws, int BootstrapRuns,
+    int UnapprovedKeptDays, int ApprovedKeptMonths);
