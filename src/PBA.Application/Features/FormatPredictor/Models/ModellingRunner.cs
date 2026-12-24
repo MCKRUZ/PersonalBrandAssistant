@@ -64,6 +64,12 @@ public static class ModellingRunner
         {
             return (0, false);
         }
+        // The frozen models read columns in their feature set's order; a different one would mispredict silently.
+        if (freeze.Settings.FeatureSetVersion != FeatureSet.Version)
+        {
+            throw new InvalidOperationException($"The freeze was fitted with feature set {freeze.Settings.FeatureSetVersion} "
+                + $"but the code builds {FeatureSet.Version}; its models can't predict until the code matches.");
+        }
         var cohort = await ModelCohortLoader.LoadAsync(db, freeze.Row.Source, freeze.Settings, labellerVersion, now, ct);
         var window = TestSet.Window(freeze.Row, freeze.Settings, cohort.Channels);
         var members = TestSet.Members(freeze.Row, freeze.Settings, cohort.Channels, window);

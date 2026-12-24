@@ -4,6 +4,7 @@ using PBA.Application.Common.Interfaces;
 using PBA.Application.Features.FormatPredictor.Models;
 using PBA.Application.Features.FormatPredictor.Queries;
 using PBA.Application.Tests.FormatPredictor.Results;
+using PBA.Domain.Entities.FormatPredictor;
 using PBA.Domain.Enums;
 using PBA.Infrastructure.Data;
 using static PBA.Application.Tests.FormatPredictor.GetFormatPredictorStatusHandlerTests;
@@ -152,6 +153,29 @@ public class ModellingRunnerTests
         Assert.Equal((before.Verdict!.ModelA, before.Verdict.SentenceA, before.Verdict.SentenceB),
             (after.Verdict!.ModelA, after.Verdict.SentenceA, after.Verdict.SentenceB));
         Assert.Single(await db.FormatModelVerdicts.ToListAsync());
+    }
+
+    // A frozen model reads its columns in the order of the feature set it was fitted with. If the code's feature set
+    // has changed since, predicting would feed it the wrong columns without any error, so the run must refuse.
+    [Fact]
+    public async Task RunAsync_FeatureSetChangedSinceTheFreeze_Refuses()
+    {
+        var (db, formats) = Seed();
+        var s = World();
+        var settings = FrozenSettings.From(s) with { FeatureSetVersion = "fs-0" };
+        db.FormatModelFreezes.Add(new FormatModelFreeze
+        {
+            FrozenAt = FreezeRun, OutcomeSettingsJson = ModelJson.Write(settings), OutcomeSettingsHash = new string('0', 64),
+            RangeTail = 0.005, AcceptedLabellerVersions = [], FormatIds = [.. formats], SlotsPerFormat = Slots,
+            TestCloseBy = FreezeRun.AddDays(280), GraceDays = 7, TrainingChannels = 40, Source = DataSource.Fixture,
+        });
+        await db.SaveChangesAsync();
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => ModellingRunner.RunAsync(db, s, TestEnrolled.AddDays(29), CancellationToken.None));
+
+        Assert.Contains("fs-0", error.Message, StringComparison.Ordinal);
+        Assert.Empty(await db.FormatPredictions.ToListAsync());
     }
 
     [Fact]
