@@ -1,6 +1,6 @@
 # Format Predictor: implementation plan, slice 6 (live collection)
 
-Revision 2, 2026-12-23. Draft for the owner's review. Revision 2 folds in review round 1. `claude-integration-notes-slice-6.md` lists each finding and what changed.
+Revision 3, 2026-12-23. Draft for the owner's review. Revision 2 folded in review round 1, revision 3 round 2. `claude-integration-notes-slice-6.md` lists each finding and what changed.
 
 This plan extends `claude-plan.md` (slices 0 to 2) and the plans for slices 3, 4 and 5. Their rules still hold:
 - official API only, no scraping;
@@ -57,13 +57,12 @@ The proposals below have defaults; the owner can accept them all or change any:
 - **Q26. A day that passes.** One Pacific quota day passes only if all of these hold:
   1. Google's own count of the project's shared-pool use stays under 10,000 that day, read from the Cloud Console (O5). This covers publishing and the analytics poller as well, and only Google's count can.
   2. The predictor gets no `quotaExceeded` answer from Google.
-  3. The day's collector pass is recorded as finished (section 4.2).
-  4. No step stopped on our own ceiling (`QuotaRefused`), on a Google quota stop, or on a configuration error.
-  5. Tracking took every reading due that day, apart from videos that vanished.
-  6. Discovery made at least one search, unless every format is full.
-  7. Retention is healthy.
+  3. The day's collector pass is recorded as finished (section 4.2), and retention let it run.
+  4. **The steps with deadlines finished:** tracking and the existence sweep each ended `Finished`, having taken every reading or check due that day, apart from videos that vanished.
+  5. **Discovery** ended `Finished` with at least one search, unless every format is full. It sizes its work to its budget, so a refusal there is a failure.
+  6. **The steps that can wait,** enrolment and labelling, ended any way except `Misconfigured`, an error, or a Google quota stop. Running out of our own daily budget is how they are meant to end: enrolment has no cap of its own and labelling has `MaxCallsPerDay`, so both stop on a refusal by design.
 
-  The status report works out points 2 to 7 itself; point 1 is the owner's daily glance, or mine if he grants read access (O5).
+  The status report works out points 2 to 6 itself; point 1 is the owner's daily glance, or mine if he grants read access (O5).
 - **Q27. The measured week** is seven consecutive passing days at full settings, after the ramp. A failed day restarts the count. Ramp days don't count.
 - **Q28. The ramp.** Two days before the measured week:
   - **Day 1:** search 10 calls, shared 500 units, labelling off.
@@ -105,10 +104,21 @@ Each mapping is a small static function from the SDK's response type to the reco
 | 403 `quotaExceeded` | `QuotaExceeded` | Closes the bucket for the day, as built |
 | 403 or 429 `rateLimitExceeded`, `userRateLimitExceeded` | `RateLimited` | Call fails, bucket stays open, as built |
 | 404 `playlistNotFound`, `channelNotFound`, `videoNotFound` | `NotFound` | As built |
-| 400 or 403 `keyInvalid`, `keyExpired`, `accessNotConfigured`, `ipRefererBlocked`, `forbidden` | **`Misconfigured` (new)** | Stops the whole pass for the day, without splitting batches |
-| anything else; network errors; **a timeout** | `Upstream` | As built |
+| A bad or blocked key: reason `keyInvalid`, `keyExpired`, `accessNotConfigured` or `ipRefererBlocked`, **or** a `badRequest`/`forbidden` whose error details carry `API_KEY_INVALID`, `API_KEY_SERVICE_BLOCKED` or `SERVICE_DISABLED` | **`Misconfigured` (new)** | Stops the whole pass, without splitting |
+| A timeout, a network error, or any 5xx | **`Transient` (new)** | Retried once; a second failure stops the step for the pass, without splitting |
+| Any other 4xx, a plain `forbidden` included | `Upstream` | As built: retried once, then the batch is halved to find the bad ID |
 
-`Misconfigured` is new because a bad key would otherwise count as `Upstream`. The batch splitter would then halve every 50-ID batch down to single IDs, spending about 100 calls on each batch that can never succeed. Every step that reads codes learns the new one, and the compiler finds them: the code list becomes an exhaustive switch.
+- **A bad key.** The reason names in the details are **Moderate** confidence: Google has moved where it reports a bad key. The own-channel check makes one call with a deliberately wrong key to see the real answer (section 4.3), and the mapping follows what it sees.
+- **A plain `forbidden`** can be about one resource, so it isn't treated as a bad key; it would otherwise stop the pass every day.
+- **Why `Transient` is new.** Splitting exists to isolate one bad ID in a batch that Google rejected as invalid. Splitting on a timeout or a server error does nothing useful. When Google hangs, one 50-ID batch could cost about 198 calls, each waiting for its timeout.
+- **Timeout.** The client sets an explicit 30-second timeout, not the SDK's default.
+
+**One place decides what a code means.** Today the "stop now" decision is written three times:
+- `DiscoveryStep` line 98;
+- `EnrolmentHistoryReader.IsStop`;
+- `SplittingBatchCaller.IsStop`.
+
+The meter's outcome mapping ends in a catch-all. The codes are strings, so the compiler can't check that every place handles a new one. All of them move to one function, `PublicChannelErrorCodes.Classify`, which returns `Stop`, `StopStep`, `RetryThenSplit` or `NotFound` for each known code and throws on an unknown one. One test runs every known code through every consumer: discovery, enrolment, the splitter, tracking, the sweep and the meter. It also checks that every code in the known list has a classification, so a missed consumer or a code added later fails the test.
 
 **Timeouts can't stop the server.** An HTTP timeout surfaces in .NET as a cancellation error even though nobody cancelled. The predictor's catch blocks skip cancellation errors (22 of them, found by search). One that gets through reaches the hosted service, and .NET's default then **stops the whole API**, publishing included. The fix is at two places that cover the class:
 1. The live client turns a cancellation that the caller didn't ask for into `Upstream`.
@@ -129,8 +139,9 @@ A test sends errors through the client and checks that no log line or error text
   - every mapping and its request parameters;
   - hidden subscribers, skipped items and string counts;
   - duration parsing;
-  - every error code, including a timeout with the caller's token live;
-  - exactly one request for a 503;
+  - every error code, including a timeout with the caller's token live, and a bad key reported only in the error details;
+  - exactly one request for a 503, with the fake handler installed through an `HttpClientFactory` whose `CreateHandler` returns it, so the SDK's own retry layer sits above it;
+  - a hanging response: one retry, then the step stops;
   - an empty batch, and cancellation;
   - the key never appearing in logs.
 - Each new test is broken once on purpose and shown to fail.
@@ -143,20 +154,24 @@ A test sends errors through the client and checks that no log line or error text
 
 **Startup validator.** It stops rejecting `YouTubeApi`. Instead it requires the API key whenever the source is `YouTubeApi`. It reads that one value through `IConfiguration`, because `YouTubeOAuthOptions` has required fields that a fixture-only host doesn't set.
 
-**The server's settings.** The production compose file passes no `FormatPredictor` setting to the container today, so editing the server's `.env` would change nothing (Verified). `docker-compose.prod.yml` gains each setting slice 6 switches, read from the host's `.env`, with defaults that keep today's behaviour:
+**The server's settings.** The production compose file passes no `FormatPredictor` setting to the container today, so editing the server's `.env` would change nothing (Verified). `docker-compose.prod.yml` gains each setting slice 6 switches. Each reads a named variable from the host's `.env`, as the API key already does (`${YOUTUBE_API_KEY:-}`), with a default that keeps today's behaviour:
 
-| Setting | Default |
-| --- | --- |
-| `Enabled` | `false` |
-| `Source` | `Fixture` |
-| `DerivedMetricsApproved` | `false` |
-| `ApprovalReference` | empty |
-| `Quota:SharedDailyUnits` | 4000 |
-| `Quota:SearchDailyCalls` | 90 |
-| `Labelling:Enabled` | `false` |
-| `Labelling:MaxCallsPerDay` | 2000 |
+| Host variable | Setting | Default |
+| --- | --- | --- |
+| `FP_ENABLED` | `FormatPredictor:Enabled` | `false` |
+| `FP_SOURCE` | `FormatPredictor:Source` | `Fixture` |
+| `FP_DERIVED_METRICS_APPROVED` | `FormatPredictor:DerivedMetricsApproved` | `false` |
+| `FP_APPROVAL_REFERENCE` | `FormatPredictor:ApprovalReference` | empty |
+| `FP_SHARED_DAILY_UNITS` | `FormatPredictor:Quota:SharedDailyUnits` | 4000 |
+| `FP_SEARCH_DAILY_CALLS` | `FormatPredictor:Quota:SearchDailyCalls` | 90 |
+| `FP_LABELLING_ENABLED` | `FormatPredictor:Labelling:Enabled` | `false` |
+| `FP_LABELLING_MAX_CALLS_PER_DAY` | `FormatPredictor:Labelling:MaxCallsPerDay` | 2000 |
+| `FP_VANISH_AFTER_MISSES` | `FormatPredictor:Tracking:VanishAfterMisses` | 2 |
+| `FP_MIN_HOURS_BETWEEN_MISSES` | `FormatPredictor:Tracking:MinHoursBetweenMisses` | 20 |
 
-The API key is already passed through. A setting changes only when the container is recreated (`docker compose up -d api`), not on a plain restart; the runbook says so at every switch.
+- A setting changes only when the container is recreated (`docker compose up -d api`), not on a plain restart.
+- After every switch, the runbook reads the status report's settings block to confirm the new values arrived. The block gains any of these settings it doesn't show yet.
+- **The key check.** An empty `${YOUTUBE_API_KEY:-}` reaches the app as an empty string, so the validator treats blank as missing.
 
 **Tests:**
 - With the live source but no approval, every one of the five calls returns `NotApproved`, reserves no quota and sends no HTTP request. The fake handler fails the test if it is called.
@@ -166,21 +181,37 @@ The API key is already passed through. A setting changes only when the container
 
 ### 4.2 A record of each daily pass
 
-The collector runs one pass per Pacific day: it checks hourly and skips a day it has already run. Today it keeps neither the "already ran" fact nor the pass's outcome anywhere but memory. So:
+The collector runs one pass per Pacific day: it checks hourly and skips a day it has already run. Today it keeps neither the "already ran" fact nor the pass's outcome anywhere but memory, and its steps report nothing back: `ICollectorStep.RunAsync` returns a bare `Task` (Verified). So:
 - a restart runs a second pass the same day, perhaps at new settings;
-- nothing can show that a day's pass finished.
+- nothing can show that a day's pass finished, or how each step ended.
+
+**Steps report how they ended.**
+- `ICollectorStep.RunAsync` returns a `StepOutcome`: the ending (`Finished`, `NotApproved`, `QuotaRefused`, `QuotaExceeded`, `Misconfigured`, `Transient`, its own failure stop, or `Error`), items due, items done, and refusals.
+- Each step builds it from the run result it already keeps (`TrackingRunResult`, `EnrolmentRunResult`, `ExistenceSweepRunResult`, `LabellingRunResult`), and discovery from its own counts.
+- A step that throws is recorded as `Error` by the collector.
+- `Misconfigured` stops the rest of the pass.
 
 **New table `CollectorPassRun`.** Each row holds:
-- the quota day, start and finish times, and the settings in force (the budgets and switches, never the key);
-- per step: how it ended (finished, `NotApproved`, `QuotaRefused`, `QuotaExceeded`, `Misconfigured`, its own failure stop, or error), plus items due and items done.
+- the quota day, attempt number, start and finish times, and the settings in force (the budgets and switches, never the key);
+- each step's outcome;
+- or, when retention refused the pass, that refusal and its reason, with no steps.
 
-The row is written at the start and completed last, the poller's pattern the handoff asks for. On startup, the collector skips a day with a **finished** pass. It reruns a day whose pass started but didn't finish, so a crash is still recovered the same day. Rows follow the ledger's retention.
+The row is written at the start and completed last, the poller's pattern the handoff asks for.
+
+**When a day counts as done.** A pass is finished when every step reached an ending other than `Misconfigured` or `Error`, or when retention refused it. `NotApproved` counts as finished, so the dry day doesn't rerun every hour.
+- On startup and each hour, the collector skips a day with a finished pass.
+- It reruns a day whose last pass is unfinished, at most 3 attempts a day. So a crash, or a key fixed by recreating the container, is recovered the same day, but a persistent error can't loop all day.
+
+Rows follow the ledger's retention.
 
 **Tests:**
 - A restart after a finished pass doesn't run again.
-- A restart after an unfinished pass does.
-- Each step's ending is recorded.
+- A restart after an unfinished pass does, up to 3 attempts.
+- Each ending is recorded.
+- `Misconfigured` stops the later steps.
+- A retention refusal writes a row.
 - A crash mid-pass leaves the row unfinished.
+- The step order is unchanged.
 
 ### 4.3 The own-channel check (Q25)
 
@@ -193,7 +224,10 @@ It is a test, not app code, so nothing in the running app can reach YouTube outs
 **Kept to the owner's channel.**
 - His channel ID is pinned in the test: `UCZ3-8txSHf0tsTbrm98p8_w`, already public in `docker-compose.prod.yml`. It doesn't come from an environment variable, so a wrong value can't point it at a stranger's channel.
 - Every video ID it asks about comes from that channel's own uploads list.
-- Its made-up IDs contain characters a YouTube ID can't have (for example `FIXTURE!0001`), so they can never match a real video.
+- It uses two kinds of made-up ID:
+  - **Malformed** ones, with a character a YouTube ID can't have (`FIXTURE!0001`). These show how Google answers an invalid ID, which the splitter exists for.
+  - **Well-formed but unused** ones: 11 characters from YouTube's alphabet, random, so the chance of matching a real video is about one in ten billion. These show the omission behaviour.
+  - Where the owner has a deleted or private video of his own, its ID is better still, and the check uses it if he names one.
 - The search calls the SDK directly with `channelId` set to his channel, then runs the client's own search mapping on the answer. The production interface gains no channel filter.
 - Before it writes anything, it fails if any returned channel ID differs from his.
 
@@ -204,12 +238,13 @@ It is a test, not app code, so nothing in the running app can reach YouTube outs
 
 **Answers it gives:**
 1. every mapped field arrives as expected;
-2. how `batchGetStats` and `videos.list` treat a made-up ID, and a batch of only made-up IDs (empty list or not-found error, still **Unverified** in slice 3);
+2. how `batchGetStats` and `videos.list` treat a malformed ID and a well-formed unused one, and a batch of only well-formed unused IDs (empty list or not-found error, still **Unverified** in slice 3);
 3. what a made-up playlist ID returns;
 4. whether the uploads list's count matches the channel's video count;
 5. whether `batchGetStats` and `videos.list` (asked for `contentDetails` directly in the check) agree on durations;
 6. how subscriber counts are rounded;
-7. what it spent per bucket.
+7. what it spent per bucket;
+8. what Google returns for a deliberately wrong key (one call, which spends no quota on the owner's project), so the `Misconfigured` mapping matches it.
 
 **Cost:** under 20 shared units, 1 search call and a few `batchGetStats` calls. It doesn't go through the ledger, because the ledger is the collector's.
 
@@ -223,6 +258,8 @@ It is a test, not app code, so nothing in the running app can reach YouTube outs
 - **`Requested` and `Returned`** counts are added to `QuotaLedgerEntry`, for batch calls only, so the share of IDs YouTube silently leaves out can be measured.
   - `IQuotaGuard.CompleteAsync` takes them.
   - The meter fills them on success, and on a not-found answer that means every ID was left out (returned 0), so omissions aren't understated.
+- `Returned` counts the distinct requested IDs that came back, not the number of items, so a duplicate can't inflate it.
+- **Each row records its step.** `channels.list` and `playlistItems.list` serve enrolment as well as tracking, so per-step cost needs it. The collector sets the current step in a pass-scoped holder before each step, and the meter reads it.
 - **Refusals** by our own ceiling write no ledger row, by design. They are counted in the pass record instead (section 4.2).
 
 These come in a migration and `scripts/migrate-add-format-predictor-live.sql`.
@@ -240,13 +277,17 @@ For each of the last 7 quota days:
 | Search calls, hits, new channels found, channels enrolled | ledger and the existing funnel |
 | Enrolled per format, against the 50 target | existing funnel |
 | Readings due and taken | pass record |
-| `Passes` yes or no for points 2 to 7 of Q26, with the failing point named | all of the above, plus retention health |
+| `Passes` yes or no for points 2 to 6 of Q26, with the failing point named | all of the above, plus the pass record's retention refusals |
 
 Point 1 of Q26 (Google's project-wide count) isn't in the report, and the report says so beside the verdict.
 
 ### 5.3 Projection to full scale
 
-The block also shows measured shared units per tracked channel per day, and discovery's search use. From them it projects the shared-pool use at 2,000 tracked channels, labelled as a projection.
+The block shows measured shared units per day **for tracking alone** (from the step on each ledger row), per tracked channel. From that it projects tracking's shared-pool use at 2,000 channels, labelled as a projection.
+
+Two parts aren't measured inside a week and are added by arithmetic, labelled as estimates:
+- **The existence sweep** re-checks each channel and video every 25 days (`ExistenceRecheckDays`), longer than the week. Its cost is the number of batch calls it needs over 25 days, divided by 25.
+- **Enrolment** is a one-off cost per channel, shown separately as units per enrolled channel, because it stops once the cohort is full.
 
 **Tests:** the per-day figures on a planted ledger and pass record, with:
 - the Pacific day boundary;
@@ -267,11 +308,18 @@ Nothing in this section happens without YouTube's approval and the owner's go-ah
 Run once by me, locally, after Part A is built:
 
 ```powershell
+dotnet build tests/PBA.Infrastructure.Tests -m:4
 Import-Module C:\Users\kruz7\.devsecrets\DevSecrets.psm1
-$env:FP_OWN_CHECK_KEY = Get-DevSecret -Name YOUTUBE_API_KEY
-dotnet test tests/PBA.Infrastructure.Tests --filter "Category=LiveOwnChannel"
-Remove-Item Env:FP_OWN_CHECK_KEY
+try {
+  $env:FP_OWN_CHECK_KEY = Get-DevSecret -Name YOUTUBE_API_KEY
+  dotnet test tests/PBA.Infrastructure.Tests --no-build --filter "Category=LiveOwnChannel"
+} finally {
+  Remove-Item Env:FP_OWN_CHECK_KEY -ErrorAction SilentlyContinue
+  dotnet build-server shutdown
+}
 ```
+
+Building first, then running with `--no-build`, keeps the key out of the build processes that stay alive after a build. The last line stops any that remain.
 
 ### 6.1 Before anything is deployed
 
@@ -298,11 +346,11 @@ The owner:
    - `-results.sql`
    - `-live.sql`
 3. In the Mac Mini's `.env`:
-   - set `FormatPredictor__Source=YouTubeApi`;
-   - set `FormatPredictor__Enabled=true`;
-   - leave `DerivedMetricsApproved=false`;
+   - set `FP_SOURCE=YouTubeApi`;
+   - set `FP_ENABLED=true`;
+   - leave `FP_DERIVED_METRICS_APPROVED=false`;
    - check `YOUTUBE_API_KEY` is set.
-   Then `docker compose up -d api`.
+   Then `docker compose up -d api`, and read the status report's settings block.
 4. **Dry day.** Evidence that the gate holds on the real host before anything can be collected:
    - the status report shows `Source=YouTubeApi` and approval off;
    - the day's pass record shows discovery stopped as `NotApproved`;
@@ -312,7 +360,7 @@ The owner:
 
 Each switch is made after that day's pass has finished, then `docker compose up -d api`. The new settings take effect at the next Pacific day.
 
-1. Set `DerivedMetricsApproved=true` and `ApprovalReference` to YouTube's case reference, with day 1's ramp settings.
+1. Set `FP_DERIVED_METRICS_APPROVED=true` and `FP_APPROVAL_REFERENCE` to YouTube's case reference, with day 1's ramp settings (`FP_SEARCH_DAILY_CALLS=10`, `FP_SHARED_DAILY_UNITS=500`).
 2. After day 1, read the report and Google's count. Stop if any point of Q26 failed.
 3. Day 2's settings, labelling on if Q29 allows. After day 2, read the model cost per video from OpenRouter.
 4. Full settings. The measured week starts at the next Pacific day.
@@ -324,8 +372,8 @@ Each switch is made after that day's pass has finished, then `docker compose up 
   - read Google's count (O5);
   - check that the day's real uploads went out.
   I can do the first and third over SSH and report them in one line.
-- **Miss rules.** Slice 3's settings for partial batches (`VanishAfterMisses`, `MinHoursBetweenMisses`) are tuned from the measured omission rates. A change is a setting, needs the owner's go-ahead, and is made after a finished pass.
-- **Kill switch:** `FormatPredictor__Enabled=false`, then `docker compose up -d api`. Stored data stays under its retention rules, so turning off deletes nothing early.
+- **Miss rules.** Slice 3's settings for partial batches (`FP_VANISH_AFTER_MISSES`, `FP_MIN_HOURS_BETWEEN_MISSES`) are tuned from the measured omission rates. A change is a setting, needs the owner's go-ahead, and is made after a finished pass.
+- **Kill switch:** `FP_ENABLED=false`, then `docker compose up -d api`. Stored data stays under its retention rules, so turning off deletes nothing early.
 
 ### 6.5 The week's report (Q31)
 
@@ -346,6 +394,7 @@ A file for the owner, kept out of git. It covers:
 **Part A, new:**
 - `Services/FormatPredictor/YouTubePublicChannelDataSource.cs`, plus `YouTubePublicMappings.cs` and `YouTubeErrorMapping.cs` to stay under 400 lines
 - `Domain/Entities/FormatPredictor/CollectorPassRun.cs`, plus its configuration
+- `ErrorClassificationTests.cs` (every code through every consumer)
 - `Features/FormatPredictor/Queries/LiveWeekStatusReader.cs`
 - tests: `YouTubePublicChannelDataSourceTests.cs`, `OwnChannelLiveCheck.cs`, `LiveOwnChannelFactAttribute.cs`, `CollectorPassRunTests.cs`, `LiveWeekStatusTests.cs`
 - the migration, plus `scripts/migrate-add-format-predictor-live.sql`
@@ -353,12 +402,14 @@ A file for the owner, kept out of git. It covers:
 **Part A, changed:**
 - `PublicChannelDataSourceFactory.cs`
 - `FormatPredictorOptionsValidator.cs`
-- `PublicChannelErrorCodes.cs` (`Misconfigured`), and every step that switches on codes
-- `SplittingBatchCaller.cs` (no splitting on `Misconfigured`)
+- `PublicChannelErrorCodes.cs` (`Misconfigured`, `Transient`, `Classify`)
+- the three places that decide "stop now" today: `DiscoveryStep.cs`, `EnrolmentHistoryReader.cs`, `SplittingBatchCaller.cs`
+- `ICollectorStep.cs` (returns `StepOutcome`) and every step: `DiscoveryStep`, `TrackingStep`, `ExistenceSweepStep`, `EnrolmentEvaluator`, `LabellingStep`
+- new `StepOutcome.cs` and a pass-scoped `CurrentStep` holder
 - `MeteredPublicChannelDataSource.cs` and `IQuotaGuard`/`QuotaGuard` (the two counts)
 - `QuotaLedgerEntry.cs`, `QuotaCallOutcome.cs`
 - `FormatPredictorCollectorService.cs` (pass record, outer catches)
-- the status DTOs and handler
+- the status DTOs and handler, including the settings block
 - `docker-compose.prod.yml` (the settings in 4.1)
 
 **Part B:** no code. The report is a file kept out of git.

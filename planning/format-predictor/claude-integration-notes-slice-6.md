@@ -18,3 +18,17 @@ I checked each important finding against the code before acting on it.
 | Security | Key restrictions; key from the vault; summary outside the repo | Agreed | O2 restricts the key to one API, with no IP restriction. 6.0 takes the key into one process only. The summary path refuses the repository. |
 | Nits | Uploads bucket wording, the pacer isn't a job, return vs omission rate, decimal parsing, impossible IDs, consequences for questions 2 and 5, public aggregates | Agreed | All changed. The week's report stays out of git (Q31). |
 | Pre-existing | Endpoints have no sign-in | Already risk 7 | No change |
+
+## Round 2 (changes only)
+
+| # | Finding | Checked | Change |
+| --- | --- | --- | --- |
+| 1 | "The compiler finds every place that switches on codes" is false: codes are strings, and the stop decision is written in three places | Verified: `DiscoveryStep.cs:98`, `EnrolmentHistoryReader.IsStop`, `SplittingBatchCaller.IsStop`; the meter ends in a catch-all | One `PublicChannelErrorCodes.Classify`, throwing on an unknown code. One test runs every code through every consumer and checks every known code is classified. |
+| 2 | Timeouts and server errors still split, about 198 calls per hung batch | Agreed | New `Transient` code: retried once, then the step stops, never split. Explicit 30-second timeout. A hanging-handler test. |
+| 3 | Steps report nothing, so the pass record can't hold per-step endings, and a `Misconfigured` pass counted as finished could never rerun | Verified: `ICollectorStep.RunAsync` returns `Task` | Steps return a `StepOutcome` built from their existing run results. An unfinished pass reruns, at most 3 attempts a day. `NotApproved` counts as finished. Files listed. |
+| 4 | Q26 point 4 fails every normal day: enrolment has no cap and stops on a refusal by design; labelling has its daily cap | Verified: no enrolment cap in settings | Q26 splits steps with deadlines (tracking, sweep, discovery: must finish) from steps that can wait (enrolment, labelling: only `Misconfigured`, an error or a Google quota stop fail the day). |
+| 5 | The compose table named settings, not the host variables the runbook edits | Agreed | Ten `FP_*` host variables with defaults; the runbook uses them and reads the settings block after each switch. |
+| 6 | The projection can't split tracking from enrolment, and the sweep isn't seen inside a week | Agreed: `ExistenceRecheckDays` is 25 | Each ledger row records its step. Sweep and enrolment are estimated by arithmetic and labelled so. |
+| 7 | A retention refusal leaves no pass record | Verified: it returns before the pass | It writes a row with that refusal. |
+| Other | Bad key may arrive as `badRequest` with details; `forbidden` is too broad; made-up IDs only tested malformed input | Agreed (reason names Moderate) | Details checked; one bogus-key call in the own check; plain `forbidden` stays `Upstream`; well-formed unused IDs added. |
+| Nits | Blank key, distinct `Returned`, where the fake handler sits, key in build processes | Agreed | All changed (6.0 builds first, then `--no-build` in try/finally). |
