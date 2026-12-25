@@ -67,7 +67,7 @@ const GOOGLE_REVOKE_NEEDED =
         <div class="card-header">
           <div class="platform-info">
             <span class="platform-name">YouTube</span>
-            <span class="platform-desc">Video uploads and channel statistics. Connect it from Analytics.</span>
+            <span class="platform-desc">Video uploads and channel statistics. Statistics connect from Analytics.</span>
           </div>
           <span class="youtube-state">{{ youTubeStateText() }}</span>
         </div>
@@ -85,6 +85,14 @@ const GOOGLE_REVOKE_NEEDED =
             </p>
             <a class="btn-reconnect" data-testid="youtube-reconnect" href="/api/auth/youtube/authorize?purpose=analytics">
               Reconnect YouTube
+            </a>
+          </div>
+        }
+        @if (youTube?.uploads === 'NeedsReconnect' || youTube?.uploads === 'NotConnected') {
+          <div class="youtube-uploads">
+            <span>{{ youTube!.uploads === 'NeedsReconnect' ? 'Uploads need reconnecting.' : 'Uploads are not connected.' }}</span>
+            <a class="btn-reconnect" data-testid="youtube-uploads-connect" href="/api/auth/youtube/authorize?purpose=publishing">
+              {{ youTube!.uploads === 'NeedsReconnect' ? 'Reconnect uploads' : 'Connect uploads' }}
             </a>
           </div>
         }
@@ -142,6 +150,10 @@ const GOOGLE_REVOKE_NEEDED =
       background: rgba(251, 191, 36, 0.08); border: 1px solid rgba(251, 191, 36, 0.4); border-radius: 6px;
     }
     .youtube-warning p { margin: 0 0 8px; }
+    .youtube-uploads {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      margin: 0 0 12px; font-size: 13px; color: #8a8a96;
+    }
     .btn-reconnect {
       display: inline-block; color: #fbbf24; border: 1px solid #fbbf24; border-radius: 6px;
       padding: 4px 12px; font-size: 13px; text-decoration: none;

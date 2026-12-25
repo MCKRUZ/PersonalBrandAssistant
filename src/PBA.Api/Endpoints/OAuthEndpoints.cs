@@ -95,20 +95,22 @@ public static class OAuthEndpoints
                     .Select(c => c.RefreshFailedSince)
                     .ToListAsync(ct))
                 : null;
+            var uploads = p == Platform.YouTube ? await YouTubeUploadsStateAsync(db, ct) : null;
 
             if (credential is null)
-                return Results.Ok(new { status = "NotConfigured", hasStoredCredential, deletionDueAt });
+                return Results.Ok(new { status = "NotConfigured", hasStoredCredential, deletionDueAt, uploads });
 
             if (credential.AccessTokenExpiresAt.HasValue &&
                 credential.AccessTokenExpiresAt.Value < DateTimeOffset.UtcNow)
-                return Results.Ok(new { status = "Expired", hasStoredCredential, deletionDueAt });
+                return Results.Ok(new { status = "Expired", hasStoredCredential, deletionDueAt, uploads });
 
             return Results.Ok(new
             {
                 status = "Connected",
                 expiresAt = credential.AccessTokenExpiresAt,
                 hasStoredCredential,
-                deletionDueAt
+                deletionDueAt,
+                uploads
             });
         });
 
@@ -145,6 +147,21 @@ public static class OAuthEndpoints
     // Absent/empty -> Publishing (the pre-analytics default). Only the literal "publishing"/"analytics"
     // (any case) are accepted; anything else — including numeric strings — is rejected so a typo never
     // silently stores a Publishing credential.
+    // Uploads have their own YouTube consent, separate from statistics. A switched-off row, or one whose token
+    // has stopped refreshing, can only be fixed by connecting uploads again.
+    private static async Task<string> YouTubeUploadsStateAsync(IAppDbContext db, CancellationToken ct)
+    {
+        var uploads = await db.PlatformCredentials
+            .Where(c => c.Platform == Platform.YouTube && c.Purpose == CredentialPurpose.Publishing)
+            .OrderByDescending(c => c.IsActive)
+            .Select(c => new { c.IsActive, c.RefreshFailedSince })
+            .FirstOrDefaultAsync(ct);
+
+        if (uploads is null)
+            return "NotConnected";
+        return uploads.IsActive && uploads.RefreshFailedSince is null ? "Connected" : "NeedsReconnect";
+    }
+
     private static bool TryParsePurpose(string? purpose, out CredentialPurpose result)
     {
         result = CredentialPurpose.Publishing;

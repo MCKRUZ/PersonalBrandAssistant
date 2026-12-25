@@ -37,6 +37,8 @@ export interface ConnectionStatusResponse {
   hasStoredCredential?: boolean;
   // YouTube only: set while every stored token has stopped refreshing; PBA deletes the YouTube data then.
   deletionDueAt?: string | null;
+  // YouTube only: the upload connection, which has its own consent separate from statistics.
+  uploads?: 'Connected' | 'NeedsReconnect' | 'NotConnected' | null;
 }
 
 export interface PlatformConfig {

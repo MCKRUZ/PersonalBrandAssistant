@@ -286,6 +286,37 @@ describe('PlatformConnectionsComponent', () => {
       expect(warning.textContent).not.toContain('2020');
     }));
 
+    // Uploads have their own YouTube consent, so a dead upload connection needs its own way back.
+    it('should offer to reconnect uploads when the upload connection no longer works', fakeAsync(() => {
+      mockService.getStatus.and.returnValue(of({ status: 'Connected', hasStoredCredential: true, uploads: 'NeedsReconnect' }));
+      fixture.detectChanges();
+      tick();
+      fixture.detectChanges();
+
+      const link = fixture.nativeElement.querySelector('[data-testid="youtube-uploads-connect"]') as HTMLAnchorElement;
+      expect(link.textContent).toContain('Reconnect uploads');
+      expect(link.getAttribute('href')).toBe('/api/auth/youtube/authorize?purpose=publishing');
+    }));
+
+    it('should offer to connect uploads when none is stored', fakeAsync(() => {
+      mockService.getStatus.and.returnValue(of({ status: 'Connected', hasStoredCredential: true, uploads: 'NotConnected' }));
+      fixture.detectChanges();
+      tick();
+      fixture.detectChanges();
+
+      const link = fixture.nativeElement.querySelector('[data-testid="youtube-uploads-connect"]') as HTMLAnchorElement;
+      expect(link.textContent).toContain('Connect uploads');
+    }));
+
+    it('should offer no upload link while uploads are connected', fakeAsync(() => {
+      mockService.getStatus.and.returnValue(of({ status: 'Connected', hasStoredCredential: true, uploads: 'Connected' }));
+      fixture.detectChanges();
+      tick();
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('[data-testid="youtube-uploads-connect"]')).toBeNull();
+    }));
+
     it('should show no deletion warning while a YouTube token still refreshes', fakeAsync(() => {
       mockService.getStatus.and.returnValue(of({ status: 'Connected', hasStoredCredential: true, deletionDueAt: null }));
       fixture.detectChanges();

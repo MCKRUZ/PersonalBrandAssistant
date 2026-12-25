@@ -171,6 +171,57 @@ public class OAuthEndpointsTests : IClassFixture<TestWebApplicationFactory>
         Assert.Equal(JsonValueKind.Null, body.RootElement.GetProperty("deletionDueAt").ValueKind);
     }
 
+    // Uploads use their own YouTube consent (different scopes from statistics), so the Settings card needs
+    // to know when that one alone must be reconnected.
+    [Theory]
+    [InlineData(true, false, "Connected")]
+    [InlineData(false, false, "NeedsReconnect")]
+    [InlineData(true, true, "NeedsReconnect")]
+    public async Task Status_YouTubeUploadConnection_ReportsItsOwnState(bool active, bool failing, string expected)
+    {
+        var uploads = new PlatformCredential
+        {
+            Platform = Platform.YouTube, Purpose = CredentialPurpose.Publishing, IsActive = active,
+            EncryptedAccessToken = "test", RefreshFailedSince = failing ? DateTimeOffset.UtcNow.AddDays(-1) : null,
+        };
+        var (body, _) = await YouTubeStatusWithAsync(uploads, Row(CredentialPurpose.Analytics, null));
+
+        Assert.Equal(expected, body.RootElement.GetProperty("uploads").GetString());
+    }
+
+    [Fact]
+    public async Task Status_OldSwitchedOffUploadRowBesideAWorkingOne_SaysUploadsAreConnected()
+    {
+        var old = new PlatformCredential
+        {
+            Platform = Platform.YouTube, Purpose = CredentialPurpose.Publishing, IsActive = false, EncryptedAccessToken = "old",
+        };
+        var current = new PlatformCredential
+        {
+            Platform = Platform.YouTube, Purpose = CredentialPurpose.Publishing, IsActive = true, EncryptedAccessToken = "new",
+        };
+        var (body, _) = await YouTubeStatusWithAsync(old, current);
+
+        Assert.Equal("Connected", body.RootElement.GetProperty("uploads").GetString());
+    }
+
+    [Fact]
+    public async Task Status_NoYouTubeUploadConnectionStored_SaysUploadsAreNotConnected()
+    {
+        var (body, _) = await YouTubeStatusWithAsync(Row(CredentialPurpose.Analytics, null));
+
+        Assert.Equal("NotConnected", body.RootElement.GetProperty("uploads").GetString());
+    }
+
+    [Fact]
+    public async Task Status_OtherPlatform_GivesNoUploadState()
+    {
+        var response = await _client.GetAsync("/api/auth/Twitter/status");
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        Assert.Equal(JsonValueKind.Null, body.RootElement.GetProperty("uploads").ValueKind);
+    }
+
     private static PlatformCredential Row(CredentialPurpose purpose, DateTimeOffset? failingSince) => new()
     {
         Platform = Platform.YouTube, Purpose = purpose, IsActive = failingSince is null,
