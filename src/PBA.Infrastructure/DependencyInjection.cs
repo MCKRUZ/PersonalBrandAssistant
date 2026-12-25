@@ -101,6 +101,8 @@ public static class DependencyInjection
         services.AddHostedService<PBA.Infrastructure.Services.Radar.IdeaDedupService>();
         services.AddHostedService<PBA.Infrastructure.Services.Radar.DigestService>();
         services.AddHostedService<PBA.Infrastructure.Services.Analytics.ChannelMetricPollingService>();
+        // Deletes YouTube data 25 days after consent lapses on Google's side (Developer Policies III.D.2).
+        services.AddHostedService<YouTubeConsentMonitor>();
 
         // AI News Radar Phase 2: external delivery (email + Discord) + instant high-score alerts.
         services.Configure<DigestDeliveryOptions>(configuration.GetSection(DigestDeliveryOptions.SectionName));
@@ -180,6 +182,11 @@ public static class DependencyInjection
         services.AddKeyedScoped<IOAuthProvider, LinkedInOAuthProvider>(Platform.LinkedIn);
         services.AddKeyedScoped<IOAuthProvider, TwitterOAuthProvider>(Platform.Twitter);
         services.AddKeyedScoped<IOAuthProvider, YouTubeOAuthProvider>(Platform.YouTube);
+        // Disconnect revokes with Google through the same provider instance the connection uses.
+        services.AddScoped<IYouTubeDisconnector>(sp => ActivatorUtilities.CreateInstance<YouTubeDisconnector>(
+            sp, (ITokenRevoker)sp.GetRequiredKeyedService<IOAuthProvider>(Platform.YouTube)));
+        services.AddScoped(sp => ActivatorUtilities.CreateInstance<YouTubeConsentCheck>(
+            sp, sp.GetRequiredKeyedService<IOAuthProvider>(Platform.YouTube)));
         services.AddKeyedScoped<IOAuthProvider, InstagramOAuthProvider>(Platform.Instagram);
         services.AddKeyedScoped<IOAuthProvider, TikTokOAuthProvider>(Platform.TikTok);
 

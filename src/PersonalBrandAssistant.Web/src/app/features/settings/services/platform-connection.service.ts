@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import {
   PlatformStatus,
   ConnectionStatusResponse,
+  DisconnectResult,
   StoreCredentialsRequest,
 } from '../models/platform-connection.model';
 
@@ -37,7 +38,7 @@ export class PlatformConnectionService {
     );
   }
 
-  disconnect(platform: string): Observable<void> {
-    return this.http.delete<void>(`${this.baseUrl}/auth/${platform}`);
+  disconnect(platform: string): Observable<DisconnectResult | null> {
+    return this.http.delete<DisconnectResult | null>(`${this.baseUrl}/auth/${platform}`);
   }
 }

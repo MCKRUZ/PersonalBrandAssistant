@@ -1,3 +1,5 @@
+using PBA.Domain.Entities;
+
 namespace PBA.Infrastructure.Security;
 
 // What a provider returns from BuildAuthorization: the authorize URL plus any state the coordinator
@@ -45,3 +47,24 @@ public sealed record OAuthRefreshResult
     public static OAuthRefreshResult Fail(RefreshFailureReason reason, string error) =>
         new(false, null, reason, error);
 }
+
+// Outcome of asking a provider to revoke a stored token. AlreadyInvalid means the provider no longer honours
+// the token (revoked elsewhere or expired), so nothing is left to revoke. Failed means the provider could not
+// confirm: unreachable, a 5xx or 429, or an unexpected error.
+public enum TokenRevokeOutcome
+{
+    Revoked,
+    AlreadyInvalid,
+    Failed,
+    // The stored token cannot be decrypted, so it can never be sent to the provider. Retrying cannot help,
+    // so the caller deletes the data and asks the owner to remove access on the provider's own page.
+    Unreadable
+}
+
+// A provider that can revoke a stored token with its issuer. Only YouTube needs it today (Developer Policies
+// III.D.2: a revoke option in the client must revoke the token with Google right away).
+public interface ITokenRevoker
+{
+    Task<TokenRevokeOutcome> RevokeAsync(PlatformCredential credential, CancellationToken ct);
+}
+

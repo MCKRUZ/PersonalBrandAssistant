@@ -10,6 +10,7 @@ using Microsoft.Extensions.Options;
 using Moq;
 using Moq.Protected;
 using PBA.Application.Common.Interfaces;
+using PBA.Domain.Entities;
 using PBA.Domain.Enums;
 using PBA.Infrastructure.Configuration;
 using PBA.Infrastructure.Data;
@@ -153,6 +154,28 @@ public class OAuthServiceTests : IDisposable
 
         var saved = await _dbContext.PlatformCredentials.FirstOrDefaultAsync(c => c.Platform == Platform.LinkedIn);
         Assert.NotNull(saved);
+    }
+
+    // A new consent replaces the one that lapsed, so the YouTube deletion clock (III.D.2) must stop.
+    [Fact]
+    public async Task ExchangeCodeAsync_Reconnect_ClearsTheRefreshFailureDate()
+    {
+        _dbContext.PlatformCredentials.Add(new PlatformCredential
+        {
+            Platform = Platform.LinkedIn, Purpose = CredentialPurpose.Publishing, IsActive = false,
+            EncryptedAccessToken = "encrypted:old", RefreshFailedSince = DateTimeOffset.UtcNow.AddDays(-20)
+        });
+        await _dbContext.SaveChangesAsync();
+        var service = CreateService();
+        var authUrl = await service.GetAuthorizationUrlAsync(Platform.LinkedIn, CredentialPurpose.Publishing, CancellationToken.None);
+        var state = System.Web.HttpUtility.ParseQueryString(new Uri(authUrl).Query)["state"]!;
+        SetupHttpResponse(JsonSerializer.Serialize(new { access_token = "new", refresh_token = "new-refresh", expires_in = 3600 }));
+
+        await service.ExchangeCodeAsync(Platform.LinkedIn, "auth-code", state, CancellationToken.None);
+
+        var saved = await _dbContext.PlatformCredentials.SingleAsync(c => c.Platform == Platform.LinkedIn);
+        Assert.Null(saved.RefreshFailedSince);
+        Assert.True(saved.IsActive);
     }
 
     [Fact]
