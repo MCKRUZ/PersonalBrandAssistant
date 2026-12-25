@@ -61,7 +61,8 @@ public sealed class YouTubeConsentCheck(
 
     // The owner may have reconnected while this run was asking Google, which updates the same rows in place.
     // Deciding from the stored values, not this run's copies, keeps a fresh consent from being deleted.
-    // Ignores cancellation like the deletion itself, so a shutdown cannot push a due deletion back 12 hours.
+    // Ignores cancellation like the deletion itself: once a run has decided a deletion is due, a shutdown
+    // cannot stop it. A shutdown while the tokens are still being checked only delays the run.
     private async Task<DateTimeOffset?> DeletionDueAtAsStoredAsync() =>
         YouTubeConsentRules.DeletionDueAt(await db.PlatformCredentials
             .AsNoTracking()
@@ -87,7 +88,8 @@ public sealed class YouTubeConsentCheck(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning(ex, "Could not check YouTube token {Id}; leaving its state unchanged", credential.Id);
+            logger.LogWarning(ex, "Could not check YouTube token {Id}; it counts as dead after {Days} days without a good refresh",
+                credential.Id, YouTubeConsentRules.NoClearAnswerDays);
             return Probe.Unknown;
         }
 

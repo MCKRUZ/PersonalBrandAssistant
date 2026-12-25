@@ -72,10 +72,21 @@ const GOOGLE_REVOKE_NEEDED =
           <span class="youtube-state">{{ youTubeStateText() }}</span>
         </div>
         @if (youTube?.deletionDueAt; as dueAt) {
-          <p class="youtube-warning" data-testid="youtube-deletion-warning" role="alert">
-            Google no longer accepts PBA's access to YouTube. PBA will delete its copy of your YouTube data on
-            {{ dueAt | date: 'longDate' }} unless you reconnect YouTube from Analytics before then.
-          </p>
+          <div class="youtube-warning" data-testid="youtube-deletion-warning" role="alert">
+            <p>
+              Google no longer accepts PBA's access to YouTube.
+              @if (isPast(dueAt)) {
+                PBA will delete its copy of your YouTube data at its next check, within 12 hours,
+                unless you reconnect YouTube first.
+              } @else {
+                PBA will delete its copy of your YouTube data on {{ dueAt | date: 'longDate' }}
+                unless you reconnect YouTube before then.
+              }
+            </p>
+            <a class="btn-reconnect" data-testid="youtube-reconnect" href="/api/auth/youtube/authorize?purpose=analytics">
+              Reconnect YouTube
+            </a>
+          </div>
         }
         @if (youTubeCheckFailed) {
           <div class="card-actions">
@@ -130,6 +141,12 @@ const GOOGLE_REVOKE_NEEDED =
       margin: 0 0 12px; padding: 8px 12px; font-size: 13px; line-height: 1.4; color: #fbbf24;
       background: rgba(251, 191, 36, 0.08); border: 1px solid rgba(251, 191, 36, 0.4); border-radius: 6px;
     }
+    .youtube-warning p { margin: 0 0 8px; }
+    .btn-reconnect {
+      display: inline-block; color: #fbbf24; border: 1px solid #fbbf24; border-radius: 6px;
+      padding: 4px 12px; font-size: 13px; text-decoration: none;
+    }
+    .btn-reconnect:hover { background: rgba(251, 191, 36, 0.12); }
     .card-actions { display: flex; gap: 8px; }
     .btn-disconnect {
       background: transparent; color: #f87171; border: 1px solid #f87171; border-radius: 6px;
@@ -212,6 +229,10 @@ export class PlatformConnectionsComponent implements OnInit {
         this.youTubeCheckFailed = true;
       },
     });
+  }
+
+  isPast(isoDate: string): boolean {
+    return new Date(isoDate).getTime() <= Date.now();
   }
 
   youTubeStateText(): string {

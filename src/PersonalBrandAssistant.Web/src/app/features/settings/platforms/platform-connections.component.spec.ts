@@ -267,8 +267,23 @@ describe('PlatformConnectionsComponent', () => {
       const card = fixture.nativeElement.querySelector('[data-testid="youtube-connection"]') as HTMLElement;
       const warning = card.querySelector('[data-testid="youtube-deletion-warning"]') as HTMLElement;
       expect(warning.textContent).toContain('January 19, 2027');
-      expect(warning.textContent).toContain('reconnect YouTube from Analytics');
+      // Analytics offers Reconnect only for a switched-off connection, so the warning carries its own link.
+      const reconnect = warning.querySelector('[data-testid="youtube-reconnect"]') as HTMLAnchorElement;
+      expect(reconnect.getAttribute('href')).toBe('/api/auth/youtube/authorize?purpose=analytics');
       expect(card.textContent).toContain('Needs reconnecting');
+    }));
+
+    it('should say the deletion comes at the next check once its date has passed', fakeAsync(() => {
+      mockService.getStatus.and.returnValue(of({
+        status: 'NotConfigured', hasStoredCredential: true, deletionDueAt: '2020-01-01T00:00:00+00:00',
+      }));
+      fixture.detectChanges();
+      tick();
+      fixture.detectChanges();
+
+      const warning = fixture.nativeElement.querySelector('[data-testid="youtube-deletion-warning"]') as HTMLElement;
+      expect(warning.textContent).toContain('at its next check');
+      expect(warning.textContent).not.toContain('2020');
     }));
 
     it('should show no deletion warning while a YouTube token still refreshes', fakeAsync(() => {
