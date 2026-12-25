@@ -1,0 +1,87 @@
+@if (error()) { <p class="error" role="alert" data-testid="models-error">{{ error() }}</p> }
+
+@if (models(); as m) {
+  <section class="panel" data-testid="models-lead">
+    <div class="lead-head">
+      <h2>Should I start this?</h2>
+      <span class="pill" data-testid="in-use">In use: {{ m.inUse }}</span>
+    </div>
+    @if (m.synthetic) { <p class="banner" data-testid="models-fixture-banner">{{ fixtureBanner }}</p> }
+    @if (m.stage === 'Scored' && m.verdict) {
+      <div class="verdict" [class]="verdictClass()" data-testid="models-verdict">{{ m.verdict.sentenceA }}</div>
+      @if (m.inUse === 'Model A') {
+        @if (m.owner) {
+          <app-models-owner [owner]="m.owner" [level]="m.headlineLevel" />
+        } @else {
+          <p class="sub" data-testid="owner-missing">Model A is in use, but no table for a brand-new channel was stored with
+            its freeze.</p>
+        }
+      } @else {
+        <p class="sub">The format table at the top of this page is what to go by.</p>
+      }
+    } @else {
+      <div class="verdict" [class]="verdictClass()" data-testid="models-verdict">{{ notYetAnswered }}</div>
+      <p class="sub" data-testid="models-headline">{{ m.headline }}</p>
+    }
+  </section>
+
+  @if (m.gate) {
+    <details [open]="m.stage === 'Blocked'" data-testid="drawer-gates">
+      <summary>Freeze gates<span class="peek">{{ m.headline }}</span></summary>
+      <div class="body"><app-models-gates [gate]="m.gate" [levels]="m.levels" [level]="m.headlineLevel" /></div>
+    </details>
+  }
+  @if (m.freeze) {
+    <details [open]="m.stage === 'Frozen'" data-testid="drawer-freeze">
+      <summary>The freeze and the test<span class="peek">{{ freezePeek() }}</span></summary>
+      <div class="body"><app-models-freeze [freeze]="m.freeze" [levels]="m.levels" [synthetic]="m.synthetic"
+        [scoredAt]="m.verdict?.scoredAt ?? null" /></div>
+    </details>
+  }
+  @if (m.verdict; as v) {
+    <details data-testid="drawer-figures">
+      <summary>How the models did<span class="peek">{{ figuresPeek() }}</span></summary>
+      <div class="body"><app-models-figures [figures]="v.figures" /></div>
+    </details>
+    <details data-testid="drawer-model-b">
+      <summary>Model B (uses day-7 views)<span class="peek">{{ firstSentence(v.sentenceB) }}</span></summary>
+      <div class="body"><div class="verdict" data-testid="model-b-verdict">{{ v.sentenceB }}</div>
+        <p class="sub">Model B answers "should I keep going?" a week after a channel starts. It is never used for the
+          question above.</p></div>
+    </details>
+    <details data-testid="drawer-splits">
+      <summary>Shorts, long and worst case<span class="peek">reported, never used to ship</span></summary>
+      <div class="body"><app-models-splits [figures]="v.figures" /></div>
+    </details>
+    <details data-testid="drawer-scored">
+      <summary>Who was scored<span class="peek">{{ v.figures.counts.scored.toLocaleString('en-US') }} of
+        {{ v.figures.counts.testChannels.toLocaleString('en-US') }} test channels</span></summary>
+      <div class="body"><app-models-scored [figures]="v.figures" /></div>
+    </details>
+  }
+  @if (m.formats.length) {
+    <details data-testid="drawer-formats">
+      <summary>Channels per format<span class="peek">{{ m.freeze ? 'training and test' : 'training so far' }}</span></summary>
+      <div class="body">
+        <div class="scroll"><table data-testid="format-counts">
+          <thead><tr><th>Format</th><th class="num">Training</th>@if (m.freeze) { <th class="num">Test</th> }</tr></thead>
+          <tbody>
+            @for (f of m.formats; track f.formatId) {
+              <tr><td>{{ f.name }}</td><td class="num">{{ f.training }}</td>@if (m.freeze) { <td class="num">{{ f.test }}</td> }</tr>
+            }
+          </tbody>
+        </table></div>
+        @if (m.freeze) { <p class="sub">Formats that fill fast land mostly in training, slow ones mostly in test.</p> }
+      </div>
+    </details>
+  }
+  <details data-testid="drawer-left-out">
+    <summary>Left out of every model<span class="peek">{{ m.leftOut.length }} features, and why</span></summary>
+    <div class="body">
+      <ul class="plain">
+        @for (f of m.leftOut; track f.feature) { <li><strong>{{ f.feature }}.</strong> {{ f.reason }}</li> }
+      </ul>
+    </div>
+  </details>
+  <p class="ours">Every figure in this section is our own estimate from our own readings, never a YouTube figure.</p>
+}

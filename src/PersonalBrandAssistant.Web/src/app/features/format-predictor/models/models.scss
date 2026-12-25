@@ -1,0 +1,68 @@
+// Shared by every part of the Models section. Component styles don't reach children, so each part uses this file.
+:host { display: flex; flex-direction: column; gap: 12px; }
+h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-secondary); margin: 4px 0 0; font-weight: 600; }
+p { margin: 0; font-size: 13px; color: var(--text-primary); line-height: 1.5; }
+.sub { color: var(--text-secondary); font-size: 12px; }
+.ours { font-size: 11px; color: var(--text-muted); font-family: var(--font-mono); }
+.neg { color: var(--score-danger); }
+.pos { color: var(--score-success); }
+
+.verdict { padding: 12px 14px; border-radius: var(--r-control); font-size: 14px; line-height: 1.5; color: var(--text-primary);
+  border-left: 3px solid var(--text-secondary); background: color-mix(in srgb, var(--text-secondary) 10%, transparent); }
+.verdict.ships { border-left-color: var(--score-success); background: color-mix(in srgb, var(--score-success) 12%, transparent); }
+.verdict.stays { border-left-color: var(--brand-primary); background: color-mix(in srgb, var(--brand-primary) 12%, transparent); }
+.verdict.blocked { border-left-color: var(--score-danger); background: color-mix(in srgb, var(--score-danger) 12%, transparent); }
+
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th { text-align: left; font-weight: 500; color: var(--text-secondary); font-size: 11px; padding: 5px 8px;
+  border-bottom: 1px solid var(--surface-border); white-space: nowrap; }
+td { padding: 6px 8px; border-bottom: 1px solid color-mix(in srgb, var(--surface-border) 45%, transparent);
+  color: var(--text-primary); vertical-align: top; }
+td.num, th.num { text-align: right; font-family: var(--font-mono); font-size: 12px; white-space: nowrap; }
+.range { color: var(--text-secondary); }
+.names td:first-child { white-space: nowrap; }
+
+.tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.tile { background: var(--surface-elevated); border: 1px solid var(--surface-border); border-radius: var(--r-control);
+  padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.tile .k { font-size: 12px; color: var(--text-secondary); }
+.tile .v { font-family: var(--font-display); font-size: 22px; color: var(--text-primary); }
+.tile .v .sub { font-family: var(--font-body); }
+.tile .s { font-size: 12px; color: var(--text-muted); }
+
+.meter { height: 8px; background: var(--surface-inset); border-radius: 4px; overflow: hidden; position: relative; }
+.meter i { display: block; height: 100%; background: var(--brand-primary); }
+.meter .need { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text-primary); }
+
+.bar { position: relative; height: 8px; background: var(--surface-inset); border-radius: 4px; min-width: 120px; }
+.bar i { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--score-success) 45%, transparent); border-radius: 4px; }
+.bar b { position: absolute; top: -3px; width: 2px; height: 14px; background: var(--text-primary); }
+.bar .zero { position: absolute; top: -4px; width: 1px; height: 16px; background: var(--text-muted); }
+
+ul.plain { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-primary); }
+.pickers { display: flex; gap: 6px; flex-wrap: wrap; }
+.pickers button { background: var(--surface-elevated); border: 1px solid var(--surface-border); color: var(--text-secondary);
+  border-radius: var(--r-pill); padding: 3px 12px; font: inherit; font-size: 12px; cursor: pointer; }
+.pickers button[aria-pressed="true"] { color: var(--text-primary); border-color: var(--brand-primary);
+  background: color-mix(in srgb, var(--brand-primary) 16%, var(--surface-elevated)); }
+.mini-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.panel { background: var(--surface-card); border: 1px solid var(--surface-border); border-radius: var(--r); padding: 18px 20px;
+  display: flex; flex-direction: column; gap: 12px; }
+.lead-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+h2 { font-family: var(--font-display); font-size: 17px; font-weight: 400; color: var(--text-primary); margin: 0; }
+.pill { display: inline-block; padding: 2px 10px; border-radius: var(--r-pill); font-size: 12px; border: 1px solid var(--surface-border);
+  color: var(--text-secondary); }
+.banner { padding: 10px 14px; border-radius: var(--r-control); background: color-mix(in srgb, var(--score-warning) 16%, transparent);
+  color: var(--score-warning); }
+.error { padding: 10px 14px; border-radius: var(--r-control); background: color-mix(in srgb, var(--score-danger) 16%, transparent);
+  color: var(--score-danger); }
+details { background: var(--surface-card); border: 1px solid var(--surface-border); border-radius: var(--r); }
+details > summary { cursor: pointer; padding: 14px 18px; font-family: var(--font-display); font-size: 15px; color: var(--text-primary);
+  list-style: none; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+details > summary::-webkit-details-marker { display: none; }
+details > summary::after { content: "\25B8"; color: var(--text-muted); }
+details[open] > summary::after { content: "\25BE"; }
+details > summary .peek { font-family: var(--font-body); font-size: 12px; color: var(--text-secondary); margin-left: auto; text-align: right; }
+details > summary:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: -2px; border-radius: var(--r); }
+details > .body { padding: 0 18px 16px; display: flex; flex-direction: column; gap: 12px; }
