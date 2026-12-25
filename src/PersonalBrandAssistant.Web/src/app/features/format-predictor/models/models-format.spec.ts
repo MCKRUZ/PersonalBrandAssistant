@@ -28,12 +28,27 @@ describe('models-format', () => {
     expect(chanceText(0.3)).toBe('30%');
   });
 
-  it('should say which verdict each comparison decides, with A0 against B1 reported only', () => {
-    expect(gainRole({ candidate: 'A', comparison: 'B1' })).toBe('decides Model A');
-    expect(gainRole({ candidate: 'A', comparison: 'A0' })).toBe('decides Model A');
-    expect(gainRole({ candidate: 'B', comparison: 'A' })).toBe('decides Model B');
-    expect(gainRole({ candidate: 'B', comparison: 'B1' })).toBe('decides Model B');
-    expect(gainRole({ candidate: 'A0', comparison: 'B1' })).toBe('reported only');
+  it('should say which verdict each comparison decides, as the ship rule reads them', () => {
+    const aFailed = { ...verdict().figures, modelAFailed: 'A did not beat B1' };
+    expect(gainRole({ candidate: 'A', comparison: 'B1' }, aFailed)).toBe('decides Model A');
+    expect(gainRole({ candidate: 'A', comparison: 'A0' }, aFailed)).toBe('decides Model A');
+    expect(gainRole({ candidate: 'B', comparison: 'A' }, aFailed)).toBe('decides Model B');
+    expect(gainRole({ candidate: 'B', comparison: 'B1' }, aFailed)).toBe('decides Model B');
+    expect(gainRole({ candidate: 'A0', comparison: 'B1' }, aFailed)).toBe('reported only');
+  });
+
+  it('should not say B against B1 decides Model B when Model A shipped, because B is then judged against A only', () => {
+    const aShips = verdict().figures;
+    expect(aShips.modelAFailed).toBeNull();
+    expect(gainRole({ candidate: 'B', comparison: 'B1' }, aShips)).toBe('reported only');
+    expect(gainRole({ candidate: 'B', comparison: 'A' }, aShips)).toBe('decides Model B');
+  });
+
+  it('should say no comparison decided anything when too few channels were scored', () => {
+    const f = verdict().figures;
+    const few = { ...f, counts: { ...f.counts, scored: f.counts.minimumScored - 1 } };
+    expect(gainRole({ candidate: 'A', comparison: 'B1' }, few)).toBe('not used: too few scored');
+    expect(gainRole({ candidate: 'B', comparison: 'A' }, few)).toBe('not used: too few scored');
   });
 
   it('should keep the calendar date the server stored, whatever the browser time zone', () => {

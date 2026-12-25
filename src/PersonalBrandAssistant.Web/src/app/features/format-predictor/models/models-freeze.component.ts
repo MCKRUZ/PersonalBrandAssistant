@@ -21,12 +21,12 @@ import { ModelsLevelsComponent } from './models-levels.component';
           <div class="k">Test enrolment closed</div>
           <div class="v">{{ dateOf(freeze().closeAt) }}</div>
           <div class="s">{{ freeze().closeReason === 'SlotsFull'
-            ? 'Every format filled its ' + freeze().slotsPerFormat + ' test slots.'
+            ? 'Every format filled its ' + freeze().slotsPerFormat + ' slots, training channels included.'
             : 'The latest close date was reached.' }}</div>
         } @else {
           <div class="k">Test enrolment</div>
           <div class="v">Open</div>
-          <div class="s">Closes when every format has {{ freeze().slotsPerFormat }} test channels, or on
+          <div class="s">Closes when every format has {{ freeze().slotsPerFormat }} enrolled channels, training ones included, or on
             {{ dateOf(freeze().testCloseBy) }} at the latest.</div>
         }
       </div>
@@ -61,7 +61,7 @@ export class ModelsFreezeComponent {
   readonly scoredAt = input<string | null>(null);
   readonly dateOf = dateOf;
 
-  readonly days = computed(() => daysBetween(this.freeze().closeAt, this.freeze().scoreAt));
+  readonly days = computed(() => daysBetween(this.freeze().closeAt, this.scoredAt() ?? this.freeze().scoreAt));
   readonly finishedShare = computed(() => {
     const f = this.freeze();
     return `${f.testChannels ? (f.testFinished / f.testChannels) * 100 : 0}%`;

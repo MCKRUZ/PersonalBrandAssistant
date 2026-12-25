@@ -89,7 +89,8 @@ describe('ResultsModelsComponent', () => {
       render(frozen());
       expect(drawer('freeze')!.open).toBeTrue();
       expect(text('drawer-freeze')).toContain('Frozen 2027-06-01, scoring 2028-01-26');
-      expect(text('freeze-enrolment')).toContain('Every format filled its 50 test slots.');
+      expect(text('freeze-enrolment')).toContain('Every format filled its 50 slots, training channels included.');
+      expect(text('freeze-enrolment')).not.toContain('test slots');
       expect(text('freeze-scoring')).toContain('85 days after enrolment closes');
       expect(text('freeze-scoring')).not.toContain('At the latest');
       expect(text('freeze-frozen')).toContain('synthetic data, so every label was used.');
@@ -101,6 +102,7 @@ describe('ResultsModelsComponent', () => {
       expect(text('drawer-freeze')).toContain('scoring 2028-03-01 at the latest');
       expect(text('freeze-enrolment')).toContain('Open');
       expect(text('freeze-enrolment')).toContain('or on 2027-12-07 at the latest');
+      expect(text('freeze-enrolment')).toContain('Closes when every format has 50 enrolled channels, training ones included');
       expect(text('freeze-scoring')).toContain('At the latest. 85 days after enrolment closes');
       expect(text('freeze-finished')).toContain('300 of 900 so far');
     });
@@ -160,6 +162,8 @@ describe('ResultsModelsComponent', () => {
       expect(text('gains')).toContain('99% range');
       expect(cells(q('gains'))).toContain('Model A vs B1 +0.0041 +0.0012 to +0.0071  Model A better decides Model A');
       expect(cells(q('gains'))).toContain("A0 vs B1 +0.0019 -0.0004 to +0.0042  can't tell apart reported only");
+      expect(cells(q('gains'))).toContain('Model B vs Model A +0.0090 +0.0050 to +0.0130  Model B better decides Model B');
+      expect(cells(q('gains'))).toContain('Model B vs B1 +0.0131 +0.0080 to +0.0180  Model B better reported only');
       expect(q('reported-only')).toBeNull();
     });
 
@@ -182,7 +186,7 @@ describe('ResultsModelsComponent', () => {
       render(scoredShips());
       open('splits');
       expect(cells(q('splits-10000'))).toContain('Worst case: missing results count as failures 1,010');
-      expect(cells(q('splits-10000'))).toContain('Early video length unknown 0 none none none none none');
+      expect(cells(q('splits-10000'))).toContain('Early video length unknown or evenly split 0 none none none none none');
       expect(q('splits-1000')).not.toBeNull();
       expect(q('splits-100000')).not.toBeNull();
     });
@@ -192,6 +196,20 @@ describe('ResultsModelsComponent', () => {
       open('scored');
       expect(text('scored-counts')).toContain('1,350 test channels, 900 scored (400 needed for a verdict).');
       expect(text('scored-counts')).toContain('30 crossed a view-count change');
+    });
+
+    it('should say Model B is asked about a month in, from whether its early videos reached each level by day 7', () => {
+      render(scoredShips());
+      expect(text('drawer-model-b')).toContain('about a month after a channel starts (day 30)');
+      expect(text('drawer-model-b')).not.toContain('a week after');
+    });
+
+    it('should count the days to the actual scoring date when the run was late', () => {
+      const m = scoredShips();
+      render({ ...m, verdict: { ...m.verdict!, scoredAt: '2028-01-27T04:00:00+00:00' } });
+      open('freeze');
+      expect(text('freeze-scoring')).toContain('2028-01-27');
+      expect(text('freeze-scoring')).toContain('86 days after enrolment closed');
     });
 
     it('should say so when no channel was scored, instead of empty tables', () => {

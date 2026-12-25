@@ -4,15 +4,16 @@ import { GainFigure, LevelFigures, ModelKind, RangedValue, VerdictFigures } from
 export const MODEL_TEXT: Record<ModelKind, string> = {
   B1: 'format alone, as in the format table',
   A0: 'format alone, fitted the same way as Model A',
-  A: 'format plus what is known before posting: length, pace and story type',
-  B: 'Model A plus the first 7 days of views',
+  A: 'format, pace at enrolment, and the length and story type of its first videos (up to day 21)',
+  B: 'Model A plus whether its early videos reached 1,000 and 10,000 views by their day 7',
 };
 
 /** The backend's display range for Brier scores and observed rates: a 2.5% tail each side. */
 export const DISPLAY_RANGE = '95%';
 
 const SHIP_A = ['A:B1', 'A:A0'];
-const SHIP_B = ['B:A', 'B:B1'];
+const SHIP_B_A = 'B:A';
+const SHIP_B_B1 = 'B:B1';
 
 /** A share with one decimal, rounded down, so a share just under a bar never reads as the bar itself. */
 export function shareText(share: number): string {
@@ -53,13 +54,21 @@ export function modelName(kind: ModelKind): string {
   return kind === 'A' || kind === 'B' ? `Model ${kind}` : kind;
 }
 
-/** Which verdict a comparison decides. A0 against B1 is reported only, never a ship condition (Q39). */
-export function gainRole(g: Pick<GainFigure, 'candidate' | 'comparison'>): string {
+/**
+ * Which verdict a comparison decided, read the way the ship rule reads it: nothing is decided below the minimum
+ * scored; Model B is judged against B1 only while B1 is in use, so once Model A ships, B against B1 is reported only.
+ * A0 against B1 is never a ship condition (Q39).
+ */
+export function gainRole(g: Pick<GainFigure, 'candidate' | 'comparison'>, f: VerdictFigures): string {
+  if (f.counts.scored < f.counts.minimumScored) {
+    return 'not used: too few scored';
+  }
   const key = `${g.candidate}:${g.comparison}`;
   if (SHIP_A.includes(key)) {
     return 'decides Model A';
   }
-  return SHIP_B.includes(key) ? 'decides Model B' : 'reported only';
+  const aShipped = f.modelAFailed === null;
+  return key === SHIP_B_A || (key === SHIP_B_B1 && !aShipped) ? 'decides Model B' : 'reported only';
 }
 
 export function findGain(gains: GainFigure[], candidate: ModelKind, comparison: ModelKind): GainFigure | null {

@@ -56,7 +56,7 @@ import { views } from '../results/results-format';
                 <td><div class="bar" aria-hidden="true"><span class="zero" [style.left]="at(0, l)"></span>
                   <i [style.left]="at(g.gain.low, l)" [style.width]="width(g, l)"></i><b [style.left]="at(g.gain.value, l)"></b></div></td>
                 <td>{{ reading(g) }}</td>
-                <td class="sub">{{ l.level === figures().headlineLevel ? gainRole(g) : 'reported only' }}</td></tr>
+                <td class="sub">{{ l.level === figures().headlineLevel ? gainRole(g, figures()) : 'reported only' }}</td></tr>
             }
           </tbody>
         </table></div>

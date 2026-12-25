@@ -7,7 +7,7 @@ const COMPARISONS: [ModelKind, ModelKind][] = [['A', 'B1'], ['A', 'A0'], ['B', '
 const SPLIT_TEXT: Record<string, string> = {
   Shorts: 'Early videos mostly Shorts',
   Long: 'Early videos mostly long',
-  Unknown: 'Early video length unknown',
+  Unknown: 'Early video length unknown or evenly split',
 };
 
 interface SplitRow {
