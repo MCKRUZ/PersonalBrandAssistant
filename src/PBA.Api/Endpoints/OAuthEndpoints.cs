@@ -1,6 +1,7 @@
 using System.Security;
 using Microsoft.EntityFrameworkCore;
 using PBA.Application.Common.Interfaces;
+using PBA.Application.Common.Models;
 using PBA.Domain.Enums;
 
 namespace PBA.Api.Endpoints;
@@ -86,18 +87,28 @@ public static class OAuthEndpoints
             var hasStoredCredential = credential is not null ||
                 await db.PlatformCredentials.AnyAsync(c => c.Platform == p, ct);
 
+            // Set only while every stored YouTube token has stopped refreshing (Developer Policies III.D.2):
+            // the date PBA deletes the YouTube data unless the owner reconnects first.
+            var deletionDueAt = p == Platform.YouTube
+                ? YouTubeConsentRules.DeletionDueAt(await db.PlatformCredentials
+                    .Where(c => c.Platform == p)
+                    .Select(c => c.RefreshFailedSince)
+                    .ToListAsync(ct))
+                : null;
+
             if (credential is null)
-                return Results.Ok(new { status = "NotConfigured", hasStoredCredential });
+                return Results.Ok(new { status = "NotConfigured", hasStoredCredential, deletionDueAt });
 
             if (credential.AccessTokenExpiresAt.HasValue &&
                 credential.AccessTokenExpiresAt.Value < DateTimeOffset.UtcNow)
-                return Results.Ok(new { status = "Expired", hasStoredCredential });
+                return Results.Ok(new { status = "Expired", hasStoredCredential, deletionDueAt });
 
             return Results.Ok(new
             {
                 status = "Connected",
                 expiresAt = credential.AccessTokenExpiresAt,
-                hasStoredCredential
+                hasStoredCredential,
+                deletionDueAt
             });
         });
 

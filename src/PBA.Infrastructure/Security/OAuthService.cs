@@ -68,6 +68,7 @@ public sealed class OAuthService(
             : null;
         credential.Scopes = tokenResult.Scopes;
         credential.IsActive = true;
+        credential.RefreshFailedSince = null;
         credential.UpdatedAt = DateTimeOffset.UtcNow;
 
         await db.SaveChangesAsync(ct);

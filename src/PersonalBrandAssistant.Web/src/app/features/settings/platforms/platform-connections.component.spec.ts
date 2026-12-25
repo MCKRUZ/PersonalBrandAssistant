@@ -254,6 +254,32 @@ describe('PlatformConnectionsComponent', () => {
       expect(fixture.nativeElement.querySelector('[data-testid="youtube-disconnect"]')).not.toBeNull();
     }));
 
+    // Developer Policies III.D.2: PBA deletes the YouTube data once every token has stopped refreshing for
+    // 25 days, so the owner must see the date while there is still time to reconnect.
+    it('should warn with the deletion date when every YouTube token has stopped refreshing', fakeAsync(() => {
+      mockService.getStatus.and.returnValue(of({
+        status: 'Connected', hasStoredCredential: true, deletionDueAt: '2027-01-19T12:00:00+00:00',
+      }));
+      fixture.detectChanges();
+      tick();
+      fixture.detectChanges();
+
+      const card = fixture.nativeElement.querySelector('[data-testid="youtube-connection"]') as HTMLElement;
+      const warning = card.querySelector('[data-testid="youtube-deletion-warning"]') as HTMLElement;
+      expect(warning.textContent).toContain('January 19, 2027');
+      expect(warning.textContent).toContain('reconnect YouTube from Analytics');
+      expect(card.textContent).toContain('Needs reconnecting');
+    }));
+
+    it('should show no deletion warning while a YouTube token still refreshes', fakeAsync(() => {
+      mockService.getStatus.and.returnValue(of({ status: 'Connected', hasStoredCredential: true, deletionDueAt: null }));
+      fixture.detectChanges();
+      tick();
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('[data-testid="youtube-deletion-warning"]')).toBeNull();
+    }));
+
     it('should say the YouTube state is unknown, not disconnected, when its check fails', fakeAsync(() => {
       mockService.getStatus.and.returnValue(throwError(() => new Error('down')));
       fixture.detectChanges();

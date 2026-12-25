@@ -1,5 +1,5 @@
 import { Component, DestroyRef, OnInit, inject } from '@angular/core';
-import { DOCUMENT } from '@angular/common';
+import { DatePipe, DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
@@ -29,7 +29,7 @@ const GOOGLE_REVOKE_NEEDED =
 @Component({
   selector: 'app-platform-connections',
   standalone: true,
-  imports: [PlatformCardComponent],
+  imports: [PlatformCardComponent, DatePipe],
   template: `
     @if (notification) {
       <div class="notification" [class]="notification.type">
@@ -71,6 +71,12 @@ const GOOGLE_REVOKE_NEEDED =
           </div>
           <span class="youtube-state">{{ youTubeStateText() }}</span>
         </div>
+        @if (youTube?.deletionDueAt; as dueAt) {
+          <p class="youtube-warning" data-testid="youtube-deletion-warning" role="alert">
+            Google no longer accepts PBA's access to YouTube. PBA will delete its copy of your YouTube data on
+            {{ dueAt | date: 'longDate' }} unless you reconnect YouTube from Analytics before then.
+          </p>
+        }
         @if (youTubeCheckFailed) {
           <div class="card-actions">
             <button class="btn-retry" data-testid="youtube-retry" (click)="loadYouTube()">Retry</button>
@@ -120,6 +126,10 @@ const GOOGLE_REVOKE_NEEDED =
     .platform-desc { font-size: 13px; color: #8a8a96; }
     .youtube-grid { margin-top: 16px; }
     .youtube-state { font-size: 13px; color: #8a8a96; white-space: nowrap; }
+    .youtube-warning {
+      margin: 0 0 12px; padding: 8px 12px; font-size: 13px; line-height: 1.4; color: #fbbf24;
+      background: rgba(251, 191, 36, 0.08); border: 1px solid rgba(251, 191, 36, 0.4); border-radius: 6px;
+    }
     .card-actions { display: flex; gap: 8px; }
     .btn-disconnect {
       background: transparent; color: #f87171; border: 1px solid #f87171; border-radius: 6px;
@@ -208,7 +218,8 @@ export class PlatformConnectionsComponent implements OnInit {
     if (this.youTubeCheckFailed) return "Couldn't check YouTube";
     if (!this.youTube) return 'Checking...';
     if (!this.youTube.hasStoredCredential) return 'Not connected';
-    return this.youTube.status === 'NotConfigured' ? 'Needs reconnecting' : 'Connected';
+    if (this.youTube.deletionDueAt || this.youTube.status === 'NotConfigured') return 'Needs reconnecting';
+    return 'Connected';
   }
 
   getStatus(platform: string): PlatformStatus | null {

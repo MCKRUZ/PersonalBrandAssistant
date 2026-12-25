@@ -35,6 +35,8 @@ export interface ConnectionStatusResponse {
   expiresAt?: string | null;
   // True when any token row is stored, even an expired or switched-off one, so it can still be disconnected.
   hasStoredCredential?: boolean;
+  // YouTube only: set while every stored token has stopped refreshing; PBA deletes the YouTube data then.
+  deletionDueAt?: string | null;
 }
 
 export interface PlatformConfig {

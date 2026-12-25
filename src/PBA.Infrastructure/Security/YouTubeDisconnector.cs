@@ -10,8 +10,8 @@ namespace PBA.Infrastructure.Security;
 
 /// <summary>
 /// Revokes every stored YouTube token with Google, then deletes the YouTube data PBA keeps
-/// (the in-app revoke option of YouTube API Services Developer Policies III.D.2; see IYouTubeDisconnector
-/// for the half that is not built). If Google cannot confirm a revocation,
+/// (the in-app revoke option of YouTube API Services Developer Policies III.D.2; YouTubeConsentCheck
+/// covers consent revoked on Google's own page). If Google cannot confirm a revocation,
 /// nothing is deleted, so the owner can retry without leaving a live token behind.
 /// </summary>
 public sealed class YouTubeDisconnector(
@@ -24,9 +24,6 @@ public sealed class YouTubeDisconnector(
 
     public const string DeleteFailedMessage =
         "Access was revoked with Google, but deleting PBA's copy of the YouTube data failed. Disconnect again to finish.";
-
-    private const string DisconnectedBeforePublish = "YouTube was disconnected before this was published.";
-    private const string DisconnectedAfterFailure = "YouTube was disconnected. The earlier error was deleted with the YouTube data.";
 
     public async Task<Result<YouTubeDisconnectSummary>> DisconnectAsync(CancellationToken ct)
     {
@@ -62,47 +59,11 @@ public sealed class YouTubeDisconnector(
     private async Task<YouTubeDisconnectSummary> DeleteYouTubeDataAsync(
         List<PlatformCredential> credentials, bool revokeAtGoogleNeeded)
     {
-        var snapshots = await db.ChannelMetricSnapshots
-            .Where(s => s.Platform == Platform.YouTube)
-            .ToListAsync(CancellationToken.None);
-        var publishes = await db.ContentPlatformPublishes
-            .Where(p => p.Platform == Platform.YouTube)
-            .ToListAsync(CancellationToken.None);
-
-        db.PlatformCredentials.RemoveRange(credentials);
-        db.ChannelMetricSnapshots.RemoveRange(snapshots);
-        foreach (var publish in publishes)
-            ClearYouTubeData(publish);
-
-        await db.SaveChangesAsync(CancellationToken.None);
+        var (snapshots, publishes) = await YouTubeDataEraser.EraseAsync(db, credentials, "YouTube was disconnected");
 
         logger.LogInformation(
             "YouTube disconnected: {Credentials} credentials and {Snapshots} snapshots deleted, {Publishes} publishes cleared, manual Google revoke needed: {Manual}",
-            credentials.Count, snapshots.Count, publishes.Count, revokeAtGoogleNeeded);
-        return new YouTubeDisconnectSummary(credentials.Count, snapshots.Count, publishes.Count, revokeAtGoogleNeeded);
-    }
-
-    // Keeps PBA's own record that something was published and when; removes what came from YouTube,
-    // including error text, which can hold the channel's title, id and handle or Google's own messages.
-    private static void ClearYouTubeData(ContentPlatformPublish publish)
-    {
-        publish.PlatformPostId = null;
-        publish.PublishedUrl = null;
-        publish.Likes = 0;
-        publish.Comments = 0;
-        publish.Shares = 0;
-        publish.Views = 0;
-        publish.MetricsRefreshedAt = null;
-        publish.NextRetryAt = null;
-
-        if (publish.Status == PublishStatus.Pending)
-        {
-            publish.Status = PublishStatus.Failed;
-            publish.ErrorMessage = DisconnectedBeforePublish;
-        }
-        else
-        {
-            publish.ErrorMessage = publish.Status == PublishStatus.Failed ? DisconnectedAfterFailure : null;
-        }
+            credentials.Count, snapshots, publishes, revokeAtGoogleNeeded);
+        return new YouTubeDisconnectSummary(credentials.Count, snapshots, publishes, revokeAtGoogleNeeded);
     }
 }

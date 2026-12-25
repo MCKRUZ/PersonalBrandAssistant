@@ -38,6 +38,7 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
                     d.ImplementationType?.FullName?.Contains("ScheduledPublishReconciler") == true ||
                     // Poller must not start / hit external APIs during integration tests (M4 isolation).
                     d.ImplementationType?.FullName?.Contains("ChannelMetricPollingService") == true ||
+                    d.ImplementationType?.FullName?.Contains("YouTubeConsentMonitor") == true ||
                     // The R2 client validates its endpoint AT CONSTRUCTION and throws without one, so
                     // merely resolving the publishing graph fails a test host that has no bucket
                     // configured — and the error names AWS, not the route that was actually being hit.

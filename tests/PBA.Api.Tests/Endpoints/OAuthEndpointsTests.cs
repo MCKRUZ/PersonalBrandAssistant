@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using PBA.Application.Common.Models;
 using PBA.Domain.Common;
 using PBA.Domain.Entities;
@@ -139,6 +140,53 @@ public class OAuthEndpointsTests : IClassFixture<TestWebApplicationFactory>
             var response = await _client.GetAsync("/api/auth/YouTube/status");
 
             Assert.Contains("\"hasStoredCredential\":true", await response.Content.ReadAsStringAsync());
+        }
+        finally
+        {
+            db.PlatformCredentials.RemoveRange(rows);
+            await db.SaveChangesAsync();
+        }
+    }
+
+    // Developer Policies III.D.2: once every YouTube token has stopped refreshing, the owner is told when PBA
+    // will delete the YouTube data, so they can reconnect first.
+    [Fact]
+    public async Task Status_EveryYouTubeTokenFailing_SaysWhenTheDataWillBeDeleted()
+    {
+        var earlier = new DateTimeOffset(2026, 12, 1, 8, 0, 0, TimeSpan.Zero);
+        var later = new DateTimeOffset(2026, 12, 3, 8, 0, 0, TimeSpan.Zero);
+        var (body, _) = await YouTubeStatusWithAsync(
+            Row(CredentialPurpose.Publishing, earlier), Row(CredentialPurpose.Analytics, later));
+
+        var dueAt = body.RootElement.GetProperty("deletionDueAt").GetDateTimeOffset();
+        Assert.Equal(later.AddDays(YouTubeConsentRules.DeleteAfterDays), dueAt);
+    }
+
+    [Fact]
+    public async Task Status_OneYouTubeTokenStillRefreshing_GivesNoDeletionDate()
+    {
+        var (body, _) = await YouTubeStatusWithAsync(
+            Row(CredentialPurpose.Publishing, DateTimeOffset.UtcNow.AddDays(-20)), Row(CredentialPurpose.Analytics, null));
+
+        Assert.Equal(JsonValueKind.Null, body.RootElement.GetProperty("deletionDueAt").ValueKind);
+    }
+
+    private static PlatformCredential Row(CredentialPurpose purpose, DateTimeOffset? failingSince) => new()
+    {
+        Platform = Platform.YouTube, Purpose = purpose, IsActive = failingSince is null,
+        EncryptedAccessToken = "test", RefreshFailedSince = failingSince,
+    };
+
+    private async Task<(JsonDocument Body, HttpStatusCode Status)> YouTubeStatusWithAsync(params PlatformCredential[] rows)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        db.PlatformCredentials.AddRange(rows);
+        await db.SaveChangesAsync();
+        try
+        {
+            var response = await _client.GetAsync("/api/auth/YouTube/status");
+            return (JsonDocument.Parse(await response.Content.ReadAsStringAsync()), response.StatusCode);
         }
         finally
         {
