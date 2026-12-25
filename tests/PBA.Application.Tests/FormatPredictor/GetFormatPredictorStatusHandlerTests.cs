@@ -29,7 +29,7 @@ public class GetFormatPredictorStatusHandlerTests
         new(enabled, approved, hasReference, confirmRevoked, source, Today, 4000, 90, 5000, 50,
             Now, TodayStartedAt, new FormatPredictorTrackingOptions().ToThresholds(), labelling ?? Labelling(),
             new FormatPredictorResultsOptions().ToView(new FormatPredictorRetentionOptions()),
-            new LiveWeekSettingsView(RecentDays(), 10000, 100, 10000));
+            new LiveWeekSettingsView(RecentDays(), 10000, 100, 10000), new FormatPredictorModelsOptions().ToView());
 
     // The seven quota days ending today. July is UTC-7, so each Pacific day starts at 07:00 UTC.
     internal static IReadOnlyList<QuotaDayWindow> RecentDays() =>

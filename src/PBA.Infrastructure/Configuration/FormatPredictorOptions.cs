@@ -33,4 +33,5 @@ public sealed class FormatPredictorOptions
     public FormatPredictorTrackingOptions Tracking { get; init; } = new();
     public FormatPredictorLabellingOptions Labelling { get; init; } = new();
     public FormatPredictorResultsOptions Results { get; init; } = new();
+    public FormatPredictorModelsOptions Models { get; init; } = new();
 }

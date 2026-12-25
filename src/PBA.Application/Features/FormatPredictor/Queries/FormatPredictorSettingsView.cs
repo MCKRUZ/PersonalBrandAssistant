@@ -15,10 +15,16 @@ public sealed record FormatPredictorSettingsView(
     FormatPredictorSource Source, DateOnly CurrentQuotaDay,
     int SharedDailyUnits, int SearchDailyCalls, int BatchGetStatsDailyCalls, int StratumTarget,
     DateTimeOffset Now, DateTimeOffset QuotaDayStartedAt, TrackingThresholds Tracking, LabellingSettingsView Labelling,
-    ResultsSettingsView Results, LiveWeekSettingsView LiveWeek);
+    ResultsSettingsView Results, LiveWeekSettingsView LiveWeek, ModelsSettingsView Models);
 
 /// <summary>What the live-week block needs: the last seven quota days, oldest first and ending today, each with its
 /// Pacific start and end (so the block needs no time zone of its own), and Google's own daily limit per bucket.</summary>
+/// <summary>Slice 7's model settings (plan Q37, Q40, Q41).</summary>
+public sealed record ModelsSettingsView(
+    int AsOfDaysA, int AsOfDaysB, int EarlyDays, int EarlyVideos, int LabelWaitDays, int MinTrainingChannels,
+    int MinTrainingSuccesses, double LabelShareRequired, int MinScoredChannels, double RangeTail, int TestCloseDays,
+    int GraceDays, int Refits, int Seed);
+
 public sealed record LiveWeekSettingsView(IReadOnlyList<QuotaDayWindow> Days,
     int SharedGoogleLimit, int SearchGoogleLimit, int BatchGetStatsGoogleLimit);
 

@@ -17,4 +17,12 @@ public sealed record TrackingThresholds(
     int MinHoursBetweenMisses,
     int ExistenceRecheckDays,
     IReadOnlyList<DateOnly> ViewCountEpochs,
-    IReadOnlyList<long> Levels);
+    IReadOnlyList<long> Levels)
+{
+    /// <summary>The publish time every result uses, from SettleBy alone, so a video whose metadata was deleted still
+    /// settles on the right dates. Once a stats publish time exists, SettleBy was computed from it.</summary>
+    public DateTimeOffset PublishBasis(DateTimeOffset settleBy) => PublishBasisOf(settleBy, ReadingDay, LateToleranceDays);
+
+    public static DateTimeOffset PublishBasisOf(DateTimeOffset settleBy, int readingDay, int lateToleranceDays) =>
+        settleBy - TimeSpan.FromDays(readingDay + lateToleranceDays);
+}

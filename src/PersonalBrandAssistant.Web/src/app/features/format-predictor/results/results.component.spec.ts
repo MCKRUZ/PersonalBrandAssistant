@@ -1,10 +1,14 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
-import { of, throwError } from 'rxjs';
+import { NEVER, of, throwError } from 'rxjs';
 import { FIXTURE_BANNER, FormatPredictorResultsComponent, spreadSentence } from './results.component';
 import { FormatPredictorResultsService } from './results.service';
+import { FormatPredictorModelsService } from '../models/models.service';
 import { FormatPredictorResults } from './results.model';
 import { rate, results } from './results.testing';
+
+// The Models section loads on its own; these tests cover the slice 5 sections only.
+const MODELS_STUB = { provide: FormatPredictorModelsService, useValue: { get: () => NEVER } };
 
 describe('FormatPredictorResultsComponent', () => {
   let fixture: ComponentFixture<FormatPredictorResultsComponent>;
@@ -17,7 +21,7 @@ describe('FormatPredictorResultsComponent', () => {
     service.get.and.returnValue(of(page));
     TestBed.configureTestingModule({
       imports: [FormatPredictorResultsComponent],
-      providers: [{ provide: FormatPredictorResultsService, useValue: service }],
+      providers: [{ provide: FormatPredictorResultsService, useValue: service }, MODELS_STUB],
     });
     fixture = TestBed.createComponent(FormatPredictorResultsComponent);
     fixture.detectChanges();
@@ -34,6 +38,14 @@ describe('FormatPredictorResultsComponent', () => {
     expect(headings.slice(0, 3)).toEqual(['Which formats have the best odds?', 'How sure are we?', 'What would change our minds?']);
     expect(q('verdict')?.textContent).toContain('ALPHA has the best odds');
     expect(q('verdict')?.classList).toContain('Named');
+  });
+
+  it('should put the Models section under every slice 5 section', () => {
+    render(results());
+    const models = el().querySelector('app-results-models');
+    const panels = el().querySelectorAll('section.panel');
+    expect(models).not.toBeNull();
+    expect(panels[panels.length - 1].compareDocumentPosition(models!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('should show the fixture banner on synthetic data only', () => {
@@ -116,7 +128,7 @@ describe('FormatPredictorResultsComponent', () => {
     service.get.and.returnValue(throwError(() => new HttpErrorResponse({ status: 400, error: ['Level 5000 is not a configured level.'] })));
     TestBed.configureTestingModule({
       imports: [FormatPredictorResultsComponent],
-      providers: [{ provide: FormatPredictorResultsService, useValue: service }],
+      providers: [{ provide: FormatPredictorResultsService, useValue: service }, MODELS_STUB],
     });
     fixture = TestBed.createComponent(FormatPredictorResultsComponent);
     fixture.detectChanges();
