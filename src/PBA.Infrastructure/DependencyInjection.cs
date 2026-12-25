@@ -180,6 +180,9 @@ public static class DependencyInjection
         services.AddKeyedScoped<IOAuthProvider, LinkedInOAuthProvider>(Platform.LinkedIn);
         services.AddKeyedScoped<IOAuthProvider, TwitterOAuthProvider>(Platform.Twitter);
         services.AddKeyedScoped<IOAuthProvider, YouTubeOAuthProvider>(Platform.YouTube);
+        // Disconnect revokes with Google through the same provider instance the connection uses.
+        services.AddScoped<IYouTubeDisconnector>(sp => ActivatorUtilities.CreateInstance<YouTubeDisconnector>(
+            sp, (ITokenRevoker)sp.GetRequiredKeyedService<IOAuthProvider>(Platform.YouTube)));
         services.AddKeyedScoped<IOAuthProvider, InstagramOAuthProvider>(Platform.Instagram);
         services.AddKeyedScoped<IOAuthProvider, TikTokOAuthProvider>(Platform.TikTok);
 

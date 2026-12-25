@@ -199,5 +199,114 @@ public class YouTubeOAuthProviderTests : IDisposable
         Assert.False(provider.NeedsRefresh(credential, now));
     }
 
+    // Developer Policies III.D.2: a revoke option in the client must revoke the token with Google right away.
+    // Google's revoke endpoint takes either token; revoking the refresh token ends the whole grant.
+    private (Func<Uri?> Uri, Func<string?> Body) SetupRevoke(HttpStatusCode status, string json = "{}")
+    {
+        Uri? uri = null;
+        string? body = null;
+        _httpHandler.Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .Returns<HttpRequestMessage, CancellationToken>(async (req, _) =>
+            {
+                uri = req.RequestUri;
+                body = req.Content is not null ? await req.Content.ReadAsStringAsync() : null;
+                return new HttpResponseMessage(status)
+                {
+                    Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json")
+                };
+            });
+        return (() => uri, () => body);
+    }
+
+    [Fact]
+    public async Task RevokeAsync_Accepted_PostsTheRefreshTokenToGooglesRevokeEndpoint()
+    {
+        var (uri, body) = SetupRevoke(HttpStatusCode.OK);
+        var credential = new PlatformCredential
+        {
+            Platform = Platform.YouTube, EncryptedAccessToken = "encrypted:yt-access", EncryptedRefreshToken = "encrypted:yt-refresh"
+        };
+
+        var outcome = await CreateProvider().RevokeAsync(credential, CancellationToken.None);
+
+        Assert.Equal(TokenRevokeOutcome.Revoked, outcome);
+        Assert.Equal("https://oauth2.googleapis.com/revoke", uri()!.GetLeftPart(UriPartial.Path));
+        Assert.Equal("yt-refresh", HttpUtility.ParseQueryString(body()!)["token"]);
+    }
+
+    [Fact]
+    public async Task RevokeAsync_NoRefreshToken_RevokesTheAccessToken()
+    {
+        var (_, body) = SetupRevoke(HttpStatusCode.OK);
+        var credential = new PlatformCredential { Platform = Platform.YouTube, EncryptedAccessToken = "encrypted:yt-access" };
+
+        var outcome = await CreateProvider().RevokeAsync(credential, CancellationToken.None);
+
+        Assert.Equal(TokenRevokeOutcome.Revoked, outcome);
+        Assert.Equal("yt-access", HttpUtility.ParseQueryString(body()!)["token"]);
+    }
+
+    [Fact]
+    public async Task RevokeAsync_GoogleNoLongerHonoursTheToken_ReturnsAlreadyInvalid()
+    {
+        SetupRevoke(HttpStatusCode.BadRequest, "{\"error\":\"invalid_token\",\"error_description\":\"Token expired or revoked\"}");
+        var credential = new PlatformCredential { Platform = Platform.YouTube, EncryptedRefreshToken = "encrypted:yt-refresh" };
+
+        var outcome = await CreateProvider().RevokeAsync(credential, CancellationToken.None);
+
+        Assert.Equal(TokenRevokeOutcome.AlreadyInvalid, outcome);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "{\"error\":\"backend\"}")]
+    [InlineData(HttpStatusCode.TooManyRequests, "{}")]
+    [InlineData(HttpStatusCode.BadRequest, "{\"error\":\"invalid_request\"}")]
+    public async Task RevokeAsync_GoogleCannotConfirm_ReturnsFailed(HttpStatusCode status, string json)
+    {
+        SetupRevoke(status, json);
+        var credential = new PlatformCredential { Platform = Platform.YouTube, EncryptedRefreshToken = "encrypted:yt-refresh" };
+
+        var outcome = await CreateProvider().RevokeAsync(credential, CancellationToken.None);
+
+        Assert.Equal(TokenRevokeOutcome.Failed, outcome);
+    }
+
+    [Fact]
+    public async Task RevokeAsync_NetworkDown_ReturnsFailed()
+    {
+        SetupThrow();
+        var credential = new PlatformCredential { Platform = Platform.YouTube, EncryptedRefreshToken = "encrypted:yt-refresh" };
+
+        var outcome = await CreateProvider().RevokeAsync(credential, CancellationToken.None);
+
+        Assert.Equal(TokenRevokeOutcome.Failed, outcome);
+    }
+
+    [Fact]
+    public async Task RevokeAsync_NoTokenStored_ReturnsAlreadyInvalidWithoutCallingGoogle()
+    {
+        var (uri, _) = SetupRevoke(HttpStatusCode.OK);
+        var credential = new PlatformCredential { Platform = Platform.YouTube, EncryptedAccessToken = "" };
+
+        var outcome = await CreateProvider().RevokeAsync(credential, CancellationToken.None);
+
+        Assert.Equal(TokenRevokeOutcome.AlreadyInvalid, outcome);
+        Assert.Null(uri());
+    }
+
     public void Dispose() => _httpClient.Dispose();
+
+    [Fact]
+    public async Task RevokeAsync_StoredTokenCannotBeDecrypted_ReturnsUnreadableWithoutCallingGoogle()
+    {
+        var (uri, _) = SetupRevoke(HttpStatusCode.OK);
+        _encryptor.Setup(e => e.Decrypt(It.IsAny<string>())).Throws(new FormatException("bad base64"));
+        var credential = new PlatformCredential { Platform = Platform.YouTube, EncryptedRefreshToken = "not-base64" };
+
+        var outcome = await CreateProvider().RevokeAsync(credential, CancellationToken.None);
+
+        Assert.Equal(TokenRevokeOutcome.Unreadable, outcome);
+        Assert.Null(uri());
+    }
 }

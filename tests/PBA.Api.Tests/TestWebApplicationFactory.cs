@@ -17,6 +17,9 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
     // Exposed so endpoint tests can verify what the OAuth endpoints pass to the service (e.g. the purpose).
     public Mock<IOAuthService> OAuthServiceMock { get; } = new();
 
+    // Exposed so endpoint tests can control what a YouTube disconnect reports without calling Google.
+    public Mock<IYouTubeDisconnector> YouTubeDisconnectorMock { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.ConfigureServices(services =>
@@ -74,6 +77,8 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
             OAuthServiceMock.Setup(x => x.ExchangeCodeAsync(It.IsAny<PBA.Domain.Enums.Platform>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new PBA.Domain.Entities.PlatformCredential { Platform = PBA.Domain.Enums.Platform.LinkedIn, IsActive = true, EncryptedAccessToken = "encrypted" });
             services.AddSingleton(OAuthServiceMock.Object);
+            services.RemoveAll<IYouTubeDisconnector>();
+            services.AddSingleton(YouTubeDisconnectorMock.Object);
 
             var encryptorMock = new Mock<ITokenEncryptor>();
             encryptorMock.Setup(x => x.Encrypt(It.IsAny<string>())).Returns<string>(s => $"enc:{s}");

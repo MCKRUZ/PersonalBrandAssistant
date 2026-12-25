@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { DOCUMENT } from '@angular/common';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute } from '@angular/router';
 import { of, throwError } from 'rxjs';
@@ -45,7 +46,9 @@ describe('PlatformConnectionsComponent', () => {
       'getAuthorizeUrl',
       'storeCredentials',
       'disconnect',
+      'getStatus',
     ]);
+    mockService.getStatus.and.returnValue(of({ status: 'NotConfigured', hasStoredCredential: false }));
     mockService.getPlatforms.and.returnValue(of(mockPlatforms));
     mockService.getAuthorizeUrl.and.callFake(
       (p: string) => `/api/auth/${p}/authorize`
@@ -143,7 +146,7 @@ describe('PlatformConnectionsComponent', () => {
   }));
 
   it('should call disconnect and reload on disconnect event', fakeAsync(() => {
-    mockService.disconnect.and.returnValue(of(void 0));
+    mockService.disconnect.and.returnValue(of(null));
     fixture.detectChanges();
     tick();
 
@@ -154,6 +157,126 @@ describe('PlatformConnectionsComponent', () => {
     expect(mockService.disconnect).toHaveBeenCalledWith('LinkedIn');
     expect(mockService.getPlatforms.calls.count()).toBeGreaterThan(callsBefore);
   }));
+
+  describe('disconnecting YouTube', () => {
+    let confirmSpy: jasmine.Spy;
+
+    beforeEach(() => {
+      confirmSpy = spyOn(TestBed.inject(DOCUMENT).defaultView!, 'confirm');
+    });
+
+    it('should explain what will be deleted and do nothing if the owner cancels', fakeAsync(() => {
+      confirmSpy.and.returnValue(false);
+      fixture.detectChanges();
+      tick();
+
+      component.onDisconnect('YouTube');
+      tick();
+
+      const message = confirmSpy.calls.mostRecent().args[0] as string;
+      expect(message).toContain('revoke');
+      expect(message).toContain('delete');
+      expect(mockService.disconnect).not.toHaveBeenCalled();
+    }));
+
+    it('should disconnect once the owner confirms', fakeAsync(() => {
+      confirmSpy.and.returnValue(true);
+      mockService.disconnect.and.returnValue(of(null));
+      fixture.detectChanges();
+      tick();
+
+      component.onDisconnect('YouTube');
+      tick();
+
+      expect(mockService.disconnect).toHaveBeenCalledWith('YouTube');
+    }));
+
+    it('should show the reason when Google could not confirm and nothing was deleted', fakeAsync(() => {
+      confirmSpy.and.returnValue(true);
+      mockService.disconnect.and.returnValue(throwError(() => new HttpErrorResponse({
+        status: 502,
+        error: { detail: 'Google could not confirm the YouTube revocation, so nothing was deleted.' },
+      })));
+      fixture.detectChanges();
+      tick();
+
+      component.onDisconnect('YouTube');
+      tick();
+
+      expect(component.notification?.type).toBe('error');
+      expect(component.notification?.message).toContain('nothing was deleted');
+    }));
+
+    it('should tell the owner to remove access on Google when a token could not be revoked', fakeAsync(() => {
+      confirmSpy.and.returnValue(true);
+      mockService.disconnect.and.returnValue(of({ revokeAtGoogleNeeded: true }));
+      fixture.detectChanges();
+      tick();
+
+      component.onDisconnect('YouTube');
+      tick();
+
+      expect(component.notification?.message).toContain('myaccount.google.com/permissions');
+    }));
+
+    it('should offer no YouTube disconnect when nothing is stored', fakeAsync(() => {
+      fixture.detectChanges();
+      tick();
+      fixture.detectChanges();
+
+      const button = fixture.nativeElement.querySelector('[data-testid="youtube-disconnect"]');
+      expect(button).toBeNull();
+    }));
+
+    it('should disconnect from the YouTube card even when the stored token no longer works', fakeAsync(() => {
+      mockService.getStatus.and.returnValue(of({ status: 'NotConfigured', hasStoredCredential: true }));
+      confirmSpy.and.returnValue(true);
+      mockService.disconnect.and.returnValue(of({ revokeAtGoogleNeeded: false }));
+      fixture.detectChanges();
+      tick();
+      fixture.detectChanges();
+
+      const button = fixture.nativeElement.querySelector('[data-testid="youtube-disconnect"]') as HTMLButtonElement;
+      button.click();
+      tick();
+
+      expect(mockService.getStatus).toHaveBeenCalledWith('YouTube');
+      expect(mockService.disconnect).toHaveBeenCalledWith('YouTube');
+    }));
+
+    it('should still offer the YouTube disconnect when the other platforms fail to load', fakeAsync(() => {
+      mockService.getPlatforms.and.returnValue(throwError(() => new Error('down')));
+      mockService.getStatus.and.returnValue(of({ status: 'Connected', hasStoredCredential: true }));
+      fixture.detectChanges();
+      tick();
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('[data-testid="youtube-disconnect"]')).not.toBeNull();
+    }));
+
+    it('should say the YouTube state is unknown, not disconnected, when its check fails', fakeAsync(() => {
+      mockService.getStatus.and.returnValue(throwError(() => new Error('down')));
+      fixture.detectChanges();
+      tick();
+      fixture.detectChanges();
+
+      const card = fixture.nativeElement.querySelector('[data-testid="youtube-connection"]') as HTMLElement;
+      expect(card.textContent).toContain("Couldn't check YouTube");
+      expect(card.textContent).not.toContain('Not connected');
+      expect(card.querySelector('[data-testid="youtube-retry"]')).not.toBeNull();
+    }));
+
+    it('should not ask before disconnecting other platforms', fakeAsync(() => {
+      mockService.disconnect.and.returnValue(of(null));
+      fixture.detectChanges();
+      tick();
+
+      component.onDisconnect('LinkedIn');
+      tick();
+
+      expect(confirmSpy).not.toHaveBeenCalled();
+    }));
+  });
 
   it('should call storeCredentials and reload on submit', fakeAsync(() => {
     mockService.storeCredentials.and.returnValue(of(void 0));

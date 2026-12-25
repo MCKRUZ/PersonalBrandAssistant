@@ -1,14 +1,30 @@
 import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { PlatformConnectionService } from '../services/platform-connection.service';
 import { PlatformCardComponent } from './platform-card/platform-card.component';
 import type {
+  ConnectionStatusResponse,
   PlatformConfig,
   PlatformStatus,
   StoreCredentialsRequest,
 } from '../models/platform-connection.model';
+
+// YouTube's API policy requires revoking access and deleting stored data on disconnect,
+// so the owner is told exactly what goes before anything is removed.
+const YOUTUBE_DISCONNECT_WARNING =
+  'Disconnect YouTube?\n\n' +
+  'PBA will revoke its access with Google, then delete the YouTube statistics it stored ' +
+  "and each video's YouTube ID, link and view, like and comment counts. " +
+  'Your record of what was published, and when, stays. ' +
+  'An upload waiting to retry will go out by itself only if you reconnect within about 3 hours; after that, retry it by hand.\n\n' +
+  'This cannot be undone. You can reconnect later, but the deleted statistics will not come back.';
+
+const GOOGLE_REVOKE_NEEDED =
+  'PBA deleted its YouTube data, but a stored token could not be read, so PBA could not revoke it with Google. ' +
+  "To finish, remove PBA's access at myaccount.google.com/permissions.";
 
 @Component({
   selector: 'app-platform-connections',
@@ -44,6 +60,31 @@ import type {
         }
       </div>
     }
+
+    <!-- Outside the platform list on purpose: disconnecting YouTube must not depend on that list loading. -->
+    <div class="grid youtube-grid">
+      <div class="card youtube-card" data-testid="youtube-connection">
+        <div class="card-header">
+          <div class="platform-info">
+            <span class="platform-name">YouTube</span>
+            <span class="platform-desc">Video uploads and channel statistics. Connect it from Analytics.</span>
+          </div>
+          <span class="youtube-state">{{ youTubeStateText() }}</span>
+        </div>
+        @if (youTubeCheckFailed) {
+          <div class="card-actions">
+            <button class="btn-retry" data-testid="youtube-retry" (click)="loadYouTube()">Retry</button>
+          </div>
+        } @else if (youTube?.hasStoredCredential) {
+          <div class="card-actions">
+            <button class="btn-disconnect" data-testid="youtube-disconnect"
+                    (click)="onDisconnect('YouTube')" [disabled]="loadingPlatform === 'YouTube'">
+              Disconnect and delete YouTube data
+            </button>
+          </div>
+        }
+      </div>
+    </div>
   `,
   styles: [`
     .grid {
@@ -69,6 +110,23 @@ import type {
       background: none; border: none; color: inherit; cursor: pointer;
       font-size: 18px; line-height: 1;
     }
+    .card {
+      background: #141418; border: 1px solid #2c2c36; border-radius: 8px;
+      padding: 20px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .platform-info { display: flex; flex-direction: column; gap: 2px; }
+    .platform-name { font-size: 16px; font-weight: 600; color: #f0f0f5; }
+    .platform-desc { font-size: 13px; color: #8a8a96; }
+    .youtube-grid { margin-top: 16px; }
+    .youtube-state { font-size: 13px; color: #8a8a96; white-space: nowrap; }
+    .card-actions { display: flex; gap: 8px; }
+    .btn-disconnect {
+      background: transparent; color: #f87171; border: 1px solid #f87171; border-radius: 6px;
+      padding: 8px 16px; font-size: 14px; cursor: pointer; font-family: inherit;
+    }
+    .btn-disconnect:hover:not(:disabled) { background: rgba(248, 113, 113, 0.1); }
+    .btn-disconnect:disabled { opacity: 0.5; cursor: not-allowed; }
   `],
 })
 export class PlatformConnectionsComponent implements OnInit {
@@ -86,6 +144,8 @@ export class PlatformConnectionsComponent implements OnInit {
   ];
 
   platforms: PlatformStatus[] = [];
+  youTube: ConnectionStatusResponse | null = null;
+  youTubeCheckFailed = false;
   loading = true;
   error = false;
   loadingPlatform: string | null = null;
@@ -117,6 +177,7 @@ export class PlatformConnectionsComponent implements OnInit {
   }
 
   loadPlatforms(): void {
+    this.loadYouTube();
     this.loading = true;
     this.error = false;
     this.service.getPlatforms().subscribe({
@@ -131,6 +192,25 @@ export class PlatformConnectionsComponent implements OnInit {
     });
   }
 
+  // YouTube is kept out of /api/platforms, which also feeds the publish-target picker; its card reads its own status.
+  loadYouTube(): void {
+    this.youTubeCheckFailed = false;
+    this.service.getStatus('YouTube').subscribe({
+      next: (status) => (this.youTube = status),
+      error: () => {
+        this.youTube = null;
+        this.youTubeCheckFailed = true;
+      },
+    });
+  }
+
+  youTubeStateText(): string {
+    if (this.youTubeCheckFailed) return "Couldn't check YouTube";
+    if (!this.youTube) return 'Checking...';
+    if (!this.youTube.hasStoredCredential) return 'Not connected';
+    return this.youTube.status === 'NotConfigured' ? 'Needs reconnecting' : 'Connected';
+  }
+
   getStatus(platform: string): PlatformStatus | null {
     return this.platforms.find((p) => p.platform === platform) ?? null;
   }
@@ -140,17 +220,26 @@ export class PlatformConnectionsComponent implements OnInit {
   }
 
   onDisconnect(platform: string): void {
+    const isYouTube = platform.toLowerCase() === 'youtube';
+    if (isYouTube && !this.document.defaultView?.confirm(YOUTUBE_DISCONNECT_WARNING)) {
+      return;
+    }
+
     this.loadingPlatform = platform;
     this.service.disconnect(platform).subscribe({
-      next: () => {
+      next: (result) => {
         this.loadingPlatform = null;
+        if (result?.revokeAtGoogleNeeded) {
+          this.notification = { type: 'error', message: GOOGLE_REVOKE_NEEDED };
+        }
         this.loadPlatforms();
       },
-      error: () => {
+      error: (err: unknown) => {
         this.loadingPlatform = null;
+        const detail = err instanceof HttpErrorResponse ? err.error?.detail : undefined;
         this.notification = {
           type: 'error',
-          message: `Failed to disconnect ${platform}`,
+          message: typeof detail === 'string' && detail ? detail : `Failed to disconnect ${platform}`,
         };
       },
     });

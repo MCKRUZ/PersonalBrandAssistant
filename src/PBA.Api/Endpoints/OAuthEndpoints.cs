@@ -82,27 +82,42 @@ public static class OAuthEndpoints
             var credential = await db.PlatformCredentials
                 .FirstOrDefaultAsync(c => c.Platform == p && c.IsActive, ct);
 
+            // Any stored row, whatever its state, is something the owner can still disconnect and delete.
+            var hasStoredCredential = credential is not null ||
+                await db.PlatformCredentials.AnyAsync(c => c.Platform == p, ct);
+
             if (credential is null)
-                return Results.Ok(new { status = "NotConfigured" });
+                return Results.Ok(new { status = "NotConfigured", hasStoredCredential });
 
             if (credential.AccessTokenExpiresAt.HasValue &&
                 credential.AccessTokenExpiresAt.Value < DateTimeOffset.UtcNow)
-                return Results.Ok(new { status = "Expired" });
+                return Results.Ok(new { status = "Expired", hasStoredCredential });
 
             return Results.Ok(new
             {
                 status = "Connected",
-                expiresAt = credential.AccessTokenExpiresAt
+                expiresAt = credential.AccessTokenExpiresAt,
+                hasStoredCredential
             });
         });
 
         group.MapDelete("/{platform}", async (
             string platform,
             IAppDbContext db,
+            IYouTubeDisconnector youTubeDisconnector,
             CancellationToken ct) =>
         {
             if (!Enum.TryParse<Platform>(platform, ignoreCase: true, out var p))
                 return Results.BadRequest("Invalid platform");
+
+            // YouTube API Services policy III.D.2 (in-app revoke option): revoke with Google, then delete the stored data.
+            if (p == Platform.YouTube)
+            {
+                var disconnect = await youTubeDisconnector.DisconnectAsync(ct);
+                return disconnect.IsSuccess
+                    ? Results.Ok(disconnect.Value)
+                    : Results.Problem(detail: string.Join(" ", disconnect.Errors), statusCode: StatusCodes.Status502BadGateway);
+            }
 
             var credential = await db.PlatformCredentials
                 .FirstOrDefaultAsync(c => c.Platform == p, ct);
