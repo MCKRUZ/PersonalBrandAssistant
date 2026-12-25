@@ -41,6 +41,9 @@ describe('ResultsModelsComponent', () => {
     it('should say no model answers yet, that B1 is in use, and why we are waiting', () => {
       render(collecting());
       expect(text('models-verdict')).toBe(NOT_YET_ANSWERED);
+      // Before live data the format table can be empty, so the sentence must not call it the answer outright.
+      expect(NOT_YET_ANSWERED).not.toContain('what to go by');
+      expect(NOT_YET_ANSWERED).toContain('which says whether it has enough results yet');
       expect(text('in-use')).toBe('In use: B1');
       expect(text('models-headline')).toBe('Waiting for 188 more finished training channels (412 of 600).');
       expect(drawers()).toEqual(['drawer-gates', 'drawer-formats', 'drawer-left-out']);
@@ -204,12 +207,22 @@ describe('ResultsModelsComponent', () => {
       expect(text('drawer-model-b')).not.toContain('a week after');
     });
 
-    it('should count the days to the actual scoring date when the run was late', () => {
+    it('should show the actual scoring date and the due date the rule fixed when the run was late', () => {
       const m = scoredShips();
       render({ ...m, verdict: { ...m.verdict!, scoredAt: '2028-01-27T04:00:00+00:00' } });
       open('freeze');
       expect(text('freeze-scoring')).toContain('2028-01-27');
-      expect(text('freeze-scoring')).toContain('86 days after enrolment closed');
+      expect(text('freeze-scoring')).toContain('Due 2028-01-26, 85 days after enrolment closed');
+    });
+
+    it('should say no gain decided anything when fewer than the minimum were scored', () => {
+      const m = scoredShips();
+      const f = m.verdict!.figures;
+      render({ ...m, inUse: 'B1', verdict: { ...m.verdict!, modelA: 'NotEnoughData', modelB: 'NotEnoughData',
+        figures: { ...f, modelBFailed: null, counts: { ...f.counts, scored: 300 } } } });
+      open('figures');
+      expect(cells(q('gains'))).toContain('Model A vs B1 +0.0041 +0.0012 to +0.0071  Model A better not used: too few scored');
+      expect(text('gains')).not.toContain('decides');
     });
 
     it('should say so when no channel was scored, instead of empty tables', () => {

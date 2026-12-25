@@ -40,7 +40,8 @@ import { ModelsLevelsComponent } from './models-levels.component';
         @if (scoredAt(); as at) {
           <div class="k">Scored, once</div>
           <div class="v">{{ dateOf(at) }}</div>
-          <div class="s">{{ days() }} days after enrolment closed, by a rule fixed at the freeze.</div>
+          <div class="s">Due {{ dateOf(freeze().scoreAt) }}, {{ days() }} days after enrolment closed, by a rule fixed at
+            the freeze.</div>
         } @else {
           <div class="k">Scoring, once</div>
           <div class="v">{{ dateOf(freeze().scoreAt) }}</div>
@@ -61,7 +62,7 @@ export class ModelsFreezeComponent {
   readonly scoredAt = input<string | null>(null);
   readonly dateOf = dateOf;
 
-  readonly days = computed(() => daysBetween(this.freeze().closeAt, this.scoredAt() ?? this.freeze().scoreAt));
+  readonly days = computed(() => daysBetween(this.freeze().closeAt, this.freeze().scoreAt));
   readonly finishedShare = computed(() => {
     const f = this.freeze();
     return `${f.testChannels ? (f.testFinished / f.testChannels) * 100 : 0}%`;

@@ -12,7 +12,8 @@ import { ModelsOwnerComponent } from './models-owner.component';
 
 export const MODELS_FIXTURE_BANNER = 'Synthetic data: these figures prove the method, not the formats.';
 export const NOT_YET_ANSWERED =
-  'Not yet answered by a model. B1, the format alone, is in use: the format table at the top of this page is what to go by.';
+  'Not yet answered by a model. Until one is, B1, the format alone, is in use: the format table at the top of this page, '
+  + 'which says whether it has enough results yet.';
 
 /** The Models section of the results page (slice 7 plan 6), owner's question first: "should I start this?" is
  *  answered up front, and the evidence behind it sits in drawers. It loads on its own, so a failure here leaves the
