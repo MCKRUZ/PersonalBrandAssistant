@@ -1,4 +1,5 @@
 using PBA.Application.Features.FormatPredictor.Models;
+using PBA.Application.Features.FormatPredictor.Queries;
 using PBA.Domain.Enums;
 using Xunit;
 
@@ -61,5 +62,29 @@ public class ModelsWordingTests
 
         Assert.StartsWith("Model B did not beat the models before it. The condition that failed: B did not beat A.", sentence);
         Assert.EndsWith(ModelsWording.MissNote, sentence);
+    }
+
+    // While test enrolment is open the scoring date is only the latest it can be: enrolment can close sooner.
+    [Theory]
+    [InlineData(false, "Scoring on 2028-03-01 at the latest.")]
+    [InlineData(true, "Scoring on 2028-03-01.")]
+    public void Frozen_ScoringDate_IsALatestDateOnlyWhileEnrolmentIsOpen(bool closed, string expectedEnd)
+    {
+        var sentence = ModelsWording.Frozen(new DateTimeOffset(2027, 6, 1, 3, 0, 0, TimeSpan.Zero), 10, 100,
+            new DateTimeOffset(2028, 3, 1, 3, 0, 0, TimeSpan.Zero), closed);
+
+        Assert.Equal($"Frozen on 2027-06-01. 10 of 100 test channels have finished. {expectedEnd}", sentence);
+    }
+
+    // A share just under the bar must not round up to it: "80% ... 80% needed" would read as a pass while blocked.
+    [Fact]
+    public void Waiting_LabelShareJustUnderTheBar_DoesNotRoundUpToIt()
+    {
+        var gate = new FreezeGate(FreezeBlock.TooFewLabels, 700, 40, 1000, 796, null, []);
+        var m = new ModelsSettingsView(21, 30, 21, 3, 7, 600, 20, 0.8, 400, 0.005, 280, 7, 200, 7);
+
+        var sentence = ModelsWording.Waiting(gate, m, 10_000);
+
+        Assert.Equal("Blocked: 79.6% of training channels with an early video have a usable label; 80% needed.", sentence);
     }
 }

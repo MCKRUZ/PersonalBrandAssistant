@@ -1,3 +1,4 @@
+using System.Globalization;
 using PBA.Application.Features.FormatPredictor.Dtos;
 using PBA.Application.Features.FormatPredictor.Queries;
 using PBA.Domain.Enums;
@@ -28,12 +29,14 @@ public static class ModelsWording
         FreezeBlock.TooFewSuccesses => $"Waiting for more successes at {level:N0} views: {g.Successes} of the "
             + $"{m.MinTrainingSuccesses} needed.",
         FreezeBlock.TooFewLabels => $"Blocked: {Percent(g.LabelShare)} of training channels with an early video have a usable label; "
-            + $"{m.LabelShareRequired:P0} needed.",
+            + $"{Percent(m.LabelShareRequired)} needed.",
         _ => "Ready to freeze on the next run.",
     };
 
-    public static string Frozen(DateTimeOffset frozenAt, int finished, int test, DateTimeOffset scoreAt) =>
-        $"Frozen on {frozenAt:yyyy-MM-dd}. {finished} of {test} test channels have finished. Scoring on {scoreAt:yyyy-MM-dd}.";
+    /// <summary>While test enrolment is open the scoring date is the latest it can be: enrolment may close sooner.</summary>
+    public static string Frozen(DateTimeOffset frozenAt, int finished, int test, DateTimeOffset scoreAt, bool closed) =>
+        $"Frozen on {frozenAt:yyyy-MM-dd}. {finished} of {test} test channels have finished. "
+        + $"Scoring on {scoreAt:yyyy-MM-dd}{(closed ? "" : " at the latest")}.";
 
     /// <summary>
     /// Model A's sentence. "Did not beat B1" only when it didn't; a model that beat B1 and lost to the format-only
@@ -63,5 +66,8 @@ public static class ModelsWording
     private static string NotEnough(int scored, int minimum) =>
         $"Not enough data: {scored} scored channels, {minimum} needed. B1 stays in use. Testing again needs more slots and a new plan.";
 
-    private static string Percent(double? share) => share is { } s ? $"{s:P0}" : "none";
+    /// <summary>One decimal, rounded down, so a share just under a bar never reads as the bar itself.</summary>
+    private static string Percent(double? share) => share is { } s
+        ? (Math.Floor(s * 1000) / 10).ToString("0.#", CultureInfo.InvariantCulture) + "%"
+        : "none";
 }

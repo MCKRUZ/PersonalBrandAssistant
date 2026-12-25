@@ -83,7 +83,8 @@ public static class GetFormatPredictorModels
             var verdictRow = await db.FormatModelVerdicts.AsNoTracking().SingleOrDefaultAsync(v => v.FreezeId == row.Id, ct);
             var verdict = verdictRow is null ? null : Verdict(verdictRow, f);
             var aShips = verdictRow?.ModelA == ModelVerdictKind.Ships;
-            var headlineText = verdict?.SentenceA ?? ModelsWording.Frozen(row.FrozenAt, finished, members.Count, window.ScoreAt);
+            var headlineText = verdict?.SentenceA
+                ?? ModelsWording.Frozen(row.FrozenAt, finished, members.Count, window.ScoreAt, window.ClosedBy(s.Now));
             return new FormatPredictorModelsDto(row.Source == DataSource.Fixture, verdict is null ? "Frozen" : "Scored", headlineText,
                 aShips ? "Model A" : "B1", f.HeadlineLevel, null, freezeDto, verdict, aShips ? Owner(freeze, formats) : null,
                 Counts(formats, row.FormatIds, training, test), levels, ModelsWording.LeftOut, s.Now);
