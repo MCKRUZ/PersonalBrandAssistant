@@ -111,7 +111,6 @@ public class DiscoveryStepTests
         var x = channels["FIXTURE_UCx"];
         Assert.Equal((first.Id, CohortStatus.Candidate, Now, DataSource.Fixture, 0),
             (x.StratumFormatId, x.Status, x.FirstFoundAt, x.Source, x.EvaluationCount));
-        Assert.Null(x.NextEvaluationAt);
         Assert.Null(x.LastConfirmedAt);
         var untouched = channels["FIXTURE_UCenrolled"];
         Assert.Equal((CohortStatus.Enrolled, enrolled.FirstFoundAt), (untouched.Status, untouched.FirstFoundAt));

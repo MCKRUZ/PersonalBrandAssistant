@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using PBA.Application.Features.FormatPredictor.Queries;
+using PBA.Application.Features.FormatPredictor.Results;
 using Xunit;
 
 namespace PBA.Api.Tests.Endpoints;
@@ -29,5 +30,32 @@ public class FormatPredictorEndpointsTests(TestWebApplicationFactory factory) : 
         Assert.Equal(JsonValueKind.Object, tracking.GetProperty("existenceBacklog").ValueKind);
         Assert.Equal(0, root.GetProperty("strata")[0].GetProperty("enrolledThenVanished").GetInt32());
         Assert.DoesNotContain("\"approvalReference\"", body, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task ResultsEndpoint_Returns200_LabelledAsOurs()
+    {
+        var response = await _client.GetAsync("/api/format-predictor/results?level=10000&epoch=2026-11-16");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = json.RootElement;
+        Assert.Equal(ResultsWording.Ours, root.GetProperty("wording").GetString());
+        Assert.True(root.GetProperty("synthetic").GetBoolean());
+        Assert.Equal("2026-11-16", root.GetProperty("epoch").GetString());
+        Assert.Equal("ours", root.GetProperty("b0").GetProperty("headline").GetProperty("source").GetString());
+        Assert.Equal(JsonValueKind.Array, root.GetProperty("formats").ValueKind);
+    }
+
+    [Theory]
+    [InlineData("?level=5000")]
+    [InlineData("?level=0")]
+    [InlineData("?epoch=2026-01-01")]
+    [InlineData("?epoch=not-a-date")]
+    public async Task ResultsEndpoint_UnknownLevelOrEpoch_Returns400(string query)
+    {
+        var response = await _client.GetAsync("/api/format-predictor/results" + query);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 }

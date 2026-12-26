@@ -83,7 +83,7 @@ internal static class SyntheticChannelGenerator
     }
 
     // Seven draws per video, always taken in this order, so a new option never moves a later video's traits.
-    private static SyntheticVideo WithExtraTraits(SyntheticVideo video, SyntheticWorldSpec spec, int index, int n, Random extras)
+    internal static SyntheticVideo WithExtraTraits(SyntheticVideo video, SyntheticWorldSpec spec, int index, int n, Random extras)
     {
         var isShort = extras.NextDouble() < spec.ShortFraction;
         var seconds = isShort ? extras.Next(15, 181) : extras.Next(181, 1801);
@@ -104,7 +104,7 @@ internal static class SyntheticChannelGenerator
         };
     }
 
-    private static long LogUniform(Random random, (long Min, long Max) range)
+    internal static long LogUniform(Random random, (long Min, long Max) range)
     {
         var low = Math.Log(Math.Max(1, range.Min));
         var high = Math.Log(Math.Max(1, range.Max));

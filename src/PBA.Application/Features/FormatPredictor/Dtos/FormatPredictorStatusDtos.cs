@@ -22,11 +22,11 @@ public sealed record RetentionStatusDto(bool IsHealthy, string? Reason,
 public sealed record CollectorHealthDto(bool WouldRunNow, IReadOnlyList<string> BlockedBy);
 
 public sealed record StratumCountsDto(Guid FormatId, string FormatKey, string FormatName, bool IsActive, int Target,
-    int Candidates, int Deferred, int Enrolled, int Vanished, int EnrolledThenVanished, int RejectedTotal,
+    int Candidates, int Enrolled, int Vanished, int EnrolledThenVanished, int RejectedTotal,
     RejectedByRuleDto RejectedByRule);
 
 public sealed record RejectedByRuleDto(int OverSubscriberCap, int SubscribersHidden, int AgeUndeterminable,
-    int StratumFull, int TooOld, int NeverReachedMinimumUploads, int EvaluationError, int Unclassified);
+    int StratumFull, int TooOld, int EvaluationError, int Unclassified);
 
 /// <summary>Slice 3 tracking for the active source. Enrolled-then-vanished channels are per stratum, not here.</summary>
 public sealed record TrackingStatusDto(TrackedVideosDto Videos, IReadOnlyList<OutcomeCountDto> Outcomes,

@@ -65,4 +65,8 @@ public sealed record SyntheticWorldSpec
 
     /// <summary>A vanishing video goes U(0, window] days after publish, never at publish.</summary>
     public int VideoVanishWindowDays { get; init; } = 30;
+
+    /// <summary>Slice 5: when set, every channel is generated with a planted result instead (see
+    /// <see cref="PlantedOutcomeSpec"/>). Null, the default, leaves every earlier world unchanged.</summary>
+    public PlantedOutcomeSpec? Planted { get; init; }
 }

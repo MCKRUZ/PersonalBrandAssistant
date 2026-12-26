@@ -22,11 +22,11 @@ internal sealed class CollectorPassHarness : IAsyncDisposable
     private readonly FormatPredictorCollectorService _collector;
 
     public CollectorPassHarness(SyntheticWorld world, IDbContextFactory<ApplicationDbContext>? factory = null,
-        DateTimeOffset? start = null)
+        DateTimeOffset? start = null, FixtureSourceBehaviour? behaviour = null, IVideoLabeller? fixtureLabeller = null)
     {
         Factory = factory ?? new InMemoryContextFactory();
         Clock = new TestClock(start ?? EnrolmentTestHarness.Start);
-        Recording = new RecordingPublicChannelDataSource(new FixturePublicChannelDataSource(world, Clock));
+        Recording = new RecordingPublicChannelDataSource(new FixturePublicChannelDataSource(world, Clock, behaviour));
         Configure();
 
         var services = new ServiceCollection();
@@ -51,6 +51,12 @@ internal sealed class CollectorPassHarness : IAsyncDisposable
             Clock.Advance(wait);
             return Task.CompletedTask;
         }));
+        if (fixtureLabeller is not null)
+        {
+            services.RemoveAllKeyed<IVideoLabeller>(LabellingStep.FixtureModel);
+            services.AddKeyedSingleton(LabellingStep.FixtureModel, fixtureLabeller);
+        }
+
         services.RemoveAll<IPublicChannelDataSource>();
         services.AddScoped<IPublicChannelDataSource>(sp => new MeteredPublicChannelDataSource(Recording,
             sp.GetRequiredService<IQuotaGuard>(), sp.GetRequiredService<PerMinutePacer>(),
@@ -67,13 +73,14 @@ internal sealed class CollectorPassHarness : IAsyncDisposable
 
     /// <summary>Enabled and approved unless told otherwise; each part defaults to its production default.</summary>
     public void Configure(FormatPredictorTrackingOptions? tracking = null, FormatPredictorQuotaOptions? quota = null,
-        FormatPredictorEnrolmentOptions? enrolment = null, bool approved = true) =>
+        FormatPredictorEnrolmentOptions? enrolment = null, bool approved = true, FormatPredictorLabellingOptions? labelling = null) =>
         Options.CurrentValue = new FormatPredictorOptions
         {
             Enabled = true, DerivedMetricsApproved = approved, ApprovalReference = approved ? "TEST-APPROVAL" : null,
             Tracking = tracking ?? new FormatPredictorTrackingOptions(),
             Quota = quota ?? new FormatPredictorQuotaOptions(),
             Enrolment = enrolment ?? new FormatPredictorEnrolmentOptions(),
+            Labelling = labelling ?? new FormatPredictorLabellingOptions(),
         };
 
     /// <summary>Seeds a completed retention run now, so the collector's health check passes, then runs one pass.</summary>

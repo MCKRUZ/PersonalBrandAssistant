@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using PBA.Domain.Entities.FormatPredictor;
@@ -18,7 +19,7 @@ namespace PBA.Infrastructure.Services.FormatPredictor;
 public sealed partial class LabellingStep(
     ApplicationDbContext db,
     IOptionsMonitor<FormatPredictorOptions> options,
-    FixtureVideoLabeller fixtureLabeller,
+    [FromKeyedServices(LabellingStep.FixtureModel)] IVideoLabeller fixtureLabeller,
     LlmVideoLabeller llmLabeller,
     TimeProvider timeProvider,
     ILogger<LabellingStep> logger) : ICollectorStep

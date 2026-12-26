@@ -94,3 +94,32 @@ Both remove outcomes from the sample: the first removes early winners, the secon
 - **Default in the plan:** yes, the same rule shifted: on time from 7 to 8 days, late from 8 to 9, missing past 9. Real ages are stored, so late readings can be filtered out later.
 - **Alternative:** a 1-day tolerance at day 7 (missing past 8). Cleaner early numbers, more missing results after any outage.
 - **Status:** open, waiting on the owner.
+
+## Q16. Which format does a channel count under in the results? (slice 5)
+
+- **Why it matters:** each channel has two formats: the search that first found it (its sampling stratum) and the one the labeller assigns from its videos (Q14). Quitters have no labelled videos, so a rate grouped by labelled format can't count them, which conflicts with Q8.
+- **Options offered:** (a) search format as the headline, labelled format shown beside it with how often they agree; (b) labelled format, with quitters in a separate "format unknown" group; (c) both, with no headline.
+- **Owner decision (2026-12-23): (a).** The tradeoff accepted: if searches pull in channels making other formats, real differences between formats look smaller than they are. The agreement figure measures this once labels are real.
+- **Affects:** every slice 5 rate, and B1 as the model slice 7 must beat.
+
+## Q21. Young channels waiting when a format's 50 slots fill (slice 5, changes slice 2)
+
+- **Why it matters:** the enrolment rules check "format full" before age and minimum uploads, so a deferred channel in a full format is rejected before anyone learns whether it quit. Formats that fill fast lose their quitters and look better.
+- **Options offered:** (a) keep following them weekly, only to learn whether they reach 3 videos or quit, never tracked or labelled, about 1-2 quota units per channel per week; (b) count quitters only until a format fills and warn that fast-filling formats undercount quitting.
+- **Owner decision (2026-12-23): (a).**
+- **Affects:** slice 2's enrolment rules (capacity checked last) and slice 5's two-part rate.
+- **Superseded by Q23 (2026-12-23).** No channel waits any more, so this question no longer arises.
+
+## Q23. When does a channel take one of its format's 50 slots? (slice 5, changes slice 2)
+
+- **Why it matters:** with slots given only after a channel posts 3 videos, each slot goes to whichever channel posts fastest. Posting is tied to success, so the sample leans toward channels likely to succeed, and the review found leak after leak in fixing it afterwards (round 2, I1 and I2).
+- **Options offered:** (a) slot at first sight: a young, small channel takes its slot when found, in found order, and posting becomes something we observe; quitters are ordinary failures; (b) keep the 3-upload rule and patch the estimate (Q21's design).
+- **Owner decision (2026-12-23): (a).** The tradeoff accepted: each format's 50 slots now include its quitters, so fewer channels that kept posting are watched, and "if I keep posting" ranges are wider. This changes the handoff's literal enrolment rule.
+- **Affects:** slice 2's enrolment (the minimum-uploads rule, deferral and re-checks are removed), and every slice 5 rate. Replaces Q21.
+
+## Q24. Under Q23, how is a quitter with 1 or 2 videos judged? (slice 5, reading of Q8)
+
+- **Why it matters:** Q8 said "quitters counted as failures". Under Q23 a quitter may still have 1 or 2 window videos with real views. Read literally, a channel whose 2 videos both pass 10,000 views is a failure.
+- **Options offered:** (a) judge it by its videos, like every other channel; (b) always a failure.
+- **Owner decision (2026-12-23): left to Claude. Claude chose (a).** The handoff's outcome is the channel's median video, and (b) would make the headline partly a measure of posting. A quitter that posts nothing is still a failure. Every rate carries `QuitterSuccesses`, so the literal reading can be read off the page (Successes minus QuitterSuccesses).
+- **Affects:** slice 5's outcome rule (section 3) and every `RateDto`.

@@ -111,12 +111,14 @@ public class SyntheticWorldTests
         Assert.Contains(firstUploads, f => f.First - f.AccountCreatedAt > TimeSpan.FromDays(365));
     }
 
-    // Pin: slice 3 adds traits from a new random stream, so every slice 2 world must stay byte-identical.
+    // Pin: slice 3 adds traits from a new random stream, so every slice 2 world must stay byte-identical. Slice 5's
+    // planted results are off unless asked for (Planted is null), and then the world takes the old path untouched.
     [Fact]
     public void SyntheticWorld_Slice2WorldsUnchanged()
     {
         const string Pinned = "6BB066FE151A48B64F3B7655FBFBB2A655904A2E24391B28343D16463E301FA7";
-        var world = SyntheticWorld.Generate(Spec(42) with { ChannelCount = 400 });
+        var world = SyntheticWorld.Generate(Spec(42) with { ChannelCount = 400, Planted = null });
+        Assert.Empty(world.Planted);
 
         var text = string.Join("\n", world.Channels.Select(c =>
             $"{Traits(c)}|{string.Join(",", c.Uploads.Select(v => v.Views.ToString(CultureInfo.InvariantCulture)))}"));

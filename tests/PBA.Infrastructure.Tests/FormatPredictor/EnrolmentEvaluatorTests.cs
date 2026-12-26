@@ -101,23 +101,46 @@ public class EnrolmentEvaluatorTests
         Assert.Equal(3, _h.Row("FIXTURE_UCb").EvaluationCount);
     }
 
+    // Q23: a channel is decided once, at first sight. One with 2 uploads takes its slot, and later runs never
+    // look at it again, so no re-check can see how its videos are doing.
     [Fact]
-    public async Task Evaluator_DeferredRechecks_DoNotCountAsFailedAttempts()
+    public async Task Evaluator_FewUploads_EnrolledOnce_NeverEvaluatedAgain()
     {
-        _h.Configure(new FormatPredictorEnrolmentOptions { MaxEvaluationAttempts = 2 });
         var world = SyntheticWorld.FromChannels([Channel("a", uploads: 2, firstUploadDaysAgo: 10)]);
         _h.SeedCandidates(world);
 
-        for (var pass = 0; pass < 5; pass++)
+        for (var pass = 0; pass < 3; pass++)
         {
             await _h.RunAsync(_h.Fixture(world));
             _h.Clock.Advance(TimeSpan.FromDays(7));
         }
 
         var row = _h.Row("FIXTURE_UCa");
-        Assert.Equal((CohortStatus.Deferred, 5), (row.Status, row.EvaluationCount));
-        Assert.All(_h.Decisions("FIXTURE_UCa"), d => Assert.Equal(EnrolmentOutcome.Deferred, d.Outcome));
-        Assert.Equal(5, _h.Decisions("FIXTURE_UCa").Count);
+        Assert.Equal((CohortStatus.Enrolled, 1, Start), (row.Status, row.EvaluationCount, row.EnrolledAt));
+        Assert.Equal(EnrolmentOutcome.Enrolled, Assert.Single(_h.Decisions("FIXTURE_UCa")).Outcome);
+        Assert.Equal(2, row.UploadsSeenAtEnrolment);
+        Assert.Equal(1.0, row.UploadsPerWeekAtEnrolment);
+    }
+
+    // The history is read just after the decision time, so an upload published in between is a window video:
+    // counting it in UploadsSeenAtEnrolment too would count it twice.
+    [Fact]
+    public async Task Evaluator_UploadAtOrAfterDecisionTime_NotCountedAsHistory()
+    {
+        _h.Seed(Candidate("FIXTURE_UCa"));
+        var scripted = new ScriptedPublicChannelDataSource
+        {
+            OnGetChannels = ids => Task.FromResult(Result<IReadOnlyList<ChannelFacts>>.Success([.. ids.Select(id => Facts(id, 3))])),
+            OnGetUploads = (_, _) => Task.FromResult(Result<UploadsPage>.Success(new UploadsPage(
+                [new("FIXTURE_v1", Start.AddDays(-21)), new("FIXTURE_v2", Start), new("FIXTURE_v3", Start.AddMinutes(1))], null))),
+        };
+
+        await _h.RunAsync(scripted);
+
+        var row = _h.Row("FIXTURE_UCa");
+        Assert.Equal(CohortStatus.Enrolled, row.Status);
+        Assert.Equal(1, row.UploadsSeenAtEnrolment);
+        Assert.Equal(21, row.AgeAtEnrolmentDays);
     }
 
     [Fact]
@@ -233,25 +256,19 @@ public class EnrolmentEvaluatorTests
     }
 
     [Fact]
-    public async Task Evaluator_ChannelDisappears_Vanished_StaysInCounts()
+    public async Task Evaluator_ChannelGoneAtFirstSight_Vanished_NeverAskedAgain()
     {
-        var world = SyntheticWorld.FromChannels([Channel("a", uploads: 2, firstUploadDaysAgo: 10, vanishedAt: Start.AddDays(3))]);
+        var world = SyntheticWorld.FromChannels([Channel("a", uploads: 2, firstUploadDaysAgo: 10, vanishedAt: Start.AddDays(-1))]);
         _h.SeedCandidates(world);
-        await _h.RunAsync(_h.Fixture(world));
-        var afterFirst = _h.Row("FIXTURE_UCa");
-        Assert.Equal(CohortStatus.Deferred, afterFirst.Status);
-
-        _h.Clock.Advance(TimeSpan.FromDays(7));
         await _h.RunAsync(_h.Fixture(world));
 
         var row = _h.Row("FIXTURE_UCa");
-        Assert.Equal(CohortStatus.Vanished, row.Status);
-        Assert.Equal(afterFirst.LastConfirmedAt, row.LastConfirmedAt);
-        var decisions = _h.Decisions("FIXTURE_UCa");
-        Assert.Equal([EnrolmentOutcome.Deferred, EnrolmentOutcome.Vanished], decisions.Select(d => d.Outcome));
-        Assert.Equal(EnrolmentRules.AllNotEvaluated(), decisions[1].Reasons);
-        Assert.Equal(Start, Assert.Single(_h.All<CohortChannelMetadata>()).RefreshedAt);
-        Assert.Single(_h.All<CohortChannelSnapshot>());
+        Assert.Equal((CohortStatus.Vanished, null), (row.Status, row.LastConfirmedAt));
+        var decision = Assert.Single(_h.Decisions("FIXTURE_UCa"));
+        Assert.Equal(EnrolmentOutcome.Vanished, decision.Outcome);
+        Assert.Equal(EnrolmentRules.AllNotEvaluated(), decision.Reasons);
+        Assert.Empty(_h.All<CohortChannelMetadata>());
+        Assert.Empty(_h.All<CohortChannelSnapshot>());
 
         _h.Clock.Advance(TimeSpan.FromDays(7));
         var recording = new RecordingPublicChannelDataSource(_h.Fixture(world));
@@ -276,24 +293,22 @@ public class EnrolmentEvaluatorTests
         Assert.Empty(_h.All<EnrolmentDecision>());
     }
 
+    // One snapshot per channel per quota day, and the first capture of the day stands.
     [Fact]
-    public async Task Evaluator_SecondEvaluationSameQuotaDay_NoDuplicateSnapshot()
+    public async Task Evaluator_SnapshotAlreadyTakenToday_NoDuplicate()
     {
         var world = SyntheticWorld.FromChannels([Channel("a", uploads: 2, firstUploadDaysAgo: 10)]);
-        _h.SeedCandidates(world);
-        await _h.RunAsync(_h.Fixture(world));
-        _h.Clock.Advance(TimeSpan.FromHours(1));
-        await using (var db = _h.Factory.CreateDbContext())
+        var candidate = Candidate("FIXTURE_UCa");
+        _h.Seed(candidate, new CohortChannelSnapshot
         {
-            (await db.CohortChannels.SingleAsync()).NextEvaluationAt = _h.Clock.GetUtcNow();
-            await db.SaveChangesAsync();
-        }
+            CohortChannelId = candidate.Id, CapturedOn = QuotaDay.For(Start), Subscribers = 7, VideoCount = 1,
+            CapturedAt = Start.AddMinutes(-30), Source = DataSource.Fixture,
+        });
 
         await _h.RunAsync(_h.Fixture(world));
 
-        Assert.Equal(2, _h.Decisions("FIXTURE_UCa").Count);
-        Assert.Single(_h.All<CohortChannelSnapshot>());
-        Assert.Equal(Start.AddHours(1), Assert.Single(_h.All<CohortChannelMetadata>()).RefreshedAt);
+        Assert.Equal(CohortStatus.Enrolled, _h.Row("FIXTURE_UCa").Status);
+        Assert.Equal(7, Assert.Single(_h.All<CohortChannelSnapshot>()).Subscribers);
     }
 
     [Fact]

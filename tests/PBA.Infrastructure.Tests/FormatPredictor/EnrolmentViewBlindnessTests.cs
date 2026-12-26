@@ -11,30 +11,33 @@ namespace PBA.Infrastructure.Tests.FormatPredictor;
 
 // The slice 2 headline guarantee. The owner's earlier analysis failed because it looked at winners first,
 // so who joins the sample must not depend on views at all. Two worlds that differ only in view counts must
-// produce the same sample, the same decisions and the same calls in the same order.
+// produce the same sample, the same decisions and the same calls in the same order. Since owner decision
+// Q23 each channel is decided once, at first sight, so the runs are one pass per batch of new candidates.
 public class EnrolmentViewBlindnessTests(ITestOutputHelper output)
 {
     private const int WorldSeed = 20260715;
     private const int ViewSeed = 977;
-    private const int Passes = 4;
+    private const int Batches = 4;
     private const int StratumTarget = 8;
     private static readonly string[] Queries = ["alpha", "beta", "gamma"];
+    private static readonly Guid TwinStratum = new(9, 0, 0, new byte[8]);
 
     [Fact]
     public async Task Enrolment_TwoWorldsDifferingOnlyInViews_ProduceIdenticalDecisions()
     {
         output.WriteLine($"world seed {WorldSeed}, view seed {ViewSeed}");
-        // Ranges narrowed so that, within four weekly passes, some slow channels age out of a 30-day window.
-        var worldA = SyntheticWorld.Generate(new SyntheticWorldSpec
+        // Narrow ranges so that some channels are already past a 30-day window when first seen.
+        var generated = SyntheticWorld.Generate(new SyntheticWorldSpec
         {
             Seed = WorldSeed, Anchor = Start, Queries = Queries,
             AccountAgeDays = (10, 60), MaxFirstUploadDelayDays = 20, UploadCount = (0, 4),
         });
-        var worldB = worldA.WithScaledViews(ViewSeed, zeroFraction: 0.2);
+        var worldA = WithTwins(generated, firstTwinViews: 0, secondTwinViews: 1_000_000);
+        var worldB = WithTwins(generated.WithScaledViews(ViewSeed, zeroFraction: 0.2), firstTwinViews: 1_000_000, secondTwinViews: 0);
         Assert.NotEqual(TotalViews(worldA), TotalViews(worldB));
 
-        var a = await RunWorldAsync(worldA);
-        var b = await RunWorldAsync(worldB);
+        var a = await RunWorldAsync(worldA, generated.Channels.Count);
+        var b = await RunWorldAsync(worldB, generated.Channels.Count);
 
         foreach (var label in a.Labels.GroupBy(l => l).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
@@ -42,41 +45,68 @@ public class EnrolmentViewBlindnessTests(ITestOutputHelper output)
         }
 
         AssertNotVacuous(a);
+        // The twins sit on the twin stratum's last slot: the one found first takes it in both worlds, though
+        // their views are swapped, so a views-driven order would hand the slot to the other twin.
+        Assert.All(new[] { a, b }, run =>
+        {
+            Assert.Equal(CohortStatus.Enrolled, run.Outcomes["FIXTURE_UCtwin1"]);
+            Assert.Equal(CohortStatus.Rejected, run.Outcomes["FIXTURE_UCtwin2"]);
+        });
         Assert.Equal(a.Outcomes, b.Outcomes);
         Assert.Equal(a.DecisionSequences, b.DecisionSequences);
         Assert.Equal(a.EnrolmentDetails, b.EnrolmentDetails);
         Assert.Equal(a.CallLog, b.CallLog);
     }
 
-    private static async Task<WorldRun> RunWorldAsync(SyntheticWorld world)
+    // The generated channels arrive in Batches batches, one day apart, and each batch gets one pass. The
+    // twin stratum's 7 fillers and 2 twins arrive with the first batch, twin1 found an hour before twin2.
+    private static async Task<WorldRun> RunWorldAsync(SyntheticWorld world, int generatedCount)
     {
         var h = new EnrolmentTestHarness();
         h.Configure(new FormatPredictorEnrolmentOptions { StratumTarget = StratumTarget, MaxAgeDays = 30 });
-        h.Seed([.. world.Channels.Select((c, i) => Candidate(c.ChannelId, StratumFor(i), Start.AddHours(-(i % 13))))]);
         var recording = new RecordingPublicChannelDataSource(h.Fixture(world));
-
-        for (var pass = 0; pass < Passes; pass++)
+        for (var batch = 0; batch < Batches; batch++)
         {
+            var now = h.Clock.GetUtcNow();
+            h.Seed([.. world.Channels.Select((c, i) => (c, i))
+                .Where(x => x.i < generatedCount && x.i % Batches == batch)
+                .Select(x => Candidate(x.c.ChannelId, StratumFor(x.i), now.AddHours(-(x.i % 13))))]);
+            if (batch == 0)
+            {
+                h.Seed([.. world.Channels.Skip(generatedCount).Select((c, i) =>
+                    Candidate(c.ChannelId, TwinStratum, now.AddHours(-20 + i)))]);
+            }
+
             await h.RunAsync(recording);
-            h.Clock.Advance(TimeSpan.FromDays(h.Options.CurrentValue.Enrolment.DeferredRecheckDays));
+            h.Clock.Advance(TimeSpan.FromDays(1));
         }
 
         return WorldRun.From(h, recording);
     }
 
+    private static SyntheticWorld WithTwins(SyntheticWorld world, long firstTwinViews, long secondTwinViews) =>
+        SyntheticWorld.FromChannels(
+        [
+            .. world.Channels,
+            .. Enumerable.Range(0, StratumTarget - 1).Select(i => Channel($"filler{i}", uploads: 2, firstUploadDaysAgo: 10)),
+            WithViews(Channel("twin1", uploads: 2, firstUploadDaysAgo: 10), firstTwinViews),
+            WithViews(Channel("twin2", uploads: 2, firstUploadDaysAgo: 10), secondTwinViews),
+        ], world.Seed);
+
+    private static SyntheticChannel WithViews(SyntheticChannel channel, long views) =>
+        channel with { Uploads = [.. channel.Uploads.Select(v => v with { Views = views })] };
+
     private static void AssertNotVacuous(WorldRun run)
     {
         Assert.All(new[] { CohortStatus.Enrolled, CohortStatus.Rejected, CohortStatus.Vanished }, status =>
             Assert.Contains(run.Outcomes, o => o.Value == status));
-        Assert.Contains(run.DecisionSequences, d => d.Value.Any(x => x.Outcome == EnrolmentOutcome.Deferred));
         Assert.All(
-            new[] { EnrolmentRejectionLabel.StratumFull, EnrolmentRejectionLabel.AgeUndeterminable, EnrolmentRejectionLabel.NeverReachedMinimumUploads },
+            new[] { EnrolmentRejectionLabel.StratumFull, EnrolmentRejectionLabel.TooOld, EnrolmentRejectionLabel.AgeUndeterminable },
             label => Assert.Contains(label, run.Labels));
+        Assert.All(run.DecisionSequences, d => Assert.Single(d.Value));
     }
 
-    // Strata are deliberately uneven: a small one that never fills, so its deferred channels are re-checked
-    // until they age out (NeverReachedMinimumUploads), and two large ones that fill (StratumFull). A full
-    // stratum rejects re-checks on capacity first, so with even strata the age-out case never shows.
+    // Uneven strata: a small one that never fills and two large ones that do (StratumFull).
     private static Guid StratumFor(int index) =>
         new(index % 10 == 0 ? 1 : 2 + index % 2, 0, 0, new byte[8]);
 

@@ -43,6 +43,7 @@ public class FormatPredictorCollectorServiceTests
             services.AddScoped(typeof(ICollectorStep), step);
         }
 
+        services.AddScoped<EnrolmentHistoryReader>();
         services.AddSingleton(_calls);
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
     }

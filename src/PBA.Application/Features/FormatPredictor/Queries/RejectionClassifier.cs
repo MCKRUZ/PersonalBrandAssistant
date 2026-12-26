@@ -8,7 +8,7 @@ public static class RejectionClassifier
     /// <summary>
     /// Bucket for a Rejected channel, from its latest decision. A missing or non-Rejected latest decision is
     /// Unclassified. Otherwise the label comes from EnrolmentRejectionLabel, the one place that names rejections,
-    /// so the report can never disagree with enrolment (an age-out fails Age and MinimumUploads together).
+    /// so the report can never disagree with enrolment.
     /// </summary>
     public static RejectionBucket Classify(EnrolmentDecision? latest)
     {
@@ -21,7 +21,6 @@ public static class RejectionClassifier
             EnrolmentRejectionLabel.AgeUndeterminable => RejectionBucket.AgeUndeterminable,
             EnrolmentRejectionLabel.StratumFull => RejectionBucket.StratumFull,
             EnrolmentRejectionLabel.TooOld => RejectionBucket.TooOld,
-            EnrolmentRejectionLabel.NeverReachedMinimumUploads => RejectionBucket.NeverReachedMinimumUploads,
             EnrolmentRejectionLabel.EvaluationError => RejectionBucket.EvaluationError,
             _ => throw new InvalidOperationException($"Unknown rejection label '{label}'."),
         };

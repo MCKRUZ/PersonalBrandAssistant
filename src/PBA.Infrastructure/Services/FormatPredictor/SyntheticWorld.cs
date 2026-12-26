@@ -18,9 +18,10 @@ public sealed class SyntheticWorld
     private readonly IReadOnlyDictionary<string, SyntheticChannel> _byPlaylistId;
     private readonly IReadOnlyDictionary<string, (SyntheticChannel Channel, SyntheticVideo Video)> _byVideoId;
 
-    private SyntheticWorld(IReadOnlyList<SyntheticChannel> channels, int seed)
+    private SyntheticWorld(IReadOnlyList<SyntheticChannel> channels, int seed, IReadOnlyList<PlantedChannel>? planted = null)
     {
         Seed = seed;
+        Planted = planted ?? [];
         Channels = channels;
         _byChannelId = channels.ToDictionary(c => c.ChannelId, StringComparer.Ordinal);
         _byPlaylistId = channels.ToDictionary(c => c.UploadsPlaylistId, StringComparer.Ordinal);
@@ -34,12 +35,24 @@ public sealed class SyntheticWorld
     /// <summary>In a stable order: generation order, or the order given to <see cref="FromChannels"/>.</summary>
     public IReadOnlyList<SyntheticChannel> Channels { get; }
 
+    /// <summary>The planted truth, one per channel in channel order; empty unless the spec planted results.</summary>
+    public IReadOnlyList<PlantedChannel> Planted { get; }
+
+    /// <summary>Window videos of channels planted missing: a fixture source withholds their stats.</summary>
+    public IReadOnlySet<string> PlantedMissingVideoIds() =>
+        Planted.Where(p => p.Missing).SelectMany(p => p.WindowVideoIds).ToHashSet(StringComparer.Ordinal);
+
     public static SyntheticWorld Generate(SyntheticWorldSpec spec)
     {
         ArgumentNullException.ThrowIfNull(spec);
         if (spec.Queries.Count == 0)
         {
             throw new ArgumentException("A synthetic world needs at least one query.", nameof(spec));
+        }
+
+        if (spec.Planted is not null)
+        {
+            return GeneratePlanted(spec);
         }
 
         // Views draw from their own stream, so changing them never shifts any other trait.
@@ -52,6 +65,24 @@ public sealed class SyntheticWorld
             .Select(i => SyntheticChannelGenerator.Generate(spec, i, traits, views, extras))
             .ToList();
         return FromChannels(channels, spec.Seed);
+    }
+
+    private static SyntheticWorld GeneratePlanted(SyntheticWorldSpec spec)
+    {
+        if (spec.ExtraQueryProbability != 0 || spec.Planted!.SuccessRates.Count != spec.Queries.Count)
+        {
+            throw new ArgumentException("A planted world needs one rate per query and no extra queries.", nameof(spec));
+        }
+
+        var traits = new Random(spec.Seed);
+        var views = new Random(unchecked(spec.Seed * 31 + 7));
+        var extras = new Random(unchecked(spec.Seed * 53 + 19));
+        var planted = new Random(unchecked(spec.Seed * 71 + 29));
+        var drawn = Enumerable.Range(0, spec.ChannelCount)
+            .Select(i => PlantedChannelGenerator.Generate(spec, i, traits, views, extras, planted))
+            .ToList();
+        var world = FromChannels(drawn.Select(d => d.Channel), spec.Seed);
+        return new SyntheticWorld(world.Channels, spec.Seed, [.. drawn.Select(d => d.Truth)]);
     }
 
     /// <summary>Builds a world from hand-made channels. Every ID must carry the prefix and be unique.</summary>
@@ -92,7 +123,7 @@ public sealed class SyntheticWorld
             channels.Add(channel with { Uploads = Array.AsReadOnly(uploads) });
         }
 
-        return new SyntheticWorld(new ReadOnlyCollection<SyntheticChannel>(channels), Seed);
+        return new SyntheticWorld(new ReadOnlyCollection<SyntheticChannel>(channels), Seed, Planted);
     }
 
     public SyntheticChannel? FindChannel(string channelId) => _byChannelId.GetValueOrDefault(channelId);

@@ -7,19 +7,20 @@ using static PBA.Domain.Enums.RuleResult;
 namespace PBA.Application.Tests.FormatPredictor;
 
 // These rules decide who joins the sample. They must match what the owner agreed exactly, record a result
-// for every rule on every decision, and be unable to see view counts at all.
+// for every rule on every decision, and be unable to see view counts at all. Since owner decision Q23 a
+// channel is decided once, at first sight: posting is observed after enrolment, never required for it.
 public class EnrolmentRulesTests
 {
     private static readonly DateTimeOffset Now = new(2026, 7, 15, 12, 0, 0, TimeSpan.Zero);
-    private static readonly EnrolmentThresholds Defaults = new(25000, 120, 3, 10, 50, 365);
+    private static readonly EnrolmentThresholds Defaults = new(25000, 120, 10, 50, 365);
 
     private static EnrolmentFacts Facts(
         long? subscribers = 100, long videoCount = 5, int? firstUploadDaysAgo = null, long? uploads = null,
-        bool complete = true, bool firstEvaluation = true, int stratumEnrolled = 0, int accountDaysAgo = 60,
+        bool complete = true, int stratumEnrolled = 0, int accountDaysAgo = 60,
         int firstFoundDaysAgo = 1, DateTimeOffset? firstUploadAt = null) => new(
         Now.AddDays(-accountDaysAgo), subscribers, videoCount,
         firstUploadAt ?? (firstUploadDaysAgo is { } d ? Now.AddDays(-d) : null), uploads, complete,
-        firstEvaluation, stratumEnrolled, Now.AddDays(-firstFoundDaysAgo));
+        stratumEnrolled, Now.AddDays(-firstFoundDaysAgo));
 
     private static EnrolmentVerdict Evaluate(EnrolmentFacts facts) => EnrolmentRules.Evaluate(facts, Defaults, Now);
 
@@ -29,9 +30,9 @@ public class EnrolmentRulesTests
     public static TheoryData<string, EnrolmentFacts, RuleResult[]> CheapFailures => new()
     {
         { "hidden", Facts(subscribers: null), [Failed, NotEvaluated, NotEvaluated, NotEvaluated, NotEvaluated, NotEvaluated] },
-        { "over cap", Facts(subscribers: 25000), [Passed, Failed, NotEvaluated, NotEvaluated, NotEvaluated, NotEvaluated] },
-        { "too many videos", Facts(videoCount: 501), [Passed, Passed, Failed, NotEvaluated, NotEvaluated, NotEvaluated] },
-        { "stratum full", Facts(stratumEnrolled: 50), [Passed, Passed, Passed, Failed, NotEvaluated, NotEvaluated] },
+        { "over cap", Facts(subscribers: 25000), [Passed, Failed, NotEvaluated, NotEvaluated, NotEvaluated] },
+        { "too many videos", Facts(videoCount: 501), [Passed, Passed, Failed, NotEvaluated, NotEvaluated] },
+        { "stratum full", Facts(stratumEnrolled: 50), [Passed, Passed, Passed, Failed, NotEvaluated] },
     };
 
     [Theory]
@@ -57,62 +58,66 @@ public class EnrolmentRulesTests
     }
 
     [Fact]
-    public void Evaluate_AllPass_Enrolled_AgeRecorded()
+    public void Evaluate_AllPass_Enrolled_AgeAndPostingRecorded()
     {
-        var verdict = Evaluate(Facts(firstUploadDaysAgo: 30, uploads: 5));
+        var verdict = Evaluate(Facts(firstUploadDaysAgo: 63, uploads: 9));
 
         Assert.Equal(EnrolmentOutcome.Enrolled, verdict.Outcome);
-        Assert.Equal(30, verdict.AgeDays);
-        AssertReasons(verdict, Passed, Passed, Passed, Passed, Passed, Passed);
+        Assert.Equal(63, verdict.AgeDays);
+        Assert.Equal(9, verdict.UploadsSeen);
+        Assert.Equal(1.0, verdict.UploadsPerWeek);
+        AssertReasons(verdict, Passed, Passed, Passed, Passed, Passed);
     }
 
-    [Fact]
-    public void Evaluate_TwoUploads_Deferred()
+    // Q23: with the 3-upload entry rule gone, a channel with 1 or 2 uploads takes its slot like any other.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Evaluate_FewUploads_EnrolledAtFirstSight(long uploads)
     {
-        var verdict = Evaluate(Facts(firstUploadDaysAgo: 10, uploads: 2));
+        var verdict = Evaluate(Facts(firstUploadDaysAgo: 10, uploads: uploads));
 
-        Assert.Equal(EnrolmentOutcome.Deferred, verdict.Outcome);
-        AssertReasons(verdict, Passed, Passed, Passed, Passed, Passed, Failed);
+        Assert.Equal(EnrolmentOutcome.Enrolled, verdict.Outcome);
+        Assert.Equal(uploads, verdict.UploadsSeen);
+        AssertReasons(verdict, Passed, Passed, Passed, Passed, Passed);
     }
 
-    [Fact]
-    public void Evaluate_Deferred_Past120Days_NeverReachedMinimumUploads()
+    // A brand-new channel's pace is spread over at least 2 weeks, so 4 uploads in a week reads as 2 a week.
+    [Theory]
+    [InlineData(7, 4, 2.0)]
+    [InlineData(14, 4, 2.0)]
+    [InlineData(28, 4, 1.0)]
+    public void Evaluate_Pace_UsesTwoWeekMinimum(int firstUploadDaysAgo, long uploads, double perWeek)
     {
-        var verdict = Evaluate(Facts(firstUploadDaysAgo: 120, uploads: 2, firstEvaluation: false));
-
-        Assert.Equal(EnrolmentOutcome.Rejected, verdict.Outcome);
-        AssertReasons(verdict, Passed, NotEvaluated, Passed, Passed, Failed, Failed);
-        Assert.Equal(EnrolmentRejectionLabel.NeverReachedMinimumUploads, EnrolmentRejectionLabel.Of(verdict.Outcome!.Value, verdict.Reasons));
+        Assert.Equal(perWeek, Evaluate(Facts(firstUploadDaysAgo: firstUploadDaysAgo, uploads: uploads)).UploadsPerWeek!.Value, 10);
     }
 
     [Fact]
-    public void Evaluate_FirstSightPast120DaysWithTwoUploads_TooOldNotNeverReached()
+    public void Evaluate_NotEnrolled_NoPostingFigures()
+    {
+        var rejected = Evaluate(Facts(firstUploadDaysAgo: 200, uploads: 2));
+
+        Assert.Null(rejected.UploadsSeen);
+        Assert.Null(rejected.UploadsPerWeek);
+    }
+
+    [Fact]
+    public void Evaluate_Past120Days_TooOld()
     {
         var verdict = Evaluate(Facts(firstUploadDaysAgo: 200, uploads: 2));
 
         Assert.Equal(EnrolmentOutcome.Rejected, verdict.Outcome);
-        AssertReasons(verdict, Passed, Passed, Passed, Passed, Failed, NotEvaluated);
+        AssertReasons(verdict, Passed, Passed, Passed, Passed, Failed);
         Assert.Equal(EnrolmentRejectionLabel.TooOld, EnrolmentRejectionLabel.Of(verdict.Outcome!.Value, verdict.Reasons));
     }
 
     [Fact]
-    public void Evaluate_DeferredChannelGrewPast25000_NotRejectedForSize()
+    public void Evaluate_HiddenSubscribers_Rejected()
     {
-        var verdict = Evaluate(Facts(subscribers: 80000, firstUploadDaysAgo: 30, uploads: 4, firstEvaluation: false));
-
-        Assert.Equal(EnrolmentOutcome.Enrolled, verdict.Outcome);
-        AssertReasons(verdict, Passed, NotEvaluated, Passed, Passed, Passed, Passed);
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void Evaluate_HiddenSubscribers_Rejected(bool firstEvaluation)
-    {
-        var verdict = Evaluate(Facts(subscribers: null, firstEvaluation: firstEvaluation));
+        var verdict = Evaluate(Facts(subscribers: null));
 
         Assert.Equal(EnrolmentOutcome.Rejected, verdict.Outcome);
-        AssertReasons(verdict, Failed, NotEvaluated, NotEvaluated, NotEvaluated, NotEvaluated, NotEvaluated);
+        AssertReasons(verdict, Failed, NotEvaluated, NotEvaluated, NotEvaluated, NotEvaluated);
     }
 
     [Fact]
@@ -139,7 +144,7 @@ public class EnrolmentRulesTests
         var provisional = Evaluate(Facts(accountDaysAgo: 10));
         Assert.True(provisional.NeedsUploadHistory);
         Assert.Null(provisional.Outcome);
-        AssertReasons(provisional, Passed, Passed, Passed, Passed, NotEvaluated, NotEvaluated);
+        AssertReasons(provisional, Passed, Passed, Passed, Passed, NotEvaluated);
 
         var final = Evaluate(Facts(accountDaysAgo: 10, firstUploadDaysAgo: 8, uploads: 3));
         Assert.Equal(EnrolmentOutcome.Enrolled, final.Outcome);
@@ -163,16 +168,19 @@ public class EnrolmentRulesTests
         var verdict = Evaluate(Facts(firstUploadDaysAgo: 30, uploads: 500, complete: false));
 
         Assert.Equal(EnrolmentOutcome.Rejected, verdict.Outcome);
-        AssertReasons(verdict, Passed, Passed, Failed, NotEvaluated, NotEvaluated, NotEvaluated);
+        AssertReasons(verdict, Passed, Passed, Failed, NotEvaluated, NotEvaluated);
     }
 
     [Fact]
-    public void Evaluate_NoPublicUploads_AgeFromFirstFound()
+    public void Evaluate_NoPublicUploads_EnrolledWithAgeFromFirstFound()
     {
-        Assert.Equal(EnrolmentOutcome.Deferred, Evaluate(Facts(uploads: 0, firstFoundDaysAgo: 10)).Outcome);
+        var young = Evaluate(Facts(uploads: 0, firstFoundDaysAgo: 10));
+        Assert.Equal(EnrolmentOutcome.Enrolled, young.Outcome);
+        Assert.Equal(10, young.AgeDays);
+        Assert.Equal(0, young.UploadsSeen);
+        Assert.Equal(0.0, young.UploadsPerWeek);
 
-        var stale = Evaluate(Facts(uploads: 0, firstFoundDaysAgo: 120, firstEvaluation: false));
-        Assert.Equal(EnrolmentRejectionLabel.NeverReachedMinimumUploads, EnrolmentRejectionLabel.Of(stale.Outcome!.Value, stale.Reasons));
+        Assert.Equal(EnrolmentOutcome.Rejected, Evaluate(Facts(uploads: 0, firstFoundDaysAgo: 120)).Outcome);
     }
 
     [Fact]
@@ -182,8 +190,7 @@ public class EnrolmentRulesTests
         [
             Facts(subscribers: null), Facts(subscribers: 25000), Facts(videoCount: 501), Facts(stratumEnrolled: 50),
             Facts(), Facts(firstUploadDaysAgo: 30, uploads: 5), Facts(firstUploadDaysAgo: 10, uploads: 2),
-            Facts(firstUploadDaysAgo: 200, uploads: 2), Facts(firstUploadDaysAgo: 120, uploads: 2, firstEvaluation: false),
-            Facts(uploads: 9, complete: false), Facts(uploads: 0),
+            Facts(firstUploadDaysAgo: 200, uploads: 2), Facts(uploads: 9, complete: false), Facts(uploads: 0),
         ];
 
         Assert.All(samples.Select(Evaluate).Select(v => v.Reasons).Append(EnrolmentRules.AllNotEvaluated()),
@@ -199,27 +206,24 @@ public class EnrolmentRulesTests
         Assert.DoesNotContain(properties, p => p.Name.Contains("view", StringComparison.OrdinalIgnoreCase));
         Assert.All(properties, p => Assert.Contains(p.PropertyType, allowed));
         Assert.Equal(
-            ["AccountCreatedAt", "FirstFoundAt", "FirstUploadAt", "IsFirstEvaluation", "PublicUploadsSeen",
+            ["AccountCreatedAt", "FirstFoundAt", "FirstUploadAt", "PublicUploadsSeen",
              "StratumEnrolledCount", "Subscribers", "UploadHistoryComplete", "VideoCount"],
             properties.Select(p => p.Name).Order(StringComparer.Ordinal));
     }
 
     public static TheoryData<EnrolmentOutcome, RuleResult[], string?> LabelShapes => new()
     {
-        { EnrolmentOutcome.Rejected, [Failed, NotEvaluated, NotEvaluated, NotEvaluated, NotEvaluated, NotEvaluated], EnrolmentRejectionLabel.SubscribersHidden },
-        { EnrolmentOutcome.Rejected, [Passed, Failed, NotEvaluated, NotEvaluated, NotEvaluated, NotEvaluated], EnrolmentRejectionLabel.OverSubscriberCap },
-        { EnrolmentOutcome.Rejected, [Passed, Passed, Failed, NotEvaluated, NotEvaluated, NotEvaluated], EnrolmentRejectionLabel.AgeUndeterminable },
-        { EnrolmentOutcome.Rejected, [Passed, Passed, Passed, Failed, NotEvaluated, NotEvaluated], EnrolmentRejectionLabel.StratumFull },
-        { EnrolmentOutcome.Rejected, [Passed, NotEvaluated, Passed, Passed, Failed, Failed], EnrolmentRejectionLabel.NeverReachedMinimumUploads },
-        { EnrolmentOutcome.Rejected, [Passed, Passed, Passed, Passed, Failed, NotEvaluated], EnrolmentRejectionLabel.TooOld },
-        { EnrolmentOutcome.Rejected, [Passed, NotEvaluated, Passed, Passed, Failed, Passed], EnrolmentRejectionLabel.TooOld },
-        { EnrolmentOutcome.Rejected, [NotEvaluated, NotEvaluated, NotEvaluated, NotEvaluated, NotEvaluated, NotEvaluated], EnrolmentRejectionLabel.EvaluationError },
+        { EnrolmentOutcome.Rejected, [Failed, NotEvaluated, NotEvaluated, NotEvaluated, NotEvaluated], EnrolmentRejectionLabel.SubscribersHidden },
+        { EnrolmentOutcome.Rejected, [Passed, Failed, NotEvaluated, NotEvaluated, NotEvaluated], EnrolmentRejectionLabel.OverSubscriberCap },
+        { EnrolmentOutcome.Rejected, [Passed, Passed, Failed, NotEvaluated, NotEvaluated], EnrolmentRejectionLabel.AgeUndeterminable },
+        { EnrolmentOutcome.Rejected, [Passed, Passed, Passed, Failed, NotEvaluated], EnrolmentRejectionLabel.StratumFull },
+        { EnrolmentOutcome.Rejected, [Passed, Passed, Passed, Passed, Failed], EnrolmentRejectionLabel.TooOld },
+        { EnrolmentOutcome.Rejected, [NotEvaluated, NotEvaluated, NotEvaluated, NotEvaluated, NotEvaluated], EnrolmentRejectionLabel.EvaluationError },
         // A rejection the rules cannot produce has no label, so the status report shows it as Unclassified
         // instead of hiding a data slip among real evaluation errors.
-        { EnrolmentOutcome.Rejected, [Passed, Passed, Passed, Passed, Passed, Failed], null },
-        { EnrolmentOutcome.Enrolled, [Passed, Passed, Passed, Passed, Passed, Passed], null },
-        { EnrolmentOutcome.Deferred, [Passed, Passed, Passed, Passed, Passed, Failed], null },
-        { EnrolmentOutcome.Vanished, [NotEvaluated, NotEvaluated, NotEvaluated, NotEvaluated, NotEvaluated, NotEvaluated], null },
+        { EnrolmentOutcome.Rejected, [Passed, Passed, Passed, Passed, Passed], null },
+        { EnrolmentOutcome.Enrolled, [Passed, Passed, Passed, Passed, Passed], null },
+        { EnrolmentOutcome.Vanished, [NotEvaluated, NotEvaluated, NotEvaluated, NotEvaluated, NotEvaluated], null },
     };
 
     [Theory]

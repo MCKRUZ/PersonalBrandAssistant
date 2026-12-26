@@ -61,7 +61,7 @@ internal sealed class EnrolmentTestHarness
     public async Task<EnrolmentRunResult> RunAsync(IPublicChannelDataSource source, ApplicationDbContext? context = null)
     {
         await using var db = context ?? Factory.CreateDbContext();
-        return await new EnrolmentEvaluator(db, source, Options, Clock, NullLogger<EnrolmentEvaluator>.Instance).RunAsync(default);
+        return await new EnrolmentEvaluator(db, source, Options, Clock, new EnrolmentHistoryReader(source), NullLogger<EnrolmentEvaluator>.Instance).RunAsync(default);
     }
 
     public List<T> All<T>() where T : class

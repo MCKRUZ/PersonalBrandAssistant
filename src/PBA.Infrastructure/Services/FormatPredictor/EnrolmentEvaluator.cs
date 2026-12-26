@@ -12,7 +12,7 @@ using PBA.Infrastructure.Data;
 namespace PBA.Infrastructure.Services.FormatPredictor;
 
 /// <summary>
-/// Enrols, defers or rejects due channels in first-found order. Each channel's writes are saved once, at the
+/// Enrols or rejects each candidate once, at first sight, in first-found order (owner decision Q23). Each channel's writes are saved once, at the
 /// end; a failing channel is cleared from the change tracker and recorded as a failed attempt, so it can't
 /// stall the run or corrupt other rows. Quota, rate and approval refusals end the run without counting an
 /// attempt. Nothing it touches carries a view count.
@@ -22,6 +22,7 @@ public sealed class EnrolmentEvaluator(
     IPublicChannelDataSource dataSource,
     IOptionsMonitor<FormatPredictorOptions> options,
     TimeProvider timeProvider,
+    EnrolmentHistoryReader historyReader,
     ILogger<EnrolmentEvaluator> logger) : ICollectorStep
 {
     public const int ChannelsPerCall = 50;
@@ -32,7 +33,7 @@ public sealed class EnrolmentEvaluator(
 
     public async Task<EnrolmentRunResult> RunAsync(CancellationToken ct)
     {
-        var run = new RunState(timeProvider.GetUtcNow(), options.CurrentValue.Enrolment, dataSource.Source);
+        var run = new EnrolmentRunState(timeProvider.GetUtcNow(), options.CurrentValue.Enrolment, dataSource.Source);
         // Was enrolled: a later vanish must not free the slot (selection by outcome).
         run.StratumCounts = await db.CohortChannels.AsNoTracking()
             .Where(c => c.EnrolledAt != null && c.Source == run.Source)
@@ -52,23 +53,21 @@ public sealed class EnrolmentEvaluator(
         }
 
         var result = run.Result(stop);
-        logger.LogInformation("Enrolment run: {Enrolled} enrolled, {Rejected} rejected, {Deferred} deferred, {Vanished} vanished, "
-            + "{Failed} failed attempts; stopped by {StopCode}", result.Enrolled, result.Rejected, result.Deferred,
-            result.Vanished, result.FailedAttempts, result.StopCode ?? "nothing");
+        logger.LogInformation("Enrolment run: {Enrolled} enrolled, {Rejected} rejected, {Vanished} vanished, "
+            + "{Failed} failed attempts; stopped by {StopCode}", result.Enrolled, result.Rejected, result.Vanished, result.FailedAttempts, result.StopCode ?? "nothing");
         return result;
     }
 
-    private async Task<IReadOnlyList<DueChannel>> LoadDueAsync(RunState run, CancellationToken ct)
+    private async Task<IReadOnlyList<DueChannel>> LoadDueAsync(EnrolmentRunState run, CancellationToken ct)
     {
         var due = await db.CohortChannels.AsNoTracking()
-            .Where(c => c.Source == run.Source && (c.Status == CohortStatus.Candidate
-                || (c.Status == CohortStatus.Deferred && c.NextEvaluationAt <= run.Now)))
+            .Where(c => c.Source == run.Source && c.Status == CohortStatus.Candidate)
             .Select(c => new DueChannel(c.Id, c.ChannelId, c.FirstFoundAt))
             .ToListAsync(ct);
         return [.. due.OrderBy(d => d.FirstFoundAt).ThenBy(d => d.ChannelId, StringComparer.Ordinal)];
     }
 
-    private async Task<string?> RunBatchAsync(RunState run, DueChannel[] batch, CancellationToken ct)
+    private async Task<string?> RunBatchAsync(EnrolmentRunState run, DueChannel[] batch, CancellationToken ct)
     {
         Result<IReadOnlyList<ChannelFacts>> result;
         try
@@ -84,7 +83,7 @@ public sealed class EnrolmentEvaluator(
         if (!result.IsSuccess)
         {
             var code = PublicChannelErrorCodes.CodeOf(result);
-            if (IsStop(code))
+            if (EnrolmentHistoryReader.IsStop(code))
             {
                 return code;
             }
@@ -114,15 +113,14 @@ public sealed class EnrolmentEvaluator(
         return null;
     }
 
-    private async Task<string?> EvaluateChannelAsync(RunState run, DueChannel due, ChannelFacts found, CancellationToken ct)
+    private async Task<string?> EvaluateChannelAsync(EnrolmentRunState run, DueChannel due, ChannelFacts found, CancellationToken ct)
     {
         try
         {
             var channel = await db.CohortChannels.SingleAsync(c => c.Id == due.Id, ct);
             channel.EvaluationCount++;
             var facts = new EnrolmentFacts(found.AccountCreatedAt, found.Subscribers, found.VideoCount, null, null, false,
-                channel.Status == CohortStatus.Candidate, run.StratumCounts.GetValueOrDefault(channel.StratumFormatId),
-                channel.FirstFoundAt);
+                run.StratumCounts.GetValueOrDefault(channel.StratumFormatId), channel.FirstFoundAt);
             await UpsertMetadataAsync(run, channel.Id, found, ct);
             await AddSnapshotAsync(run, channel.Id, found, ct);
             channel.LastConfirmedAt = run.Now;
@@ -130,7 +128,7 @@ public sealed class EnrolmentEvaluator(
             var verdict = EnrolmentRules.Evaluate(facts, run.Thresholds, run.Now);
             if (verdict.NeedsUploadHistory)
             {
-                var history = await ReadHistoryAsync(run, found.UploadsPlaylistId, ct);
+                var history = await historyReader.ReadAsync(found.UploadsPlaylistId, run.Settings.MaxUploadPages, run.Now, ct);
                 if (history.StopCode is not null)
                 {
                     db.ChangeTracker.Clear();
@@ -143,7 +141,7 @@ public sealed class EnrolmentEvaluator(
                 }, run.Thresholds, run.Now);
             }
 
-            var outcome = ApplyVerdict(run, channel, verdict);
+            var outcome = EnrolmentDecisions.Apply(db, run, channel, verdict);
             await db.SaveChangesAsync(ct);
             db.ChangeTracker.Clear();
             run.Count(outcome, channel.StratumFormatId);
@@ -159,7 +157,7 @@ public sealed class EnrolmentEvaluator(
     }
 
     // Every column comes from the same channels.list result, so RefreshedAt may be set.
-    private async Task UpsertMetadataAsync(RunState run, Guid channelId, ChannelFacts found, CancellationToken ct)
+    private async Task UpsertMetadataAsync(EnrolmentRunState run, Guid channelId, ChannelFacts found, CancellationToken ct)
     {
         var metadata = await db.CohortChannelMetadata.FindAsync([channelId], ct);
         if (metadata is null)
@@ -175,7 +173,7 @@ public sealed class EnrolmentEvaluator(
     }
 
     // One snapshot per channel per quota day: the first capture of the day stands.
-    private async Task AddSnapshotAsync(RunState run, Guid channelId, ChannelFacts found, CancellationToken ct)
+    private async Task AddSnapshotAsync(EnrolmentRunState run, Guid channelId, ChannelFacts found, CancellationToken ct)
     {
         var day = QuotaDay.For(run.Now);
         if (await db.CohortChannelSnapshots.AnyAsync(s => s.CohortChannelId == channelId && s.CapturedOn == day, ct))
@@ -190,70 +188,15 @@ public sealed class EnrolmentEvaluator(
         });
     }
 
-    private async Task<UploadHistory> ReadHistoryAsync(RunState run, string playlistId, CancellationToken ct)
-    {
-        string? token = null;
-        DateTimeOffset? first = null;
-        long count = 0;
-        var pages = 0;
-        do
-        {
-            var page = await dataSource.GetUploadsPageAsync(playlistId, token, ct);
-            if (!page.IsSuccess)
-            {
-                var code = PublicChannelErrorCodes.CodeOf(page);
-                return IsStop(code)
-                    ? new UploadHistory(null, 0, false, code)
-                    : throw new UploadHistoryUnavailableException(code);
-            }
-
-            foreach (var item in page.Value!.Items)
-            {
-                count++;
-                first = first is null || item.VideoPublishedAt < first ? item.VideoPublishedAt : first;
-            }
-
-            token = page.Value.NextPageToken;
-            pages++;
-        }
-        while (token is not null && pages < run.Settings.MaxUploadPages);
-
-        return new UploadHistory(first, count, token is null, null);
-    }
-
-    private EnrolmentOutcome ApplyVerdict(RunState run, CohortChannel channel, EnrolmentVerdict verdict)
-    {
-        var outcome = verdict.Outcome ?? throw new InvalidOperationException("A provisional verdict can't be persisted.");
-        db.EnrolmentDecisions.Add(Decision(run, channel.Id, outcome, verdict.Reasons));
-        channel.ReusedAccount = verdict.ReusedAccount;
-        channel.Status = outcome switch
-        {
-            EnrolmentOutcome.Enrolled => CohortStatus.Enrolled,
-            EnrolmentOutcome.Deferred => CohortStatus.Deferred,
-            _ => CohortStatus.Rejected,
-        };
-        channel.NextEvaluationAt = outcome == EnrolmentOutcome.Deferred
-            ? run.Now.AddDays(run.Settings.DeferredRecheckDays)
-            : null;
-        if (outcome == EnrolmentOutcome.Enrolled)
-        {
-            channel.EnrolledAt = run.Now;
-            channel.AgeAtEnrolmentDays = verdict.AgeDays;
-        }
-
-        return outcome;
-    }
-
     // channels.list is the only authority on vanishing. No metadata or snapshot, and LastConfirmedAt stays.
-    private async Task<string?> MarkVanishedAsync(RunState run, DueChannel due, CancellationToken ct)
+    private async Task<string?> MarkVanishedAsync(EnrolmentRunState run, DueChannel due, CancellationToken ct)
     {
         try
         {
             var channel = await db.CohortChannels.SingleAsync(c => c.Id == due.Id, ct);
             channel.EvaluationCount++;
             channel.Status = CohortStatus.Vanished;
-            channel.NextEvaluationAt = null;
-            db.EnrolmentDecisions.Add(Decision(run, channel.Id, EnrolmentOutcome.Vanished, EnrolmentRules.AllNotEvaluated()));
+            db.EnrolmentDecisions.Add(EnrolmentDecisions.Create(run, channel.Id, EnrolmentOutcome.Vanished, EnrolmentRules.AllNotEvaluated()));
             await db.SaveChangesAsync(ct);
             run.Count(EnrolmentOutcome.Vanished, channel.StratumFormatId);
         }
@@ -273,7 +216,7 @@ public sealed class EnrolmentEvaluator(
 
     // Failed attempts = attempts minus decisions, because every successful attempt writes exactly one decision.
     // A lost save here errs toward retrying, never toward a wrong rejection.
-    private async Task RecordFailedAttemptAsync(RunState run, DueChannel due, CancellationToken ct)
+    private async Task RecordFailedAttemptAsync(EnrolmentRunState run, DueChannel due, CancellationToken ct)
     {
         try
         {
@@ -284,8 +227,7 @@ public sealed class EnrolmentEvaluator(
             if (errored)
             {
                 channel.Status = CohortStatus.Rejected;
-                channel.NextEvaluationAt = null;
-                db.EnrolmentDecisions.Add(Decision(run, channel.Id, EnrolmentOutcome.Rejected, EnrolmentRules.AllNotEvaluated()));
+                    db.EnrolmentDecisions.Add(EnrolmentDecisions.Create(run, channel.Id, EnrolmentOutcome.Rejected, EnrolmentRules.AllNotEvaluated()));
             }
 
             await db.SaveChangesAsync(ct);
@@ -305,49 +247,5 @@ public sealed class EnrolmentEvaluator(
         }
     }
 
-    private static EnrolmentDecision Decision(RunState run, Guid channelId, EnrolmentOutcome outcome,
-        IReadOnlyList<EnrolmentReasonResult> reasons) => new()
-    {
-        CohortChannelId = channelId, DecidedAt = run.Now, Outcome = outcome, Reasons = reasons,
-        RulesVersion = run.Settings.RulesVersion, Source = run.Source,
-    };
-
-    // Stops are not attempts: a refusal says nothing about the channel in hand.
-    private static bool IsStop(string? code) => code is PublicChannelErrorCodes.QuotaRefused
-        or PublicChannelErrorCodes.QuotaExceeded or PublicChannelErrorCodes.RateLimited or PublicChannelErrorCodes.NotApproved;
-
     private sealed record DueChannel(Guid Id, string ChannelId, DateTimeOffset FirstFoundAt);
-
-    private sealed record UploadHistory(DateTimeOffset? FirstUploadAt, long Count, bool Complete, string? StopCode);
-
-    private sealed class UploadHistoryUnavailableException(string? code)
-        : Exception($"Upload history could not be read: {code ?? "unknown error"}");
-
-    /// <summary>Per-run state: one clock reading for every decision, the stratum counts, and the tallies.</summary>
-    private sealed class RunState(DateTimeOffset now, FormatPredictorEnrolmentOptions settings, DataSource source)
-    {
-        public DateTimeOffset Now { get; } = now;
-        public FormatPredictorEnrolmentOptions Settings { get; } = settings;
-        public DataSource Source { get; } = source;
-        public EnrolmentThresholds Thresholds { get; } = new(settings.SubscriberCapAtFirstSight, settings.MaxAgeDays,
-            settings.MinimumUploads, settings.MaxUploadPages, settings.StratumTarget, settings.ReusedAccountGapDays);
-        public Dictionary<Guid, int> StratumCounts { get; set; } = [];
-        public int FailedAttempts { get; set; }
-        private readonly Dictionary<EnrolmentOutcome, int> _counts = [];
-
-        // The stratum count grows only after an enrolment's save succeeds.
-        public void Count(EnrolmentOutcome outcome, Guid stratumId)
-        {
-            _counts[outcome] = _counts.GetValueOrDefault(outcome) + 1;
-            if (outcome == EnrolmentOutcome.Enrolled)
-            {
-                StratumCounts[stratumId] = StratumCounts.GetValueOrDefault(stratumId) + 1;
-            }
-        }
-
-        public EnrolmentRunResult Result(string? stopCode) => new(
-            _counts.GetValueOrDefault(EnrolmentOutcome.Enrolled), _counts.GetValueOrDefault(EnrolmentOutcome.Rejected),
-            _counts.GetValueOrDefault(EnrolmentOutcome.Deferred), _counts.GetValueOrDefault(EnrolmentOutcome.Vanished),
-            FailedAttempts, stopCode);
-    }
 }

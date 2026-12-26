@@ -119,8 +119,7 @@ public static class GetFormatPredictorStatus
                     .Select(c => RejectionClassifier.Classify(latest.GetValueOrDefault(c.Id)))
                     .ToList();
                 return new StratumCountsDto(f.Id, f.Key, f.Name, f.IsActive, target,
-                    Count(mine, CohortStatus.Candidate), Count(mine, CohortStatus.Deferred),
-                    mine.Count(r => r.EnrolledAt != null), mine.Count(r => r.Status == CohortStatus.Vanished && r.EnrolledAt == null),
+                    Count(mine, CohortStatus.Candidate), mine.Count(r => r.EnrolledAt != null), mine.Count(r => r.Status == CohortStatus.Vanished && r.EnrolledAt == null),
                     mine.Count(r => r.Status == CohortStatus.Vanished && r.EnrolledAt != null),
                     buckets.Count, ByRule(buckets));
             })];
@@ -134,7 +133,7 @@ public static class GetFormatPredictorStatus
             return new RejectedByRuleDto(
                 Of(RejectionBucket.OverSubscriberCap), Of(RejectionBucket.SubscribersHidden),
                 Of(RejectionBucket.AgeUndeterminable), Of(RejectionBucket.StratumFull), Of(RejectionBucket.TooOld),
-                Of(RejectionBucket.NeverReachedMinimumUploads), Of(RejectionBucket.EvaluationError),
+                Of(RejectionBucket.EvaluationError),
                 Of(RejectionBucket.Unclassified));
         }
 

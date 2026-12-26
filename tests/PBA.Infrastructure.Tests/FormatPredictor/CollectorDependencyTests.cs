@@ -41,7 +41,9 @@ public class CollectorDependencyTests
     {
         var takers = ProductionAssemblies.SelectMany(a => a.GetTypes()).Where(TakesDataSource).ToHashSet();
         HashSet<Type> expected =
-            [.. Wrappers, typeof(DiscoveryStep), typeof(TrackingStep), typeof(ExistenceSweepStep), typeof(EnrolmentEvaluator)];
+            [.. Wrappers, typeof(DiscoveryStep), typeof(TrackingStep), typeof(ExistenceSweepStep), typeof(EnrolmentEvaluator),
+                // Used only by EnrolmentEvaluator, inside the collector's scope.
+                typeof(EnrolmentHistoryReader)];
         Assert.Contains(typeof(DiscoveryStep), takers);
         Assert.Contains(typeof(TrackingStep), takers);
         Assert.Contains(typeof(ExistenceSweepStep), takers);
@@ -49,7 +51,13 @@ public class CollectorDependencyTests
         Assert.Contains(typeof(EnrolmentEvaluator), takers);
         Assert.DoesNotContain(typeof(LabellingStep), takers);
         Assert.Equal(expected, takers);
-        Assert.All(takers.Except(Wrappers), t => Assert.True(typeof(ICollectorStep).IsAssignableFrom(t), t.Name));
+        // A helper may take the data source only if nothing but collector steps take the helper.
+        Type[] helpers = [typeof(EnrolmentHistoryReader)];
+        Assert.All(takers.Except(Wrappers).Except(helpers), t => Assert.True(typeof(ICollectorStep).IsAssignableFrom(t), t.Name));
+        Assert.All(helpers, h => Assert.All(
+            ProductionAssemblies.SelectMany(a => a.GetTypes()).Where(t => t.GetConstructors()
+                .Any(c => c.GetParameters().Any(p => p.ParameterType == h))),
+            t => Assert.True(typeof(ICollectorStep).IsAssignableFrom(t), $"{t.Name} takes {h.Name}")));
 
         var services = new ServiceCollection();
         services.AddInfrastructureDependencies(FormatPredictorCompositionTests.Configuration(new()
@@ -65,7 +73,8 @@ public class CollectorDependencyTests
         Assert.Empty(offenders);
         Assert.All(services.Where(d => d.ServiceType == typeof(ICollectorStep) || d.ServiceType == typeof(EnrolmentEvaluator)
                 || d.ServiceType == typeof(VideoSettler) || d.ServiceType == typeof(ChannelVanishRule)
-                || d.ServiceType == typeof(LabellingStep) || d.ServiceType == typeof(LlmVideoLabeller)),
+                || d.ServiceType == typeof(LabellingStep) || d.ServiceType == typeof(LlmVideoLabeller)
+                || d.ServiceType == typeof(EnrolmentHistoryReader)),
             d => Assert.Equal(ServiceLifetime.Scoped, d.Lifetime));
         Assert.Single(services, d => d.ServiceType == typeof(VideoSettler));
         Assert.Single(services, d => d.ServiceType == typeof(ChannelVanishRule));
