@@ -31,6 +31,12 @@ public static class RetentionRegistry
         [typeof(LabelCheckSample)] = new(RetentionClass.Derived, nameof(LabelCheckSample.CreatedAt)),
         [typeof(LabelCheckItem)] = new(RetentionClass.Derived, nameof(LabelCheckItem.CreatedAt)),
         [typeof(LabellingCall)] = new(RetentionClass.Own, nameof(LabellingCall.At)),
+        [typeof(ModelFeatureSnapshot)] = new(RetentionClass.Derived, nameof(ModelFeatureSnapshot.WrittenAt)),
+        [typeof(FormatModelFreeze)] = new(RetentionClass.Derived, nameof(FormatModelFreeze.FrozenAt)),
+        [typeof(FormatModelVersion)] = new(RetentionClass.Derived, nameof(FormatModelVersion.CreatedAt)),
+        [typeof(FormatPrediction)] = new(RetentionClass.Derived, nameof(FormatPrediction.PredictedAt)),
+        [typeof(FormatModelVerdict)] = new(RetentionClass.Derived, nameof(FormatModelVerdict.ScoredAt)),
+        [typeof(FormatVerdictChannel)] = new(RetentionClass.Derived, nameof(FormatVerdictChannel.ScoredAt)),
         [typeof(LabellerVersionRecord)] = new(RetentionClass.Own, nameof(LabellerVersionRecord.CreatedAt), KeptIndefinitely: true),
     }.AsReadOnly();
 }

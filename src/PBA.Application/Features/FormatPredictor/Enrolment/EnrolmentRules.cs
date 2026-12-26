@@ -76,7 +76,7 @@ public static class EnrolmentRules
     }
 
     // Spread over at least MinimumPaceWeeks, so a brand-new channel isn't read as posting many videos a week.
-    private static double UploadsPerWeek(long uploads, DateTimeOffset? firstUploadAt, DateTimeOffset now)
+    internal static double UploadsPerWeek(long uploads, DateTimeOffset? firstUploadAt, DateTimeOffset now)
     {
         if (uploads == 0 || firstUploadAt is not { } first)
         {

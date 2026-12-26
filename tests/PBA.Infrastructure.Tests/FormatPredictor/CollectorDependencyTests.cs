@@ -51,6 +51,7 @@ public class CollectorDependencyTests
         Assert.DoesNotContain(typeof(ChannelVanishRule), takers);
         Assert.Contains(typeof(EnrolmentEvaluator), takers);
         Assert.DoesNotContain(typeof(LabellingStep), takers);
+        Assert.DoesNotContain(typeof(ModellingStep), takers);
         Assert.Equal(expected, takers);
         // A helper may take the data source only if nothing but collector steps take the helper.
         Type[] helpers = [typeof(EnrolmentHistoryReader)];
@@ -80,15 +81,17 @@ public class CollectorDependencyTests
         Assert.Single(services, d => d.ServiceType == typeof(VideoSettler));
         Assert.Single(services, d => d.ServiceType == typeof(ChannelVanishRule));
 
-        // Registration order is run order: discovery, tracking, existence sweep, enrolment, then labelling (the last
-        // two resolved through their factories). Labelling takes no YouTube data source and spends no quota.
+        // Registration order is run order: discovery, tracking, existence sweep, enrolment, labelling (those two
+        // resolved through their factories), then modelling. Labelling and modelling take no YouTube data source and
+        // spend no quota.
         // CollectorStepOrderTests resolves the instances.
         var steps = services.Where(d => d.ServiceType == typeof(ICollectorStep)).ToList();
-        Assert.Equal(5, steps.Count);
+        Assert.Equal(6, steps.Count);
         Assert.Equal([typeof(DiscoveryStep), typeof(TrackingStep), typeof(ExistenceSweepStep)],
             steps.Take(3).Select(d => d.ImplementationType));
         Assert.NotNull(steps[3].ImplementationFactory);
         Assert.NotNull(steps[4].ImplementationFactory);
+        Assert.Equal(typeof(ModellingStep), steps[5].ImplementationType);
     }
 
     [Fact]

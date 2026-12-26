@@ -23,7 +23,8 @@ public sealed class FormatPredictorSettingsReader(
                 o.Labelling.CheckSize, o.Retention.TextDays - o.Retention.SafetyMarginDays),
             o.Results.ToView(o.Retention),
             new LiveWeekSettingsView(RecentDays(today),
-                o.Quota.SharedGoogleLimit, o.Quota.SearchGoogleLimit, o.Quota.BatchGetStatsGoogleLimit));
+                o.Quota.SharedGoogleLimit, o.Quota.SearchGoogleLimit, o.Quota.BatchGetStatsGoogleLimit),
+            o.Models.ToView());
     }
 
     /// <summary>The days the live-week block reports on.</summary>

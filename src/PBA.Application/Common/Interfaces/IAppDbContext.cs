@@ -45,6 +45,12 @@ public interface IAppDbContext
     DbSet<LabellingCall> LabellingCalls { get; }
     DbSet<LabelCheckSample> LabelCheckSamples { get; }
     DbSet<LabelCheckItem> LabelCheckItems { get; }
+    DbSet<ModelFeatureSnapshot> ModelFeatureSnapshots { get; }
+    DbSet<FormatModelFreeze> FormatModelFreezes { get; }
+    DbSet<FormatModelVersion> FormatModelVersions { get; }
+    DbSet<FormatPrediction> FormatPredictions { get; }
+    DbSet<FormatModelVerdict> FormatModelVerdicts { get; }
+    DbSet<FormatVerdictChannel> FormatVerdictChannels { get; }
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Sets the change-tracker ORIGINAL value of a tracked entity's property — used to seed an

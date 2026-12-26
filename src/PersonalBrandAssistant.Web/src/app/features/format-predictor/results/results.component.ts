@@ -8,6 +8,7 @@ import { ResultsFormatTableComponent } from './results-format-table.component';
 import { ResultsFunnelComponent } from './results-funnel.component';
 import { ResultsLabelledComponent } from './results-labelled.component';
 import { ResultsSplitsComponent } from './results-splits.component';
+import { ResultsModelsComponent } from '../models/models-section.component';
 
 export const FIXTURE_BANNER = 'Synthetic data: these rates prove the method, not the formats.';
 
@@ -33,7 +34,8 @@ export function spreadSentence(s: SpreadTest, onHeadlineView: boolean): string {
 @Component({
   selector: 'app-format-predictor-results',
   standalone: true,
-  imports: [DatePipe, ResultsFormatTableComponent, ResultsFunnelComponent, ResultsLabelledComponent, ResultsSplitsComponent],
+  imports: [DatePipe, ResultsFormatTableComponent, ResultsFunnelComponent, ResultsLabelledComponent, ResultsSplitsComponent,
+    ResultsModelsComponent],
   templateUrl: './results.component.html',
   styleUrl: './results.component.scss',
 })

@@ -27,6 +27,46 @@ public class RetentionSweeperTests(ChannelAnalyticsDbFixture fixture) : IClassFi
 
     public Task DisposeAsync() => Task.CompletedTask;
 
+    // One expired row in each slice 7 table, on a channel young enough to be kept, so each is deleted by its own
+    // time and not by a cascade. The app never sets PredictedAt; the test does, to age the row.
+    private static object[] ModelRows(CohortChannel channel, Guid formatId, DateTimeOffset at)
+    {
+        var snapshot = new ModelFeatureSnapshot
+        {
+            CohortChannelId = channel.Id, Model = FormatModelKind.A, AsOfAt = at, WrittenAt = at, FeaturesJson = "{}",
+            Source = DataSource.Fixture,
+        };
+        var freeze = new FormatModelFreeze
+        {
+            FrozenAt = at, OutcomeSettingsJson = "{}", OutcomeSettingsHash = new string('0', 64), RangeTail = 0.005,
+            AcceptedLabellerVersions = ["v1"], FormatIds = [formatId], SlotsPerFormat = 50, TestCloseBy = at.AddDays(280),
+            GraceDays = 7, TrainingChannels = 600, Source = DataSource.Fixture,
+        };
+        var version = new FormatModelVersion
+        {
+            FreezeId = freeze.Id, Kind = FormatModelKind.A, Level = 10_000, FeatureSetVersion = "a-1", ModelJson = "{}",
+            CreatedAt = at, Source = DataSource.Fixture,
+        };
+        var verdict = new FormatModelVerdict
+        {
+            FreezeId = freeze.Id, TestClosedAt = at, ScoredAt = at, FiguresJson = "{}", OutcomeSettingsHash = new string('0', 64),
+            Source = DataSource.Fixture,
+        };
+        return
+        [
+            snapshot, freeze, version, verdict,
+            new FormatPrediction
+            {
+                VersionId = version.Id, CohortChannelId = channel.Id, SnapshotId = snapshot.Id, Probability = 0.1,
+                PredictedAt = at, Source = DataSource.Fixture,
+            },
+            new FormatVerdictChannel
+            {
+                VerdictId = verdict.Id, CohortChannelId = channel.Id, Succeeded = true, ScoredAt = at, Source = DataSource.Fixture,
+            },
+        ];
+    }
+
     private async Task SeedAsync(params object[] rows)
     {
         await using var db = fixture.CreateContext();
@@ -222,6 +262,7 @@ public class RetentionSweeperTests(ChannelAnalyticsDbFixture fixture) : IClassFi
             VideoText(kept, expired), Outcome(kept, 7, expired), Video(young, expired), tracked, Tracking(tracked, expired),
             LabellingTestData.Label(kept, expired, format.Id), oldSample, LabellingTestData.Item(oldSample, 1, expired, kept.Id),
             LabellingTestData.Call(Now.AddDays(-450), kept.Id));
+        await SeedAsync([.. ModelRows(tracked, format.Id, expired)]);
 
         var run = await SweepAsync();
 
@@ -233,6 +274,8 @@ public class RetentionSweeperTests(ChannelAnalyticsDbFixture fixture) : IClassFi
             ["CohortVideoOutcomes"] = 1, ["CohortVideos"] = 1, ["CohortChannelTracking"] = 1,
             ["VideoLabels"] = 1, ["LabelCheckSamples"] = 1, ["LabelCheckItems"] = 1, ["LabellingCalls"] = 1,
             ["CollectorStepRuns"] = 1, ["CollectorPassRuns"] = 1, ["CollectorRetentionRefusals"] = 1,
+            ["FormatVerdictChannels"] = 1, ["FormatPredictions"] = 1, ["FormatModelVerdicts"] = 1, ["FormatModelVersions"] = 1,
+            ["FormatModelFreezes"] = 1, ["ModelFeatureSnapshots"] = 1,
         }, run.DeletedByTable);
         await using var db = fixture.CreateContext();
         var expectedKeys = RetentionRegistry.Rules.Where(r => !r.Value.KeptIndefinitely)

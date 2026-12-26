@@ -37,6 +37,11 @@ public class StoredEnumValuesTests
         { typeof(LabelCheckGate), "Passed", 2 }, { typeof(LabelCheckGate), "Failed", 3 },
         { typeof(LabelCheckDropReason), "TitleGone", 0 }, { typeof(LabelCheckDropReason), "TitleChanged", 1 },
         { typeof(LabelCheckDropReason), "VideoDeleted", 2 },
+        { typeof(FormatModelKind), "B1", 0 }, { typeof(FormatModelKind), "A0", 1 }, { typeof(FormatModelKind), "A", 2 },
+        { typeof(FormatModelKind), "B", 3 },
+        { typeof(ModelVerdictKind), "Ships", 0 }, { typeof(ModelVerdictKind), "DidNotBeat", 1 },
+        { typeof(ModelVerdictKind), "NotEnoughData", 2 },
+        { typeof(TestCloseReason), "SlotsFull", 0 }, { typeof(TestCloseReason), "CloseByReached", 1 },
     };
 
     // Owner decision Q23 removed deferral and the 3-upload rule. Their numbers may sit in old rows or stored
@@ -75,6 +80,9 @@ public class StoredEnumValuesTests
     [InlineData(typeof(StoryType), 7)]
     [InlineData(typeof(LabelCheckGate), 4)]
     [InlineData(typeof(LabelCheckDropReason), 3)]
+    [InlineData(typeof(FormatModelKind), 4)]
+    [InlineData(typeof(ModelVerdictKind), 3)]
+    [InlineData(typeof(TestCloseReason), 2)]
     public void StoredEnums_MemberCount_IsPinned(Type enumType, int expectedCount)
     {
         Assert.Equal(expectedCount, Enum.GetValues(enumType).Length);

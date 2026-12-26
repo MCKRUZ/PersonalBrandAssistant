@@ -21,7 +21,7 @@ public class RetentionCoverageTests
             .Where(t => t.Namespace == EntityNamespace)
             .ToList();
 
-        Assert.Equal(24, entities.Count);
+        Assert.Equal(30, entities.Count);
         foreach (var type in entities)
         {
             Assert.True(RetentionRegistry.Rules.TryGetValue(type, out var rule), $"{type.Name} has no retention rule");

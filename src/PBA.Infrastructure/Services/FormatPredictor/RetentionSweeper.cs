@@ -156,6 +156,13 @@ public sealed class RetentionSweeper(
         await DeleteAsync<LabelCheckItem>(tally, c => db.LabelCheckItems.Where(i => i.CreatedAt < cutoff).ExecuteDeleteAsync(c), ct);
         await DeleteAsync<LabelCheckSample>(tally, c => db.LabelCheckSamples.Where(s => s.CreatedAt < cutoff).ExecuteDeleteAsync(c), ct);
         await DeleteAsync<VideoLabel>(tally, c => db.VideoLabels.Where(l => l.FirstAttemptAt < cutoff).ExecuteDeleteAsync(c), ct);
+        // Slice 7's rows, children before parents; each also cascades with its channel or freeze.
+        await DeleteAsync<FormatVerdictChannel>(tally, c => db.FormatVerdictChannels.Where(v => v.ScoredAt < cutoff).ExecuteDeleteAsync(c), ct);
+        await DeleteAsync<FormatPrediction>(tally, c => db.FormatPredictions.Where(p => p.PredictedAt < cutoff).ExecuteDeleteAsync(c), ct);
+        await DeleteAsync<FormatModelVerdict>(tally, c => db.FormatModelVerdicts.Where(v => v.ScoredAt < cutoff).ExecuteDeleteAsync(c), ct);
+        await DeleteAsync<FormatModelVersion>(tally, c => db.FormatModelVersions.Where(v => v.CreatedAt < cutoff).ExecuteDeleteAsync(c), ct);
+        await DeleteAsync<FormatModelFreeze>(tally, c => db.FormatModelFreezes.Where(f => f.FrozenAt < cutoff).ExecuteDeleteAsync(c), ct);
+        await DeleteAsync<ModelFeatureSnapshot>(tally, c => db.ModelFeatureSnapshots.Where(s => s.WrittenAt < cutoff).ExecuteDeleteAsync(c), ct);
         await DeleteAsync<CohortVideoOutcome>(tally, c => db.CohortVideoOutcomes.Where(o => o.SettledAt < cutoff).ExecuteDeleteAsync(c), ct);
         await DeleteAsync<CohortVideo>(tally, c => db.CohortVideos.Where(v => v.FirstSeenAt < cutoff).ExecuteDeleteAsync(c), ct);
         await DeleteAsync<CohortChannelTracking>(tally, c => db.CohortChannelTracking

@@ -47,6 +47,36 @@ public class FormatPredictorEndpointsTests(TestWebApplicationFactory factory) : 
         Assert.Equal(JsonValueKind.Array, root.GetProperty("formats").ValueKind);
     }
 
+    // The web page reads these names and these enum strings; a rename or a numeric enum would blank the section.
+    [Fact]
+    public async Task ModelsEndpoint_Returns200_WithTheNamesAndEnumTextThePageReads()
+    {
+        var response = await _client.GetAsync("/api/format-predictor/models");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = json.RootElement;
+        Assert.Equal("ours", root.GetProperty("source").GetString());
+        Assert.True(root.GetProperty("synthetic").GetBoolean());
+        Assert.Equal("Collecting", root.GetProperty("stage").GetString());
+        Assert.Equal("B1", root.GetProperty("inUse").GetString());
+        Assert.Equal(10_000, root.GetProperty("headlineLevel").GetInt64());
+        var gate = root.GetProperty("gate");
+        Assert.Equal("TooFewChannels", gate.GetProperty("block").GetString());
+        Assert.False(gate.GetProperty("labelGateApplies").GetBoolean());
+        foreach (var name in new[] { "trainingChannels", "trainingNeeded", "successes", "successesNeeded", "withEarlyVideo",
+            "withUsableLabel", "labelShare", "labelShareNeeded" })
+        {
+            Assert.True(gate.TryGetProperty(name, out _), name);
+        }
+        Assert.Equal(JsonValueKind.Null, root.GetProperty("freeze").ValueKind);
+        Assert.Equal(JsonValueKind.Null, root.GetProperty("verdict").ValueKind);
+        Assert.Equal(3, root.GetProperty("levels").GetArrayLength());
+        Assert.True(root.GetProperty("levels")[0].TryGetProperty("fitted", out _));
+        Assert.Equal(4, root.GetProperty("leftOut").GetArrayLength());
+        Assert.True(root.GetProperty("leftOut")[0].TryGetProperty("feature", out _));
+    }
+
     [Theory]
     [InlineData("?level=5000")]
     [InlineData("?level=0")]

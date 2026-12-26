@@ -11,4 +11,5 @@ public static class CollectorStepNames
     public const string ExistenceSweep = "ExistenceSweep";
     public const string Enrolment = "Enrolment";
     public const string Labelling = "Labelling";
+    public const string Modelling = "Modelling";
 }

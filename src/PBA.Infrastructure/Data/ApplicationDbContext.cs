@@ -46,10 +46,30 @@ public class ApplicationDbContext : DbContext, IAppDbContext
     public DbSet<LabellingCall> LabellingCalls => Set<LabellingCall>();
     public DbSet<LabelCheckSample> LabelCheckSamples => Set<LabelCheckSample>();
     public DbSet<LabelCheckItem> LabelCheckItems => Set<LabelCheckItem>();
+    public DbSet<ModelFeatureSnapshot> ModelFeatureSnapshots => Set<ModelFeatureSnapshot>();
+    public DbSet<FormatModelFreeze> FormatModelFreezes => Set<FormatModelFreeze>();
+    public DbSet<FormatModelVersion> FormatModelVersions => Set<FormatModelVersion>();
+    public DbSet<FormatPrediction> FormatPredictions => Set<FormatPrediction>();
+    public DbSet<FormatModelVerdict> FormatModelVerdicts => Set<FormatModelVerdict>();
+    public DbSet<FormatVerdictChannel> FormatVerdictChannels => Set<FormatVerdictChannel>();
 
     public void SetOriginalValue<TEntity>(TEntity entity, string propertyName, object value)
         where TEntity : class
         => Entry(entity).Property(propertyName).OriginalValue = value;
+
+    // Slice 7's rows are never edited: refuse a modified one before it reaches the database, where a trigger
+    // refuses it too (slice 7 plan 4.2).
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        AppendOnlyGuard.Check(ChangeTracker);
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        AppendOnlyGuard.Check(ChangeTracker);
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

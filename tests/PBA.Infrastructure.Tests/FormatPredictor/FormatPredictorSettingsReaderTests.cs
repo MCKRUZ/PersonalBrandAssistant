@@ -32,7 +32,8 @@ public class FormatPredictorSettingsReaderTests
         Assert.Equal(
             new FormatPredictorSettingsView(true, false, true, false, FormatPredictorSource.Fixture, new DateOnly(2026, 6, 30),
                 4000, 80, 5000, 40, now, new DateTimeOffset(2026, 6, 30, 7, 0, 0, TimeSpan.Zero), view.Tracking,
-                new LabellingSettingsView(true, "v7", 900, 50, 29), view.Results, view.LiveWeek),
+                new LabellingSettingsView(true, "v7", 900, 50, 29), view.Results, view.LiveWeek,
+                new FormatPredictorModelsOptions().ToView()),
             view);
         // Seven days ending today; 2026-06-30 is a summer day, so it runs from 07:00 UTC to 07:00 UTC.
         Assert.Equal(new DateOnly(2026, 6, 24), view.LiveWeek.Days[0].Day);

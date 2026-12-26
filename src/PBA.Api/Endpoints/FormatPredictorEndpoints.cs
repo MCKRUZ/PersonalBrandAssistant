@@ -1,6 +1,7 @@
 using MediatR;
 using PBA.Api.Extensions;
 using PBA.Application.Features.FormatPredictor.Labelling;
+using PBA.Application.Features.FormatPredictor.Models;
 using PBA.Application.Features.FormatPredictor.Queries;
 using PBA.Application.Features.FormatPredictor.Results;
 using PBA.Domain.Enums;
@@ -18,6 +19,8 @@ public static class FormatPredictorEndpoints
         // most resolved channels; an unknown level or epoch is a 400.
         group.MapGet("/results", async (long? level, DateOnly? epoch, ISender sender, CancellationToken ct) =>
             (await sender.Send(new GetFormatPredictorResults.Query(level, epoch), ct)).ToApiResult());
+        group.MapGet("/models", async (ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetFormatPredictorModels.Query(), ct)).ToApiResult());
         MapLabelCheck(group.MapGroup("/label-check"));
     }
 
