@@ -16,6 +16,11 @@ public class PlatformCredential
     public DateTimeOffset? RefreshTokenExpiresAt { get; set; }
     public string? Scopes { get; set; }
     public bool IsActive { get; set; }
+
+    // When the provider first refused to refresh this token (revoked on the provider's own page, expired,
+    // or unreadable). Null while the token still refreshes. Cleared by a successful refresh or a new consent.
+    // For YouTube it starts the clock on deleting the data stored under that consent (Developer Policies III.D.2).
+    public DateTimeOffset? RefreshFailedSince { get; set; }
     public string? EncryptedCookies { get; set; }
     public string? EncryptedIntegrationToken { get; set; }
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;

@@ -19,6 +19,11 @@ export interface PlatformCapabilities {
   supportedMediaTypes: string[];
 }
 
+// Body of DELETE /api/auth/YouTube. Other platforms answer with an empty body.
+export interface DisconnectResult {
+  revokeAtGoogleNeeded?: boolean;
+}
+
 export interface StoreCredentialsRequest {
   token?: string;
   email?: string;
@@ -27,7 +32,13 @@ export interface StoreCredentialsRequest {
 
 export interface ConnectionStatusResponse {
   status: ConnectionStatus;
-  expiresAt: string | null;
+  expiresAt?: string | null;
+  // True when any token row is stored, even an expired or switched-off one, so it can still be disconnected.
+  hasStoredCredential?: boolean;
+  // YouTube only: set while every stored token has stopped refreshing; PBA deletes the YouTube data then.
+  deletionDueAt?: string | null;
+  // YouTube only: the upload connection, which has its own consent separate from statistics.
+  uploads?: 'Connected' | 'NeedsReconnect' | 'NotConnected' | null;
 }
 
 export interface PlatformConfig {

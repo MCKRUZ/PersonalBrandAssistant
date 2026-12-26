@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Web;
 using Microsoft.Extensions.Logging;
@@ -17,7 +18,7 @@ public sealed class YouTubeOAuthProvider(
     IHttpClientFactory httpClientFactory,
     IOptions<YouTubeOAuthOptions> options,
     ITokenEncryptor encryptor,
-    ILogger<YouTubeOAuthProvider> logger) : IOAuthProvider
+    ILogger<YouTubeOAuthProvider> logger) : IOAuthProvider, ITokenRevoker
 {
     // Scopes differ by what the credential is FOR, and deliberately do not overlap more than they
     // must. The analytics token reads; it has no business being able to put a video on the channel.
@@ -30,6 +31,7 @@ public sealed class YouTubeOAuthProvider(
 
     private const string AuthorizeBase = "https://accounts.google.com/o/oauth2/v2/auth";
     private const string TokenEndpoint = "https://oauth2.googleapis.com/token";
+    private const string RevokeEndpoint = "https://oauth2.googleapis.com/revoke";
     private static readonly TimeSpan RefreshLead = TimeSpan.FromHours(1);
 
     private static string ScopeFor(CredentialPurpose purpose) =>
@@ -146,6 +148,55 @@ public sealed class YouTubeOAuthProvider(
         {
             return OAuthRefreshResult.Fail(RefreshFailureReason.Transient, "Unparseable refresh response");
         }
+    }
+
+    public async Task<TokenRevokeOutcome> RevokeAsync(PlatformCredential credential, CancellationToken ct)
+    {
+        // Revoking the refresh token also ends every access token issued from it.
+        var encrypted = !string.IsNullOrEmpty(credential.EncryptedRefreshToken)
+            ? credential.EncryptedRefreshToken
+            : credential.EncryptedAccessToken;
+        if (string.IsNullOrEmpty(encrypted))
+            return TokenRevokeOutcome.AlreadyInvalid;
+
+        string token;
+        try
+        {
+            token = encryptor.Decrypt(encrypted);
+        }
+        catch (Exception ex) when (ex is CryptographicException or FormatException or ArgumentException)
+        {
+            logger.LogWarning("YouTube token for credential {CredentialId} cannot be decrypted: {Error}",
+                credential.Id, ex.GetType().Name);
+            return TokenRevokeOutcome.Unreadable;
+        }
+
+        string body;
+        HttpResponseMessage response;
+        try
+        {
+            var client = httpClientFactory.CreateClient();
+            var form = new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = token });
+            response = await client.PostAsync(RevokeEndpoint, form, ct);
+            body = await response.Content.ReadAsStringAsync(ct);
+        }
+        catch (Exception ex) when (ex is HttpRequestException
+                                   || (ex is TaskCanceledException && !ct.IsCancellationRequested))
+        {
+            logger.LogWarning("YouTube token revoke could not reach Google: {Error}", ex.GetType().Name);
+            return TokenRevokeOutcome.Failed;
+        }
+
+        if (response.IsSuccessStatusCode)
+            return TokenRevokeOutcome.Revoked;
+
+        // Google answers 400 invalid_token when the token is already expired or revoked.
+        if (response.StatusCode == HttpStatusCode.BadRequest &&
+            body.Contains("invalid_token", StringComparison.OrdinalIgnoreCase))
+            return TokenRevokeOutcome.AlreadyInvalid;
+
+        logger.LogWarning("YouTube token revoke failed: {Status}", response.StatusCode);
+        return TokenRevokeOutcome.Failed;
     }
 
     public bool NeedsRefresh(PlatformCredential credential, DateTimeOffset now) =>
