@@ -62,7 +62,10 @@ internal static class VideoRowWriter
     /// <summary>The run's clock, thresholds and source that a stats write needs.</summary>
     public readonly record struct StatsWrite(DateTimeOffset Now, TrackingThresholds T, DataSource Source);
 
-    /// <summary>Upserts the video's flags and text rows from one details answer, both refreshed now.</summary>
+    /// <summary>Upserts the video's flags and text rows from one details answer, both refreshed now. Marks the video
+    /// title-changed when the title differs, or when the text row has to be created: on a first read that predates
+    /// any label, and after the text was deleted a change can't be ruled out. <paramref name="video"/> must be
+    /// tracked.</summary>
     public static async Task UpsertDetailsAsync(ApplicationDbContext db, CohortVideo video, VideoDetails details,
         DateTimeOffset now, DataSource source, CancellationToken ct)
     {
@@ -83,6 +86,11 @@ internal static class VideoRowWriter
         {
             text = new CohortVideoText { CohortVideoId = video.Id, Title = details.Title };
             db.CohortVideoText.Add(text);
+            video.TitleChangedAt = now;
+        }
+        else if (!string.Equals(text.Title, details.Title, StringComparison.Ordinal))
+        {
+            video.TitleChangedAt = now;
         }
 
         text.Title = details.Title;

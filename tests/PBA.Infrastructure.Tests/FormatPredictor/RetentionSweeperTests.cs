@@ -209,13 +209,16 @@ public class RetentionSweeperTests(ChannelAnalyticsDbFixture fixture) : IClassFi
         var youngRun = SearchRun(format.Id, Now.AddDays(-1));
         var kept = Video(young, Now.AddDays(-1), lastConfirmedAt: Now);
         var tracked = Channel(format.Id, Now.AddDays(-1));
+        var oldSample = LabellingTestData.Sample(expired, closedAt: expired);
         await SeedAsync(format, young, youngRun,
             Snapshot(young, expired), Snapshot(young, expired.AddDays(-1)), Metadata(young, expired),
             Hit(youngRun, expired), Hit(youngRun, expired), Hit(youngRun, expired), SearchRun(format.Id, expired),
             Decision(young, expired), Decision(young, expired), Channel(format.Id, expired),
             Ledger(Now.AddDays(-500)), Ledger(Now.AddDays(-450)), CompletedRun(Now.AddDays(-450)),
             kept, VideoSnapshot(kept, expired), VideoMetadata(kept, expired), VideoFlags(kept, expired),
-            VideoText(kept, expired), Outcome(kept, 7, expired), Video(young, expired), tracked, Tracking(tracked, expired));
+            VideoText(kept, expired), Outcome(kept, 7, expired), Video(young, expired), tracked, Tracking(tracked, expired),
+            LabellingTestData.Label(kept, expired, format.Id), oldSample, LabellingTestData.Item(oldSample, 1, expired, kept.Id),
+            LabellingTestData.Call(Now.AddDays(-450), kept.Id));
 
         var run = await SweepAsync();
 
@@ -225,6 +228,7 @@ public class RetentionSweeperTests(ChannelAnalyticsDbFixture fixture) : IClassFi
             ["EnrolmentDecisions"] = 2, ["CohortChannels"] = 1, ["QuotaLedgerEntries"] = 2, ["RetentionRuns"] = 1,
             ["CohortVideoSnapshots"] = 1, ["CohortVideoMetadata"] = 1, ["CohortVideoFlags"] = 1, ["CohortVideoText"] = 1,
             ["CohortVideoOutcomes"] = 1, ["CohortVideos"] = 1, ["CohortChannelTracking"] = 1,
+            ["VideoLabels"] = 1, ["LabelCheckSamples"] = 1, ["LabelCheckItems"] = 1, ["LabellingCalls"] = 1,
         }, run.DeletedByTable);
         await using var db = fixture.CreateContext();
         var expectedKeys = RetentionRegistry.Rules.Where(r => !r.Value.KeptIndefinitely)

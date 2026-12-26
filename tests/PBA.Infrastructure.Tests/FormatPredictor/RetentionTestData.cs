@@ -12,7 +12,8 @@ internal static class RetentionTestData
 {
     public static Task TruncateAsync(ApplicationDbContext db) => db.Database.ExecuteSqlRawAsync(
         """
-        TRUNCATE "CohortVideoOutcomes", "CohortVideoSnapshots", "CohortVideoText", "CohortVideoFlags",
+        TRUNCATE "LabelCheckItems", "LabelCheckSamples", "VideoLabels", "LabellingCalls", "LabellerVersionRecords",
+                 "CohortVideoOutcomes", "CohortVideoSnapshots", "CohortVideoText", "CohortVideoFlags",
                  "CohortVideoMetadata", "CohortVideos", "CohortChannelTracking",
                  "DiscoveryHits", "DiscoveryRuns", "EnrolmentDecisions", "CohortChannelMetadata",
                  "CohortChannelSnapshots", "CohortChannels", "FormatDefinitions",

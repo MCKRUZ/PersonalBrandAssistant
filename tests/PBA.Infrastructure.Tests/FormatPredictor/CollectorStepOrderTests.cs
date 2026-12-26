@@ -7,22 +7,24 @@ using Xunit;
 namespace PBA.Infrastructure.Tests.FormatPredictor;
 
 // Work with hard deadlines (tracking's day-14 readings, the sweep's re-checks before the 30-day retention clocks)
-// runs before enrolment, the one step that can wait. The order is the production DI order, so these resolve it.
+// runs before enrolment and labelling, which can wait; labelling goes last so a pass labels the videos it just
+// found. The order is the production DI order, so these resolve it.
 public class CollectorStepOrderTests
 {
     private static readonly DateTimeOffset Now = EnrolmentTestHarness.Start;
     private static readonly Guid Stratum = new("aaaaaaaa-0000-0000-0000-000000000017");
 
     [Fact]
-    public async Task Collector_StepOrder_IsDiscoveryTrackingSweepEnrolment()
+    public async Task Collector_StepOrder_IsDiscoveryTrackingSweepEnrolmentLabelling()
     {
         await using var h = new CollectorPassHarness(SyntheticWorld.FromChannels([]));
 
         var steps = h.Steps();
 
-        Assert.Equal([typeof(DiscoveryStep), typeof(TrackingStep), typeof(ExistenceSweepStep), typeof(EnrolmentEvaluator)],
+        Assert.Equal([typeof(DiscoveryStep), typeof(TrackingStep), typeof(ExistenceSweepStep), typeof(EnrolmentEvaluator),
+            typeof(LabellingStep)],
             steps.Select(s => s.GetType()));
-        Assert.Equal(["Discovery", "Tracking", "ExistenceSweep", "Enrolment"], steps.Select(s => s.Name));
+        Assert.Equal(["Discovery", "Tracking", "ExistenceSweep", "Enrolment", "Labelling"], steps.Select(s => s.Name));
     }
 
     [Fact]

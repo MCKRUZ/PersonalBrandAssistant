@@ -21,7 +21,7 @@ public class RetentionCoverageTests
             .Where(t => t.Namespace == EntityNamespace)
             .ToList();
 
-        Assert.Equal(16, entities.Count);
+        Assert.Equal(21, entities.Count);
         foreach (var type in entities)
         {
             Assert.True(RetentionRegistry.Rules.TryGetValue(type, out var rule), $"{type.Name} has no retention rule");
@@ -42,11 +42,24 @@ public class RetentionCoverageTests
     [InlineData(typeof(CohortVideoSnapshot), RetentionClass.Statistics, nameof(CohortVideoSnapshot.CapturedAt))]
     [InlineData(typeof(CohortVideoOutcome), RetentionClass.Derived, nameof(CohortVideoOutcome.SettledAt))]
     [InlineData(typeof(CohortChannelTracking), RetentionClass.Derived, nameof(CohortChannelTracking.StartedAt))]
+    [InlineData(typeof(VideoLabel), RetentionClass.Derived, nameof(VideoLabel.FirstAttemptAt))]
+    [InlineData(typeof(LabelCheckSample), RetentionClass.Derived, nameof(LabelCheckSample.CreatedAt))]
+    [InlineData(typeof(LabelCheckItem), RetentionClass.Derived, nameof(LabelCheckItem.CreatedAt))]
+    [InlineData(typeof(LabellingCall), RetentionClass.Own, nameof(LabellingCall.At))]
     public void RetentionRegistry_TrackingTables_PinClassAndClock(Type entity, RetentionClass expectedClass, string expectedClock)
     {
         Assert.True(RetentionRegistry.Rules.TryGetValue(entity, out var rule), $"{entity.Name} has no retention rule");
         Assert.Equal(expectedClass, rule.Class);
         Assert.Equal(expectedClock, rule.TimestampProperty);
         Assert.False(rule.KeptIndefinitely);
+    }
+
+    // The version record holds the hand-check gate slice 5 reads; if it expired, a passed version would look unchecked.
+    [Fact]
+    public void RetentionRegistry_LabellerVersionRecord_IsOwnAndKept()
+    {
+        var rule = RetentionRegistry.Rules[typeof(LabellerVersionRecord)];
+        Assert.Equal(RetentionClass.Own, rule.Class);
+        Assert.True(rule.KeptIndefinitely);
     }
 }

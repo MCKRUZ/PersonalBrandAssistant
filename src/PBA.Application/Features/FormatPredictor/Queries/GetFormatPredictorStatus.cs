@@ -38,6 +38,7 @@ public static class GetFormatPredictorStatus
             var quota = await ReadQuotaAsync(s, source, ct);
             var strata = await ReadStrataAsync(s.StratumTarget, source, ct);
             var tracking = await TrackingStatusReader.ReadAsync(db, s, source, ct);
+            var labels = await LabellingStatusReader.ReadAsync(db, s, source, ct);
             var retention = Retention(verdict);
             var blockedBy = BlockedBy(s.Enabled, verdict);
 
@@ -52,10 +53,15 @@ public static class GetFormatPredictorStatus
                 warnings.Add(SkippedDeletesWarning);
             }
 
+            if (labels.PromptDrift)
+            {
+                warnings.Add(LabellingStatusReader.PromptDriftWarning);
+            }
+
             return Result<FormatPredictorStatusDto>.Success(new FormatPredictorStatusDto(
                 CountsLabel,
                 new FlagsDto(s.Enabled, s.DerivedMetricsApproved, s.HasApprovalReference, s.ConfirmApprovalRevoked, s.Source),
-                quota, retention, new CollectorHealthDto(blockedBy.Count == 0, blockedBy), strata, tracking, warnings));
+                quota, retention, new CollectorHealthDto(blockedBy.Count == 0, blockedBy), strata, tracking, labels, warnings));
         }
 
         private async Task<QuotaStatusDto> ReadQuotaAsync(FormatPredictorSettingsView s, DataSource source, CancellationToken ct)

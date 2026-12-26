@@ -20,6 +20,7 @@ public class FormatPredictorSettingsReaderTests
             ApprovalReference = "2026-12-01 ticket 123",
             Quota = new FormatPredictorQuotaOptions { SearchDailyCalls = 80 },
             Enrolment = new FormatPredictorEnrolmentOptions { StratumTarget = 40 },
+            Labelling = new FormatPredictorLabellingOptions { Enabled = true, LabellerVersion = "v7", MaxCallsPerDay = 900, CheckSize = 50 },
         });
         var now = new DateTimeOffset(2026, 7, 1, 6, 30, 0, TimeSpan.Zero);
         var reader = new FormatPredictorSettingsReader(options, new TestClock(now));
@@ -29,7 +30,8 @@ public class FormatPredictorSettingsReaderTests
         // Thresholds hold lists (reference equality in the record), so they are compared on their own below.
         Assert.Equal(
             new FormatPredictorSettingsView(true, false, true, false, FormatPredictorSource.Fixture, new DateOnly(2026, 6, 30),
-                4000, 80, 5000, 40, now, new DateTimeOffset(2026, 6, 30, 7, 0, 0, TimeSpan.Zero), view.Tracking),
+                4000, 80, 5000, 40, now, new DateTimeOffset(2026, 6, 30, 7, 0, 0, TimeSpan.Zero), view.Tracking,
+                new LabellingSettingsView(true, "v7", 900, 50, 29)),
             view);
         AssertSameThresholds(new FormatPredictorTrackingOptions().ToThresholds(), view.Tracking);
 

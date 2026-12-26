@@ -707,6 +707,9 @@ namespace PBA.Infrastructure.Data.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
+                    b.Property<DateTimeOffset?>("TitleChangedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset?>("VanishedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1090,6 +1093,198 @@ namespace PBA.Infrastructure.Data.Migrations
                     b.ToTable("FormatDefinitions");
                 });
 
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.LabelCheckItem", b =>
+                {
+                    b.Property<Guid>("SampleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("AnsweredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CohortVideoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("DropReason")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("DroppedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("LlmFailed")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("LlmFormatDefinitionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("LlmIsNoneOfThese")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("LlmStoryType")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("OwnerFormatDefinitionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("OwnerIsNoneOfThese")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("OwnerStoryType")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
+                    b.HasKey("SampleId", "Position");
+
+                    b.HasIndex("CohortVideoId");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("LlmFormatDefinitionId");
+
+                    b.HasIndex("OwnerFormatDefinitionId");
+
+                    b.ToTable("LabelCheckItems");
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.LabelCheckSample", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("Answered")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("BothAgreements")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("DrawnSize")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("EligibleChannels")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("EligibleVideos")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Excluded")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("FormatAgreements")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Gate")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("LabellerVersion")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int>("RequestedSize")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Seed")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("StoryAgreements")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("Source", "LabellerVersion")
+                        .IsUnique()
+                        .HasDatabaseName("IX_LabelCheckSamples_OneOpenPerVersion")
+                        .HasFilter("\"ClosedAt\" IS NULL");
+
+                    b.ToTable("LabelCheckSamples");
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.LabellerVersionRecord", b =>
+                {
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("LabellerVersion")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset?>("CheckClosedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("CheckGate")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("CheckSampleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FormatIds")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("PromptHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Source", "LabellerVersion");
+
+                    b.ToTable("LabellerVersionRecords");
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.LabellingCall", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CohortVideoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("LabellerVersion")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateOnly>("QuotaDay")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("At");
+
+                    b.HasIndex("QuotaDay", "Source");
+
+                    b.ToTable("LabellingCalls");
+                });
+
             modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.QuotaLedgerEntry", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1161,6 +1356,81 @@ namespace PBA.Infrastructure.Data.Migrations
                     b.HasIndex("StartedAt");
 
                     b.ToTable("RetentionRuns");
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.VideoLabel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("CallFailures")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Calls")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("CohortVideoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("ExhaustedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("FirstAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("FormatDefinitionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsNoneOfThese")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("LabelledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LabellerVersion")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset?>("LastAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("PromptHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("RequestedModel")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("StoryType")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FirstAttemptAt");
+
+                    b.HasIndex("FormatDefinitionId");
+
+                    b.HasIndex("Source");
+
+                    b.HasIndex("CohortVideoId", "LabellerVersion")
+                        .IsUnique();
+
+                    b.ToTable("VideoLabels");
                 });
 
             modelBuilder.Entity("PBA.Domain.Entities.HeldMedia", b =>
@@ -1626,6 +1896,44 @@ namespace PBA.Infrastructure.Data.Migrations
                         .HasForeignKey("CohortChannelId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.LabelCheckItem", b =>
+                {
+                    b.HasOne("PBA.Domain.Entities.FormatPredictor.CohortVideo", null)
+                        .WithMany()
+                        .HasForeignKey("CohortVideoId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("PBA.Domain.Entities.FormatPredictor.FormatDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("LlmFormatDefinitionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PBA.Domain.Entities.FormatPredictor.FormatDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerFormatDefinitionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PBA.Domain.Entities.FormatPredictor.LabelCheckSample", null)
+                        .WithMany()
+                        .HasForeignKey("SampleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.VideoLabel", b =>
+                {
+                    b.HasOne("PBA.Domain.Entities.FormatPredictor.CohortVideo", null)
+                        .WithMany()
+                        .HasForeignKey("CohortVideoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("PBA.Domain.Entities.FormatPredictor.FormatDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("FormatDefinitionId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("PBA.Domain.Entities.HeldMedia", b =>

@@ -24,5 +24,10 @@ public static class RetentionRegistry
         [typeof(CohortVideoFlags)] = new(RetentionClass.Metadata, nameof(CohortVideoFlags.RefreshedAt)),
         [typeof(CohortVideoText)] = new(RetentionClass.Text, nameof(CohortVideoText.RefreshedAt)),
         [typeof(CohortVideoSnapshot)] = new(RetentionClass.Statistics, nameof(CohortVideoSnapshot.CapturedAt)),
+        [typeof(VideoLabel)] = new(RetentionClass.Derived, nameof(VideoLabel.FirstAttemptAt)),
+        [typeof(LabelCheckSample)] = new(RetentionClass.Derived, nameof(LabelCheckSample.CreatedAt)),
+        [typeof(LabelCheckItem)] = new(RetentionClass.Derived, nameof(LabelCheckItem.CreatedAt)),
+        [typeof(LabellingCall)] = new(RetentionClass.Own, nameof(LabellingCall.At)),
+        [typeof(LabellerVersionRecord)] = new(RetentionClass.Own, nameof(LabellerVersionRecord.CreatedAt), KeptIndefinitely: true),
     }.AsReadOnly();
 }

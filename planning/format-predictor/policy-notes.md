@@ -112,7 +112,18 @@ The API has no Shorts flag. The design uses duration ≤ 180 seconds, because Sh
 
 The handoff asks to measure how often this guess is wrong. On other people's channels that can't be done within the rules. The only official signal is the YouTube Analytics API's content-type dimension (`creatorContentType`), and it works only for channels you own. **Moderate confidence** that the dimension exists in this form; check it in slice 3. So the error rate can be measured on your own channels only: a small and unrepresentative sample. The results page will say so.
 
+### 2.7 Labelling: titles sent to a language-model provider (re-read for slice 4, 2026-12-23)
+
+The second read promised below is done. The Terms of Service and the derived-metrics policy were read in full; the Developer Policies word for word up to III.I, the rest in summary.
+
+- **Sending titles out** is neither expressly allowed nor expressly barred. The Terms make us answer for "those acting on your behalf" keeping API Data secure (section 8), and the privacy policy must say how data is shared with third parties (section 7). Reading: the provider counts as acting on our behalf, so it must be bound to confidentiality and security terms, and the privacy policy must name it. OpenRouter's account settings for provider logging and training must be checked, and set to the strictest option, before any live title is sent. **Moderate confidence.**
+- **Storing our label** is derived data. III.E.4.h(ii) bars "new or derived data or metrics" from API Data unless allowed. The derived-metrics policy allows "Content Categorization and Tagging" when the tags are additive, never replace YouTube's category, and are shown as ours. So live labelling waits for `DerivedMetricsApproved`, which the code enforces.
+- **The title** stays on the 30-day text clock (deleted at 29 days with the safety margin). Labels, hand-check items and logs never store or print a title or raw model output. The hand-check page reads the title live, so an item's title disappears on schedule too.
+- **Open risk found while building:** the app's shared OpenRouter client writes the body of a failed reply to the log. If a provider's error echoes the input, a title could reach the log through that path. Settle this before live labelling.
+
+The audit draft's question 4 now states this reading.
+
 ## 6. Out of scope for slices 0–2, noted for later
 
-- **Slice 4:** sending titles to OpenRouter for labelling passes YouTube API data to a third party. The application should mention it, and the policy's terms on third-party sharing need a second read before slice 4.
+- **Slice 4:** done; see 2.7.
 - **Fallback provider:** no licensed provider is proposed yet. Any candidate must show it doesn't scrape (III.E.6 bans obtaining scraped data), and its terms must allow derived metrics.

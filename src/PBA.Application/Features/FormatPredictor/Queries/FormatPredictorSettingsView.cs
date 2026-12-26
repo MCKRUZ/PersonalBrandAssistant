@@ -14,4 +14,8 @@ public sealed record FormatPredictorSettingsView(
     bool Enabled, bool DerivedMetricsApproved, bool HasApprovalReference, bool ConfirmApprovalRevoked,
     FormatPredictorSource Source, DateOnly CurrentQuotaDay,
     int SharedDailyUnits, int SearchDailyCalls, int BatchGetStatsDailyCalls, int StratumTarget,
-    DateTimeOffset Now, DateTimeOffset QuotaDayStartedAt, TrackingThresholds Tracking);
+    DateTimeOffset Now, DateTimeOffset QuotaDayStartedAt, TrackingThresholds Tracking, LabellingSettingsView Labelling);
+
+/// <summary>The labelling settings the hand-check and the status report need. TitleKeptDays is the text clock
+/// as retention applies it (the limit minus the safety margin), so the page can show when a title goes.</summary>
+public sealed record LabellingSettingsView(bool Enabled, string LabellerVersion, int MaxCallsPerDay, int CheckSize, int TitleKeptDays);

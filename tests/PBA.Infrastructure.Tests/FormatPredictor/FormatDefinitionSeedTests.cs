@@ -151,4 +151,15 @@ public partial class FormatDefinitionSeedTests
         var kept = Rows().Single(r => r.Key == "beta");
         Assert.Equal((beta.Id, beta.Name, beta.IsActive), (kept.Id, kept.Name, kept.IsActive));
     }
+
+    // "none" is the labeller's answer for "no format fits"; a format with that key would make the answer ambiguous.
+    [Theory]
+    [InlineData("none")]
+    [InlineData("None")]
+    public async Task Seed_KeyNone_IsRefusedAndNothingIsWritten(string key)
+    {
+        await Assert.ThrowsAsync<InvalidOperationException>(() => SeedAsync(new ListSource([Seed("alpha"), Seed(key)])));
+
+        Assert.Empty(Rows());
+    }
 }
