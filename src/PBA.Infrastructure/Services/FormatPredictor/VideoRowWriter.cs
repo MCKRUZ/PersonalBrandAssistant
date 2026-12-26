@@ -55,7 +55,7 @@ internal static class VideoRowWriter
         if (created && shift > TimeSpan.FromHours(1))
         {
             video.PublishTimeMismatch = true;
-            logger.LogWarning("Video {VideoId}: stats publish time moved its deadlines by {Shift}", video.VideoId, shift);
+            logger.LogWarning("Cohort video {CohortVideoId}: stats publish time moved its deadlines by {Shift}", video.Id, shift);
         }
     }
 

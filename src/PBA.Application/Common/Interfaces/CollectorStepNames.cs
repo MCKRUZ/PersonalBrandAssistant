@@ -12,4 +12,9 @@ public static class CollectorStepNames
     public const string Enrolment = "Enrolment";
     public const string Labelling = "Labelling";
     public const string Modelling = "Modelling";
+
+    // The owner's own channels (slice 8 plan, 4.2): their own day records and ledger rows, apart from the study's.
+    public const string OwnerTracking = "OwnerTracking";
+    public const string OwnerExistenceSweep = "OwnerExistenceSweep";
+    public const string OwnerScoring = "OwnerScoring";
 }

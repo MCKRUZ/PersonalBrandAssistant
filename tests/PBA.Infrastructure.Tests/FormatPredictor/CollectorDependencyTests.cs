@@ -2,6 +2,7 @@ using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using PBA.Application.Common.Interfaces;
+using PBA.Application.Features.FormatPredictor.Owner;
 using PBA.Infrastructure.Services.FormatPredictor;
 using Xunit;
 
@@ -43,8 +44,13 @@ public class CollectorDependencyTests
         var takers = ProductionAssemblies.SelectMany(a => a.GetTypes()).Where(TakesDataSource).ToHashSet();
         HashSet<Type> expected =
             [.. Wrappers, typeof(DiscoveryStep), typeof(TrackingStep), typeof(ExistenceSweepStep), typeof(EnrolmentEvaluator),
+                // Slice 8: the owner's channels, tracked and swept by the study's own steps under their own names.
+                typeof(OwnerTrackingStep), typeof(OwnerExistenceSweepStep),
                 // Used only by EnrolmentEvaluator, inside the collector's scope.
-                typeof(EnrolmentHistoryReader)];
+                typeof(EnrolmentHistoryReader),
+                // Slice 8 plan 4.1: registering an owner channel reads that one channel, in the owner's own request
+                // and through the same gated, metered client. It is a request handler, never a hosted service.
+                typeof(RegisterOwnerChannel.Handler)];
         Assert.Contains(typeof(DiscoveryStep), takers);
         Assert.Contains(typeof(TrackingStep), takers);
         Assert.Contains(typeof(ExistenceSweepStep), takers);
@@ -55,7 +61,7 @@ public class CollectorDependencyTests
         Assert.Equal(expected, takers);
         // A helper may take the data source only if nothing but collector steps take the helper.
         Type[] helpers = [typeof(EnrolmentHistoryReader)];
-        Assert.All(takers.Except(Wrappers).Except(helpers), t => Assert.True(typeof(ICollectorStep).IsAssignableFrom(t), t.Name));
+        Assert.All(takers.Except(Wrappers).Except(helpers).Except([typeof(RegisterOwnerChannel.Handler)]), t => Assert.True(typeof(ICollectorStep).IsAssignableFrom(t), t.Name));
         Assert.All(helpers, h => Assert.All(
             ProductionAssemblies.SelectMany(a => a.GetTypes()).Where(t => t.GetConstructors()
                 .Any(c => c.GetParameters().Any(p => p.ParameterType == h))),
@@ -76,22 +82,22 @@ public class CollectorDependencyTests
         Assert.All(services.Where(d => d.ServiceType == typeof(ICollectorStep) || d.ServiceType == typeof(EnrolmentEvaluator)
                 || d.ServiceType == typeof(VideoSettler) || d.ServiceType == typeof(ChannelVanishRule)
                 || d.ServiceType == typeof(LabellingStep) || d.ServiceType == typeof(LlmVideoLabeller)
-                || d.ServiceType == typeof(EnrolmentHistoryReader)),
+                || d.ServiceType == typeof(EnrolmentHistoryReader)
+                || d.ServiceType == typeof(TrackingStep) || d.ServiceType == typeof(ExistenceSweepStep)),
             d => Assert.Equal(ServiceLifetime.Scoped, d.Lifetime));
         Assert.Single(services, d => d.ServiceType == typeof(VideoSettler));
         Assert.Single(services, d => d.ServiceType == typeof(ChannelVanishRule));
 
-        // Registration order is run order: discovery, tracking, existence sweep, enrolment, labelling (those two
-        // resolved through their factories), then modelling. Labelling and modelling take no YouTube data source and
-        // spend no quota.
-        // CollectorStepOrderTests resolves the instances.
+        // Registration order is run order: the owner's tracking, sweep and scoring, then discovery, tracking,
+        // existence sweep, enrolment, labelling (those four resolved through their factories, because the owner
+        // steps reuse the study's tracking and sweep), then modelling. Labelling and modelling take no YouTube data
+        // source and spend no quota. CollectorStepOrderTests resolves the instances.
         var steps = services.Where(d => d.ServiceType == typeof(ICollectorStep)).ToList();
-        Assert.Equal(6, steps.Count);
-        Assert.Equal([typeof(DiscoveryStep), typeof(TrackingStep), typeof(ExistenceSweepStep)],
-            steps.Take(3).Select(d => d.ImplementationType));
-        Assert.NotNull(steps[3].ImplementationFactory);
-        Assert.NotNull(steps[4].ImplementationFactory);
-        Assert.Equal(typeof(ModellingStep), steps[5].ImplementationType);
+        Assert.Equal(9, steps.Count);
+        Assert.Equal([typeof(OwnerTrackingStep), typeof(OwnerExistenceSweepStep), typeof(OwnerScoringStep), typeof(DiscoveryStep)],
+            steps.Take(4).Select(d => d.ImplementationType));
+        Assert.All(steps.Skip(4).Take(4), d => Assert.NotNull(d.ImplementationFactory));
+        Assert.Equal(typeof(ModellingStep), steps[8].ImplementationType);
     }
 
     [Fact]

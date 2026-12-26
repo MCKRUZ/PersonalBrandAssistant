@@ -52,6 +52,9 @@ public class ApplicationDbContext : DbContext, IAppDbContext
     public DbSet<FormatPrediction> FormatPredictions => Set<FormatPrediction>();
     public DbSet<FormatModelVerdict> FormatModelVerdicts => Set<FormatModelVerdict>();
     public DbSet<FormatVerdictChannel> FormatVerdictChannels => Set<FormatVerdictChannel>();
+    public DbSet<OwnerPrediction> OwnerPredictions => Set<OwnerPrediction>();
+    public DbSet<OwnerPredictionScore> OwnerPredictionScores => Set<OwnerPredictionScore>();
+    public DbSet<OwnerChannelNote> OwnerChannelNotes => Set<OwnerChannelNote>();
 
     public void SetOriginalValue<TEntity>(TEntity entity, string propertyName, object value)
         where TEntity : class

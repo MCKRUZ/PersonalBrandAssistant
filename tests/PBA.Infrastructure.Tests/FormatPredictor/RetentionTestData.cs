@@ -12,7 +12,7 @@ internal static class RetentionTestData
 {
     public static Task TruncateAsync(ApplicationDbContext db) => db.Database.ExecuteSqlRawAsync(
         """
-        TRUNCATE "FormatVerdictChannels", "FormatPredictions", "FormatModelVerdicts", "FormatModelVersions",
+        TRUNCATE "OwnerPredictionScores", "OwnerPredictions", "OwnerChannelNotes", "FormatVerdictChannels", "FormatPredictions", "FormatModelVerdicts", "FormatModelVersions",
                  "FormatModelFreezes", "ModelFeatureSnapshots", "LabelCheckItems", "LabelCheckSamples", "VideoLabels", "LabellingCalls", "LabellerVersionRecords",
                  "CohortVideoOutcomes", "CohortVideoSnapshots", "CohortVideoText", "CohortVideoFlags",
                  "CohortVideoMetadata", "CohortVideos", "CohortChannelTracking",
@@ -40,7 +40,7 @@ internal static class RetentionTestData
     public static CohortChannel Channel(Guid formatId, DateTimeOffset firstFoundAt, CohortStatus status = CohortStatus.Candidate,
         DateTimeOffset? lastConfirmedAt = null, DataSource source = DataSource.Fixture) => new()
     {
-        ChannelId = $"{(source == DataSource.Fixture ? "FIXTURE_" : "")}UC{Guid.NewGuid():N}",
+        ChannelId = $"{(source.IsFixture() ? "FIXTURE_" : "")}UC{Guid.NewGuid():N}",
         StratumFormatId = formatId, FirstFoundAt = firstFoundAt, Status = status,
         LastConfirmedAt = lastConfirmedAt, Source = source,
     };

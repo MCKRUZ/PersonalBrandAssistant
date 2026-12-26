@@ -88,7 +88,7 @@ internal static class ResultsSeed
     private static CohortChannel NewChannel(Guid format, CohortStatus status, DateTimeOffset at, DataSource source,
         DateTimeOffset? enrolledAt = null, int? age = null, int? uploadsSeen = null, double? pace = null) => new()
     {
-        ChannelId = (source == DataSource.Fixture ? "FIXTURE_RS" : "UCRS") + Interlocked.Increment(ref _number),
+        ChannelId = (source.IsFixture() ? "FIXTURE_RS" : "UCRS") + Interlocked.Increment(ref _number),
         StratumFormatId = format, Status = status, FirstFoundAt = at, Source = source, EnrolledAt = enrolledAt,
         AgeAtEnrolmentDays = age, UploadsSeenAtEnrolment = uploadsSeen, UploadsPerWeekAtEnrolment = pace,
     };
@@ -98,7 +98,7 @@ internal static class ResultsSeed
         var due = published.AddDays(14);
         var video = new CohortVideo
         {
-            VideoId = (source == DataSource.Fixture ? "FIXTURE_V" : "V") + Interlocked.Increment(ref _number),
+            VideoId = (source.IsFixture() ? "FIXTURE_V" : "V") + Interlocked.Increment(ref _number),
             CohortChannelId = channel.Id, FirstSeenAt = published, SettleBy = due.AddDays(2), EarlySettleBy = published.AddDays(4),
             Status = v.RemovedBeforeDayFourteen ? VideoTrackingStatus.Vanished : VideoTrackingStatus.Finished,
             VanishedAt = v.RemovedBeforeDayFourteen ? due.AddDays(-2) : null,

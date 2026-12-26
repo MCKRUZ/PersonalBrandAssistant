@@ -92,6 +92,8 @@
 
     <app-results-models />
 
+    <app-results-owner [formats]="r.formats" />
+
     <p class="note">Computed {{ r.computedAt | date: 'medium' }}.</p>
   }
 </div>

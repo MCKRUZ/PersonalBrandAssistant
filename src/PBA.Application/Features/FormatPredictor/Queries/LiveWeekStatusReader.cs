@@ -23,8 +23,10 @@ public static class LiveWeekStatusReader
         "Point 1 (Google's own count of the project's shared-pool use, under 10,000 a day) is not in this report: " +
         "only the Cloud Console shows it, and it covers publishing and analytics as well.";
 
+    // The owner's steps run first and are listed first, beside the study's; LiveDayVerdict judges only the study's.
     private static readonly string[] StepOrder =
     [
+        CollectorStepNames.OwnerTracking, CollectorStepNames.OwnerExistenceSweep, CollectorStepNames.OwnerScoring,
         CollectorStepNames.Discovery, CollectorStepNames.Tracking, CollectorStepNames.ExistenceSweep,
         CollectorStepNames.Enrolment, CollectorStepNames.Labelling,
     ];

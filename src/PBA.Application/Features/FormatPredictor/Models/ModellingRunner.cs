@@ -29,7 +29,7 @@ public static class ModellingRunner
         CancellationToken ct)
     {
         var source = (DataSource)s.Source;
-        if (source != DataSource.Fixture && !s.DerivedMetricsApproved)
+        if (!source.IsFixture() && !s.DerivedMetricsApproved)
         {
             return new ModellingReport(ModellingEndings.NotApproved, 0, 0, false, false, null);
         }

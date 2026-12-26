@@ -24,7 +24,7 @@ public static class GetFormatPredictorModels
         {
             var s = settingsReader.Read();
             var source = (DataSource)s.Source;
-            var synthetic = source == DataSource.Fixture;
+            var synthetic = source.IsFixture();
             var headline = s.Tracking.Levels[1];
             if (!synthetic && !s.DerivedMetricsApproved)
             {
@@ -55,7 +55,7 @@ public static class GetFormatPredictorModels
             }).ToList();
             var gateDto = new FreezeGateDto(gate.TrainingChannels, m.MinTrainingChannels, gate.Successes, m.MinTrainingSuccesses,
                 gate.WithEarlyVideo, gate.WithUsableLabel, gate.LabelShare, m.LabelShareRequired, accepted is not null, gate.Block.ToString());
-            return new FormatPredictorModelsDto(source == DataSource.Fixture, gate.Block == FreezeBlock.TooFewLabels ? "Blocked" : "Collecting",
+            return new FormatPredictorModelsDto(source.IsFixture(), gate.Block == FreezeBlock.TooFewLabels ? "Blocked" : "Collecting",
                 ModelsWording.Waiting(gate, m, f.HeadlineLevel), "B1", f.HeadlineLevel, gateDto, null, null, null,
                 Counts(formats, cohort.ActiveFormatIds, training, new Dictionary<Guid, int>()), levels, ModelsWording.LeftOut, s.Now);
         }
@@ -85,7 +85,7 @@ public static class GetFormatPredictorModels
             var aShips = verdictRow?.ModelA == ModelVerdictKind.Ships;
             var headlineText = verdict?.SentenceA
                 ?? ModelsWording.Frozen(row.FrozenAt, finished, members.Count, window.ScoreAt, window.ClosedBy(s.Now));
-            return new FormatPredictorModelsDto(row.Source == DataSource.Fixture, verdict is null ? "Frozen" : "Scored", headlineText,
+            return new FormatPredictorModelsDto(row.Source.IsFixture(), verdict is null ? "Frozen" : "Scored", headlineText,
                 aShips ? "Model A" : "B1", f.HeadlineLevel, null, freezeDto, verdict, aShips ? Owner(freeze, formats) : null,
                 Counts(formats, row.FormatIds, training, test), levels, ModelsWording.LeftOut, s.Now);
         }

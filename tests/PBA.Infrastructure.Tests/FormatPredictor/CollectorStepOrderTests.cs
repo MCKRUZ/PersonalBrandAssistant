@@ -8,23 +8,24 @@ namespace PBA.Infrastructure.Tests.FormatPredictor;
 
 // Work with hard deadlines (tracking's day-14 readings, the sweep's re-checks before the 30-day retention clocks)
 // runs before enrolment and labelling, which can wait; labelling goes last so a pass labels the videos it just
-// found. The order is the production DI order, so these resolve it.
+// found. The owner's own steps (slice 8 plan, 4.2) come first: they cost a few units, and a study day that runs
+// out of quota must not leave the owner unread. The order is the production DI order, so these resolve it.
 public class CollectorStepOrderTests
 {
     private static readonly DateTimeOffset Now = EnrolmentTestHarness.Start;
     private static readonly Guid Stratum = new("aaaaaaaa-0000-0000-0000-000000000017");
 
     [Fact]
-    public async Task Collector_StepOrder_IsDiscoveryTrackingSweepEnrolmentLabellingModelling()
+    public async Task Collector_StepOrder_IsOwnerStepsThenDiscoveryTrackingSweepEnrolmentLabellingModelling()
     {
         await using var h = new CollectorPassHarness(SyntheticWorld.FromChannels([]));
 
         var steps = h.Steps();
 
-        Assert.Equal([typeof(DiscoveryStep), typeof(TrackingStep), typeof(ExistenceSweepStep), typeof(EnrolmentEvaluator),
+        Assert.Equal([typeof(OwnerTrackingStep), typeof(OwnerExistenceSweepStep), typeof(OwnerScoringStep), typeof(DiscoveryStep), typeof(TrackingStep), typeof(ExistenceSweepStep), typeof(EnrolmentEvaluator),
             typeof(LabellingStep), typeof(ModellingStep)],
             steps.Select(s => s.GetType()));
-        Assert.Equal(["Discovery", "Tracking", "ExistenceSweep", "Enrolment", "Labelling", "Modelling"], steps.Select(s => s.Name));
+        Assert.Equal(["OwnerTracking", "OwnerExistenceSweep", "OwnerScoring", "Discovery", "Tracking", "ExistenceSweep", "Enrolment", "Labelling", "Modelling"], steps.Select(s => s.Name));
     }
 
     [Fact]

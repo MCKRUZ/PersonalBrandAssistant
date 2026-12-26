@@ -1,5 +1,7 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
+using PBA.Application.Features.FormatPredictor.Owner;
 using PBA.Application.Features.FormatPredictor.Queries;
 using PBA.Application.Features.FormatPredictor.Results;
 using Xunit;
@@ -9,6 +11,45 @@ namespace PBA.Api.Tests.Endpoints;
 public class FormatPredictorEndpointsTests(TestWebApplicationFactory factory) : IClassFixture<TestWebApplicationFactory>
 {
     private readonly HttpClient _client = factory.CreateClient();
+
+    [Fact]
+    public async Task OwnerChannelsEndpoint_Returns200_OursWithTheFormNote()
+    {
+        var response = await _client.GetAsync("/api/format-predictor/owner-channels");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("ours", json.RootElement.GetProperty("source").GetString());
+        // The test host runs on the default settings, so the form names the default window.
+        Assert.Equal(OwnerWording.WindowStartsNow(new PBA.Infrastructure.Configuration.FormatPredictorTrackingOptions().ObservationDays),
+            json.RootElement.GetProperty("registerNote").GetString());
+        Assert.Equal(0, json.RootElement.GetProperty("channels").GetArrayLength());
+    }
+
+    [Theory]
+    [InlineData("UC bad id")]
+    [InlineData("")]
+    public async Task OwnerChannelsRegister_BadChannelId_Returns400(string channelId)
+    {
+        var response = await _client.PostAsJsonAsync("/api/format-predictor/owner-channels",
+            new { channelId, formatId = Guid.NewGuid(), plannedLength = 0 });
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("Channel", body, StringComparison.Ordinal);
+    }
+
+    // No YouTube connection in the test host: the handler must resolve and answer with its fixed text, no internals.
+    [Fact]
+    public async Task ShortGuessCheck_NotConnected_AnswersWithoutInternals()
+    {
+        var response = await _client.GetAsync("/api/format-predictor/short-guess-check");
+
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.NotEqual(HttpStatusCode.OK, response.StatusCode);
+        Assert.DoesNotContain("Exception", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unable to resolve", body, StringComparison.Ordinal);
+    }
 
     [Fact]
     public async Task StatusEndpoint_Returns200_WithOwnDataLabel()

@@ -34,9 +34,12 @@ public sealed partial class ExistenceSweepStep(
 
     async Task<StepOutcome> ICollectorStep.RunAsync(CancellationToken ct) => (await RunAsync(ct)).ToOutcome();
 
-    public async Task<ExistenceSweepRunResult> RunAsync(CancellationToken ct)
+    public Task<ExistenceSweepRunResult> RunAsync(CancellationToken ct) => RunAsync(dataSource.Source, ct);
+
+    /// <summary>Sweeps the rows stored under <paramref name="rowSource"/> through the one client (slice 8 plan, 4.2).</summary>
+    public async Task<ExistenceSweepRunResult> RunAsync(DataSource rowSource, CancellationToken ct)
     {
-        var state = new SweepState(timeProvider.GetUtcNow(), options.CurrentValue.Tracking.ToThresholds(), dataSource.Source);
+        var state = new SweepState(timeProvider.GetUtcNow(), options.CurrentValue.Tracking.ToThresholds(), rowSource);
         db.ChangeTracker.Clear();
 
         await SweepStatsAsync(state, ct);
@@ -47,9 +50,9 @@ public sealed partial class ExistenceSweepStep(
         }
 
         var result = state.Result();
-        logger.LogInformation("Existence sweep: {Refreshed} videos refreshed, {Omitted} omitted, {Failed} failed, {Details} details "
+        logger.LogInformation("Existence sweep for {Source}: {Refreshed} videos refreshed, {Omitted} omitted, {Failed} failed, {Details} details "
             + "refreshed, channels {Seen} seen / {Misses} misses counted / {Vanished} vanished / {SaveFailures} save failures; "
-            + "stats stopped by {StatsStop}, Shared stopped by {SharedStop}", result.VideosRefreshed, result.VideosOmitted,
+            + "stats stopped by {StatsStop}, Shared stopped by {SharedStop}", rowSource, result.VideosRefreshed, result.VideosOmitted,
             result.VideosFailed, result.DetailsRefreshed, result.ChannelsSeen, result.ChannelMissesCounted, result.ChannelsVanished,
             result.ChannelSaveFailures, result.StatsStopCode ?? "nothing", result.SharedStopCode ?? "nothing");
         return result;
@@ -75,7 +78,7 @@ public sealed partial class ExistenceSweepStep(
         {
             if (!await TrySaveAsync(s, [id], stage, ct))
             {
-                logger.LogError("Existence sweep {What} could not be saved for {VideoId}; retried next run", what, id);
+                logger.LogError("Existence sweep {What} could not be saved for {VideoId}; retried next run", what, TrackingStep.LoggedKey(s.Source, id));
             }
         }
     }

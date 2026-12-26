@@ -108,6 +108,36 @@ public class LiveDayVerdictTests
         Assert.Empty((await TodayAsync(w)).FailingPoints);
     }
 
+    // Owner steps share the pass but serve the owner's channels, not the study, so the go or no-go for the measured
+    // week must not move when one of them stops early. They still show in the day's step list.
+    [Fact]
+    public async Task OwnerStepsFailing_DontChangeTheStudyVerdict()
+    {
+        using var w = new LiveWeekWorld();
+        w.GoodDay(Today);
+        w.Pass(Today, 2, null, DataSource.Fixture,
+            (CollectorStepNames.OwnerTracking, PublicChannelErrorCodes.QuotaRefused, 4, 1),
+            (CollectorStepNames.OwnerExistenceSweep, PublicChannelErrorCodes.Misconfigured, 2, 0),
+            (CollectorStepNames.OwnerScoring, PublicChannelErrorCodes.NotApproved, 1, 0));
+
+        var day = await TodayAsync(w);
+
+        Assert.True(day.Passes);
+        Assert.Empty(day.FailingPoints);
+        Assert.Equal(PublicChannelErrorCodes.QuotaRefused, Assert.Single(day.Steps, s => s.Step == CollectorStepNames.OwnerTracking).LastEnding);
+    }
+
+    // Google's quota is one pool for the whole project, so an owner call answered quotaExceeded still fails point 2.
+    [Fact]
+    public async Task OwnerCallAnsweredQuotaExceeded_StillFailsPoint2()
+    {
+        using var w = new LiveWeekWorld();
+        w.GoodDay(Today);
+        w.Ledger(Today, QuotaBucket.Shared, QuotaLedgerMethods.VideoStats, QuotaCallOutcome.QuotaExceeded, CollectorStepNames.OwnerTracking);
+
+        Assert.Equal(["2: Google answered quotaExceeded"], (await TodayAsync(w)).FailingPoints);
+    }
+
     [Fact]
     public async Task OtherSourcesPassRecord_IsNotCounted()
     {

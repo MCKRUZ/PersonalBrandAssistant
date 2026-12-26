@@ -73,6 +73,39 @@ public sealed class YouTubeApiClient : IYouTubeApiClient
             .ToList();
     }
 
+    public async Task<IReadOnlyList<YouTubeVideoLength>> GetVideoLengthsAsync(
+        IReadOnlyList<string> ids, string accessToken, CancellationToken ct)
+    {
+        if (ids.Count == 0)
+            return [];
+
+        using var service = BuildDataService(accessToken);
+        var request = service.Videos.List("contentDetails");
+        request.Id = new Repeatable<string>(ids);
+        request.MaxResults = 50;
+
+        var response = await request.ExecuteAsync(ct);
+        return (response.Items ?? [])
+            .Select(v => new YouTubeVideoLength(v.Id, Seconds(v.ContentDetails?.Duration)))
+            .ToList();
+    }
+
+    // YouTube gives lengths as ISO 8601 durations, such as PT1M5S.
+    private static int? Seconds(string? isoDuration)
+    {
+        if (string.IsNullOrEmpty(isoDuration))
+            return null;
+
+        try
+        {
+            return (int)System.Xml.XmlConvert.ToTimeSpan(isoDuration).TotalSeconds;
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+    }
+
     public async Task<YouTubeReportResult> RunAnalyticsReportAsync(
         YouTubeReportRequest request, string accessToken, CancellationToken ct)
     {
@@ -83,6 +116,10 @@ public sealed class YouTubeApiClient : IYouTubeApiClient
         query.Metrics = string.Join(",", request.Metrics);
         query.StartDate = request.StartDate.ToString("yyyy-MM-dd");
         query.EndDate = request.EndDate.ToString("yyyy-MM-dd");
+        if (request.Sort is not null)
+            query.Sort = request.Sort;
+        if (request.MaxResults is not null)
+            query.MaxResults = request.MaxResults;
 
         var response = await query.ExecuteAsync(ct);
 

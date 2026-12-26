@@ -66,7 +66,7 @@ public static class GetFormatPredictorResults
                     levels.ToDictionary(l => l, l => CohortJudge.Judge(enrolledChannels, CohortJudge.SettingsFor(s, l, false), s.Now)),
                     CohortJudge.Judge(enrolledChannels, CohortJudge.SettingsFor(s, level, onTimeOnly: true), s.Now)),
                 cohort.Formats, s.Results.PaceBands, level);
-            var synthetic = source == DataSource.Fixture;
+            var synthetic = source.IsFixture();
             var resultDueDays = CohortJudge.SettingsFor(s, level, false).ResultDueDays;
 
             return new FormatPredictorResultsDto(ResultsWording.Ours, synthetic, level, isHeadlineView, epoch, epochs, levels,

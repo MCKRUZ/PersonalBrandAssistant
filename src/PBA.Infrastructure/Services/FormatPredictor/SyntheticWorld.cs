@@ -126,6 +126,17 @@ public sealed class SyntheticWorld
         return new SyntheticWorld(new ReadOnlyCollection<SyntheticChannel>(channels), Seed, Planted);
     }
 
+    /// <summary>
+    /// This world plus hand-made channels, such as the owner's own (slice 8), keeping the planted truth; the added
+    /// channels have none. Every ID must still carry the prefix and be unique.
+    /// </summary>
+    public SyntheticWorld WithChannels(IEnumerable<SyntheticChannel> added)
+    {
+        var all = Channels.Concat(FromChannels(added).Channels).ToList();
+        Validate(all);
+        return new SyntheticWorld(new ReadOnlyCollection<SyntheticChannel>(all), Seed, Planted);
+    }
+
     public SyntheticChannel? FindChannel(string channelId) => _byChannelId.GetValueOrDefault(channelId);
 
     public SyntheticChannel? FindByUploadsPlaylist(string uploadsPlaylistId) =>

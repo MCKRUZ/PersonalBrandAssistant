@@ -1,0 +1,103 @@
+<div class="owner-head">
+  <h2 class="section-title">Your channels</h2>
+  <p class="sub">Your own channels against the odds the study gave them when you registered them.</p>
+  <p class="ours" data-testid="owner-ours">Every odds figure, ending and score in this section is our own estimate from our own
+    readings, never a YouTube figure. Only the Short-guess check shows YouTube's own labels.</p>
+</div>
+
+@if (error()) { <p class="error" role="alert" data-testid="owner-error">{{ error() }}</p> }
+
+@if (owner(); as o) {
+  @if (o.synthetic) { <p class="banner" data-testid="owner-fixture-banner">{{ fixtureBanner }}</p> }
+  <div class="cols">
+    <div class="stack">
+      <app-owner-register [formats]="activeFormats()" [registerNote]="o.registerNote" [synthetic]="o.synthetic"
+        (registered)="onRegistered($event)" />
+      <details data-testid="owner-how-to-read">
+        <summary>How to read this</summary>
+        <div class="body">@for (n of o.notes; track n) { <p class="sub">{{ n }}</p> }</div>
+      </details>
+    </div>
+
+    <div class="stack">
+      @if (o.channels.length) {
+        <section class="panel" data-testid="owner-table">
+          <h2>Registered channels</h2>
+          <div class="scroll">
+            <table>
+              <tr class="head"><th>Channel</th><th class="num">B1 at {{ views(headline()) }}</th><th class="num">B0 at {{ views(headline()) }}</th>
+                <th>Where it stands</th><th>Dates</th></tr>
+              @for (c of o.channels; track c.id) {
+                <tr [attr.data-testid]="'owner-row-' + c.id">
+                  <td><b class="chan-id" [title]="c.channelId">{{ c.channelId }}</b><br>
+                    <span class="sub">{{ c.formatName }}, {{ c.plannedLength === 'Shorts' ? 'Shorts' : 'Long videos' }}</span></td>
+                  @for (k of ['B1', 'B0']; track k) {
+                    @if (find(c, $any(k), headline()); as p) {
+                      <td class="num" [attr.data-label]="k + ' at ' + views(headline())">{{ pct(p.probability) }} <br><span class="range">{{ chanceRange(p) }}</span></td>
+                    } @else { <td class="num sub" [attr.data-label]="k + ' at ' + views(headline())">none</td> }
+                  }
+                  <td data-testid="owner-stands" data-label="Where it stands">
+                    @if (scored(c)) {
+                      @for (s of standsOf(c); track s.text) { <span class="pill" [class]="s.tone">{{ s.text }}</span> }
+                    } @else {
+                      <span class="pill">{{ progress(c) }}</span>
+                    }
+                  </td>
+                  <td class="sub dates">{{ scored(c) ? 'Result' : 'Due' }} {{ dateOf(c.dueAt) }}<br>
+                    {{ c.lastReadAt ? 'Read ' + dateOf(c.lastReadAt) : 'Not read yet' }}</td>
+                </tr>
+              }
+            </table>
+          </div>
+          @for (c of o.channels; track c.id) {
+            <details [attr.data-testid]="'owner-detail-' + c.id">
+              <summary>{{ c.channelId }}: every locked figure<span class="peek" data-testid="owner-note-count">{{ noteCount(c) }}</span></summary>
+              <div class="body"><app-owner-channel-detail [channel]="c" (noteAdded)="onNoteAdded(c.id, $event)" /></div>
+            </details>
+          }
+        </section>
+      } @else {
+        <p class="ghost" data-testid="owner-empty">{{ noChannels }}</p>
+      }
+
+      @if (o.summary; as s) {
+        <section class="panel" data-testid="owner-summary">
+          <h2>How the odds did on your channels, at {{ views(s.level) }} views</h2>
+          <div class="scroll">
+            <table>
+              <tr><th>Model</th><th class="num">Channels scored</th><th class="num">Average Brier</th>
+                <th class="num">B0 on the same channels</th><th class="num">Worst case</th></tr>
+              @for (m of s.models; track m.kind) {
+                <tr [attr.data-testid]="'owner-summary-' + m.kind"><td>{{ kindName(m.kind) }}</td><td class="num">{{ m.channels }}</td>
+                  <td class="num">{{ brierText(m.averageBrier) }}</td><td class="num">{{ brierText(m.b0AverageBrier) }}</td>
+                  <td class="num">{{ brierText(m.averageWorstCaseBrier) }}</td></tr>
+              }
+            </table>
+          </div>
+          <p class="sub" data-testid="owner-summary-sentence">{{ s.sentence }}</p>
+        </section>
+      }
+
+      <details data-testid="owner-health">
+        <summary>Owner tracking health<span class="peek">{{ healthPeek() }}</span></summary>
+        <div class="body">
+          @if (o.steps.length) {
+            <table>
+              <tr><th>Step</th><th>Last ended</th><th>When</th></tr>
+              @for (s of o.steps; track s.step) {
+                <tr><td>{{ stepText(s.step) }}</td><td>{{ s.ending }}</td><td>{{ dateOf(s.endedAt) }}</td></tr>
+              }
+            </table>
+          } @else {
+            <p class="sub">The owner steps haven't run yet. They run with each collector pass.</p>
+          }
+        </div>
+      </details>
+
+      <details data-testid="owner-short-guess">
+        <summary>Short-guess check: does a short video really mean a Short?</summary>
+        <div class="body"><app-owner-short-guess /></div>
+      </details>
+    </div>
+  </div>
+}

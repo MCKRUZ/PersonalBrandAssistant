@@ -21,7 +21,7 @@ public class RetentionCoverageTests
             .Where(t => t.Namespace == EntityNamespace)
             .ToList();
 
-        Assert.Equal(30, entities.Count);
+        Assert.Equal(33, entities.Count);
         foreach (var type in entities)
         {
             Assert.True(RetentionRegistry.Rules.TryGetValue(type, out var rule), $"{type.Name} has no retention rule");
@@ -55,6 +55,21 @@ public class RetentionCoverageTests
         Assert.Equal(expectedClass, rule.Class);
         Assert.Equal(expectedClock, rule.TimestampProperty);
         Assert.False(rule.KeptIndefinitely);
+    }
+
+    // Slice 8: owner predictions and scores expire as derived rows; a note goes only with its channel, so it never
+    // vanishes while the score it explains is still shown.
+    [Theory]
+    [InlineData(typeof(OwnerPrediction), RetentionClass.Derived, nameof(OwnerPrediction.PredictedAt), false)]
+    [InlineData(typeof(OwnerPredictionScore), RetentionClass.Derived, nameof(OwnerPredictionScore.ScoredAt), false)]
+    [InlineData(typeof(OwnerChannelNote), RetentionClass.Own, nameof(OwnerChannelNote.WrittenAt), true)]
+    public void RetentionRegistry_OwnerTables_PinClassAndClock(Type entity, RetentionClass expectedClass, string expectedClock,
+        bool kept)
+    {
+        var rule = RetentionRegistry.Rules[entity];
+        Assert.Equal(expectedClass, rule.Class);
+        Assert.Equal(expectedClock, rule.TimestampProperty);
+        Assert.Equal(kept, rule.KeptIndefinitely);
     }
 
     // The version record holds the hand-check gate slice 5 reads; if it expired, a passed version would look unchecked.

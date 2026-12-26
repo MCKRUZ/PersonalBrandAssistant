@@ -33,7 +33,7 @@ public sealed partial class TrackingStep
             var channel = open[candidate.CohortChannelId];
             if (channel.PlaylistId is null)
             {
-                logger.LogWarning("Channel {ChannelId} has no metadata row; uploads check skipped and not counted", channel.ChannelId);
+                logger.LogWarning("Cohort channel {CohortChannelId} has no metadata row; uploads check skipped and not counted", channel.Id);
                 continue;
             }
 
@@ -114,7 +114,7 @@ public sealed partial class TrackingStep
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogError(ex, "Uploads check for channel {ChannelId} could not be saved; counting it failed", target.ChannelId);
+            logger.LogError(ex, "Uploads check for cohort channel {CohortChannelId} could not be saved; counting it failed", target.Id);
             db.ChangeTracker.Clear();
             await RecordFailedUploadsCheckAsync(run, target.Id, ct);
         }
@@ -180,7 +180,7 @@ public sealed partial class TrackingStep
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogError(ex, "Uploads page for channel {ChannelId} threw", target.ChannelId);
+                logger.LogError(ex, "Uploads page for cohort channel {CohortChannelId} threw", target.Id);
                 return ([], PublicChannelErrorCodes.Upstream);
             }
 

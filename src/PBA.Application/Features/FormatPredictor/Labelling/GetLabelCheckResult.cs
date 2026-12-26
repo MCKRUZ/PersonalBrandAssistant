@@ -31,7 +31,7 @@ public static class GetLabelCheckResult
 
             var states = await LabelCheckItemState.LoadAsync(db, sample.Id, ct);
             var answered = states.Count(st => st.IsAnswered);
-            var fixture = sample.Source == DataSource.Fixture;
+            var fixture = sample.Source.IsFixture();
             if (sample.ClosedAt is null)
             {
                 return Result<LabelCheckResultDto>.Success(new LabelCheckResultDto(sample.Id, false, fixture, states.Count,

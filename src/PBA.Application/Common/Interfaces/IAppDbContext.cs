@@ -51,6 +51,9 @@ public interface IAppDbContext
     DbSet<FormatPrediction> FormatPredictions { get; }
     DbSet<FormatModelVerdict> FormatModelVerdicts { get; }
     DbSet<FormatVerdictChannel> FormatVerdictChannels { get; }
+    DbSet<OwnerPrediction> OwnerPredictions { get; }
+    DbSet<OwnerPredictionScore> OwnerPredictionScores { get; }
+    DbSet<OwnerChannelNote> OwnerChannelNotes { get; }
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Sets the change-tracker ORIGINAL value of a tracked entity's property — used to seed an
