@@ -1,0 +1,55 @@
+using PBA.Domain.Enums;
+using Xunit;
+
+namespace PBA.Application.Tests.FormatPredictor;
+
+// Every FormatPredictor enum is stored as an int. DataSource.Fixture's value is hard-coded in a
+// Postgres check constraint and Unknown = 0 means "treat as live", so reordering a member would
+// silently relabel existing rows. This pins each member's stored value and each enum's size.
+public class StoredEnumValuesTests
+{
+    public static TheoryData<Type, string, int> Members => new()
+    {
+        { typeof(FormatLength), "LikelyShort", 0 }, { typeof(FormatLength), "Long", 1 }, { typeof(FormatLength), "Either", 2 },
+        { typeof(RatingStatus), "Proposed", 0 }, { typeof(RatingStatus), "ConfirmedByOwner", 1 },
+        { typeof(CohortStatus), "Candidate", 0 }, { typeof(CohortStatus), "Deferred", 1 }, { typeof(CohortStatus), "Enrolled", 2 },
+        { typeof(CohortStatus), "Rejected", 3 }, { typeof(CohortStatus), "Vanished", 4 },
+        { typeof(EnrolmentOutcome), "Enrolled", 0 }, { typeof(EnrolmentOutcome), "Rejected", 1 },
+        { typeof(EnrolmentOutcome), "Deferred", 2 }, { typeof(EnrolmentOutcome), "Vanished", 3 },
+        { typeof(EnrolmentRule), "Subscribers", 0 }, { typeof(EnrolmentRule), "SubscribersVisible", 1 },
+        { typeof(EnrolmentRule), "UploadHistoryAffordable", 2 }, { typeof(EnrolmentRule), "StratumCapacity", 3 },
+        { typeof(EnrolmentRule), "Age", 4 }, { typeof(EnrolmentRule), "MinimumUploads", 5 },
+        { typeof(RuleResult), "Passed", 0 }, { typeof(RuleResult), "Failed", 1 }, { typeof(RuleResult), "NotEvaluated", 2 },
+        { typeof(DataSource), "Unknown", 0 }, { typeof(DataSource), "Fixture", 1 }, { typeof(DataSource), "YouTubeApi", 2 },
+        { typeof(QuotaBucket), "Shared", 0 }, { typeof(QuotaBucket), "Search", 1 }, { typeof(QuotaBucket), "BatchGetStats", 2 },
+        { typeof(QuotaCallOutcome), "Reserved", 0 }, { typeof(QuotaCallOutcome), "Succeeded", 1 },
+        { typeof(QuotaCallOutcome), "Failed", 2 }, { typeof(QuotaCallOutcome), "QuotaExceeded", 3 },
+        { typeof(RetentionClass), "Own", 0 }, { typeof(RetentionClass), "Derived", 1 }, { typeof(RetentionClass), "Metadata", 2 },
+        { typeof(RetentionClass), "Statistics", 3 }, { typeof(RetentionClass), "Text", 4 },
+    };
+
+    [Theory]
+    [MemberData(nameof(Members))]
+    public void StoredEnums_NumericValues_ArePinned(Type enumType, string member, int expected)
+    {
+        var value = Enum.Parse(enumType, member);
+
+        Assert.Equal(expected, Convert.ToInt32(value));
+    }
+
+    [Theory]
+    [InlineData(typeof(FormatLength), 3)]
+    [InlineData(typeof(RatingStatus), 2)]
+    [InlineData(typeof(CohortStatus), 5)]
+    [InlineData(typeof(EnrolmentOutcome), 4)]
+    [InlineData(typeof(EnrolmentRule), 6)]
+    [InlineData(typeof(RuleResult), 3)]
+    [InlineData(typeof(DataSource), 3)]
+    [InlineData(typeof(QuotaBucket), 3)]
+    [InlineData(typeof(QuotaCallOutcome), 4)]
+    [InlineData(typeof(RetentionClass), 5)]
+    public void StoredEnums_MemberCount_IsPinned(Type enumType, int expectedCount)
+    {
+        Assert.Equal(expectedCount, Enum.GetValues(enumType).Length);
+    }
+}

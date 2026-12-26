@@ -102,7 +102,7 @@ Discord bot token for the **system-ai** persona (the Dungeon Crawler Carl System
 #### Civitai API Key
 ## Civitai API Key
 
-**Key:** `f3c2926aa7fcc3919915fd3a079b7f21`
+**Key:** removed. It was exposed in this public repo and is being revoked. Store the replacement in the DevSecrets vault (`DevSecret:CIVITAI_API_KEY`), never here.
 
 **Use:** Civitai model downloads via API (`https://civitai.com/api/download/models/{…
 *Tags: civitai, api-key, credentials, download, lora*

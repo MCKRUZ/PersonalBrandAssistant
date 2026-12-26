@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using PBA.Domain.Entities;
+using PBA.Domain.Entities.FormatPredictor;
 
 namespace PBA.Application.Common.Interfaces;
 
@@ -20,6 +21,15 @@ public interface IAppDbContext
 
     /// <summary>Video bytes of a clip PBA is holding until its hand-over moment.</summary>
     DbSet<HeldMedia> HeldMedia { get; }
+    DbSet<FormatDefinition> FormatDefinitions { get; }
+    DbSet<DiscoveryRun> DiscoveryRuns { get; }
+    DbSet<DiscoveryHit> DiscoveryHits { get; }
+    DbSet<CohortChannel> CohortChannels { get; }
+    DbSet<EnrolmentDecision> EnrolmentDecisions { get; }
+    DbSet<CohortChannelMetadata> CohortChannelMetadata { get; }
+    DbSet<CohortChannelSnapshot> CohortChannelSnapshots { get; }
+    DbSet<QuotaLedgerEntry> QuotaLedgerEntries { get; }
+    DbSet<RetentionRun> RetentionRuns { get; }
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Sets the change-tracker ORIGINAL value of a tracked entity's property — used to seed an

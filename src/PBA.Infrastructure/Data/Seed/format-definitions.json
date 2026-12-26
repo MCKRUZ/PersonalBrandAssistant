@@ -1,0 +1,550 @@
+{
+  "formats": [
+    {
+      "key": "history-documentary",
+      "name": "Narrated history documentary",
+      "description": "A narrator tells a historical story over archive images, maps and stock footage. Long-form and research-heavy.",
+      "expectedLength": "Long",
+      "searchQueries": [
+        "history documentary narrated",
+        "untold history explained"
+      ],
+      "aiFeasibility": 4,
+      "workPerVideo": 4
+    },
+    {
+      "key": "true-crime-narration",
+      "name": "True crime narration",
+      "description": "A narrated retelling of a real criminal case over photos, documents and B-roll. Darker in tone than history documentaries.",
+      "expectedLength": "Long",
+      "searchQueries": [
+        "true crime story narrated",
+        "unsolved case explained"
+      ],
+      "aiFeasibility": 4,
+      "workPerVideo": 4
+    },
+    {
+      "key": "reddit-story-narration",
+      "name": "Reddit story narration over gameplay",
+      "description": "A synthetic voice reads a forum story while unrelated gameplay or satisfying footage plays underneath.",
+      "expectedLength": "Either",
+      "searchQueries": [
+        "reddit stories narrated",
+        "aita story"
+      ],
+      "aiFeasibility": 5,
+      "workPerVideo": 1
+    },
+    {
+      "key": "top-10-listicle",
+      "name": "Top 10 list video",
+      "description": "A countdown of ten items on one theme, each with a short narrated segment over stock clips.",
+      "expectedLength": "Long",
+      "searchQueries": [
+        "top 10 facts",
+        "top 10 list ranked"
+      ],
+      "aiFeasibility": 5,
+      "workPerVideo": 2
+    },
+    {
+      "key": "motivational-quotes",
+      "name": "Motivational quotes over stock footage",
+      "description": "Short quotes read or shown as text over cinematic stock footage and music.",
+      "expectedLength": "LikelyShort",
+      "searchQueries": [
+        "motivational quotes",
+        "stoic quotes motivation"
+      ],
+      "aiFeasibility": 5,
+      "workPerVideo": 1
+    },
+    {
+      "key": "philosophy-explainer",
+      "name": "Philosophy explainer",
+      "description": "A narrated walk through one philosophical idea or thinker, illustrated with art and simple graphics.",
+      "expectedLength": "Long",
+      "searchQueries": [
+        "stoicism explained",
+        "philosophy explained simply"
+      ],
+      "aiFeasibility": 4,
+      "workPerVideo": 3
+    },
+    {
+      "key": "science-explainer-animation",
+      "name": "Animated science explainer",
+      "description": "A narrated explanation of a science topic carried by custom 2D or 3D animation rather than stock footage.",
+      "expectedLength": "Long",
+      "searchQueries": [
+        "science explained animation",
+        "how does it work animated"
+      ],
+      "aiFeasibility": 3,
+      "workPerVideo": 4
+    },
+    {
+      "key": "space-explainer",
+      "name": "Space and universe explainer",
+      "description": "Narrated facts about planets, stars and cosmology over space imagery and renders.",
+      "expectedLength": "Either",
+      "searchQueries": [
+        "space facts",
+        "universe explained"
+      ],
+      "aiFeasibility": 4,
+      "workPerVideo": 3
+    },
+    {
+      "key": "scary-story-narration",
+      "name": "Scary story narration",
+      "description": "A slow, atmospheric narration of a fictional horror story over dark imagery and ambient sound.",
+      "expectedLength": "Long",
+      "searchQueries": [
+        "scary stories narrated",
+        "creepypasta narration"
+      ],
+      "aiFeasibility": 4,
+      "workPerVideo": 3
+    },
+    {
+      "key": "sleep-story",
+      "name": "Sleep story",
+      "description": "A calm, deliberately slow narration meant to help viewers fall asleep, over dim static or slow visuals.",
+      "expectedLength": "Long",
+      "searchQueries": [
+        "sleep story for adults",
+        "boring history for sleep"
+      ],
+      "aiFeasibility": 5,
+      "workPerVideo": 2
+    },
+    {
+      "key": "lofi-ambient-music",
+      "name": "Lo-fi or ambient music mix",
+      "description": "A long mix of original or licensed background music over a looping illustration.",
+      "expectedLength": "Long",
+      "searchQueries": [
+        "lofi beats to study",
+        "ambient music for focus"
+      ],
+      "aiFeasibility": 4,
+      "workPerVideo": 1
+    },
+    {
+      "key": "rain-white-noise",
+      "name": "Rain and white-noise loop",
+      "description": "Hours of rain, fan or white noise over a still or looping image. No narration and no music.",
+      "expectedLength": "Long",
+      "searchQueries": [
+        "rain sounds for sleeping",
+        "white noise 10 hours"
+      ],
+      "aiFeasibility": 5,
+      "workPerVideo": 1,
+      "deliberatelyPlain": true
+    },
+    {
+      "key": "silent-screen-recording",
+      "name": "Silent screen recording",
+      "description": "A plain recording of a computer screen showing how to do a task, with no voice and at most on-screen text.",
+      "expectedLength": "Long",
+      "searchQueries": [
+        "screen recording tutorial no talking",
+        "how to tutorial no voice"
+      ],
+      "aiFeasibility": 2,
+      "workPerVideo": 2,
+      "deliberatelyPlain": true
+    },
+    {
+      "key": "public-domain-photo-slideshow",
+      "name": "Public-domain photo slideshow with captions",
+      "description": "Archive photos shown one after another with short captions and quiet music. No narration.",
+      "expectedLength": "Long",
+      "searchQueries": [
+        "old photos slideshow",
+        "historical photos with captions"
+      ],
+      "aiFeasibility": 5,
+      "workPerVideo": 1,
+      "deliberatelyPlain": true
+    },
+    {
+      "key": "software-tutorial-voiceover",
+      "name": "Software tutorial with voiceover",
+      "description": "A screen recording of an application with a voiceover explaining each step. Unlike the silent version, it is narrated.",
+      "expectedLength": "Long",
+      "searchQueries": [
+        "beginner tutorial step by step",
+        "excel tutorial for beginners"
+      ],
+      "aiFeasibility": 2,
+      "workPerVideo": 3
+    },
+    {
+      "key": "coding-tutorial",
+      "name": "Coding tutorial",
+      "description": "Code written and explained on screen with a voiceover, usually building a small project.",
+      "expectedLength": "Long",
+      "searchQueries": [
+        "coding tutorial for beginners",
+        "python project tutorial"
+      ],
+      "aiFeasibility": 2,
+      "workPerVideo": 4
+    },
+    {
+      "key": "ai-news-roundup",
+      "name": "AI news roundup",
+      "description": "A narrated summary of recent AI announcements and tools over screenshots and B-roll.",
+      "expectedLength": "Either",
+      "searchQueries": [
+        "ai news this week",
+        "new ai tools news"
+      ],
+      "aiFeasibility": 4,
+      "workPerVideo": 3
+    },
+    {
+      "key": "tech-comparison",
+      "name": "Tech product comparison",
+      "description": "Two or more gadgets compared side by side with spec tables, product imagery and a verdict, without a presenter on camera.",
+      "expectedLength": "Long",
+      "searchQueries": [
+        "which should you buy comparison",
+        "spec comparison vs"
+      ],
+      "aiFeasibility": 3,
+      "workPerVideo": 3
+    },
+    {
+      "key": "stock-market-recap",
+      "name": "Stock market news recap",
+      "description": "A narrated recap of market moves with charts and headlines.",
+      "expectedLength": "Long",
+      "searchQueries": [
+        "stock market news today",
+        "stocks to watch this week"
+      ],
+      "aiFeasibility": 4,
+      "workPerVideo": 3
+    },
+    {
+      "key": "personal-finance-explainer",
+      "name": "Personal finance explainer",
+      "description": "A narrated explanation of budgeting, saving or investing basics with simple graphics.",
+      "expectedLength": "Long",
+      "searchQueries": [
+        "personal finance explained",
+        "how to budget money"
+      ],
+      "aiFeasibility": 4,
+      "workPerVideo": 3
+    },
+    {
+      "key": "book-summary",
+      "name": "Animated book summary",
+      "description": "The main ideas of one non-fiction book narrated over simple animation or drawings.",
+      "expectedLength": "Long",
+      "searchQueries": [
+        "book summary animated",
+        "book summary in 10 minutes"
+      ],
+      "aiFeasibility": 4,
+      "workPerVideo": 3
+    },
+    {
+      "key": "movie-recap",
+      "name": "Movie recap",
+      "description": "A narrated plot summary of a film or series. Depends on short clips, so fair-use risk is higher.",
+      "expectedLength": "Long",
+      "searchQueries": [
+        "movie recap",
+        "movie explained in minutes"
+      ],
+      "aiFeasibility": 3,
+      "workPerVideo": 4
+    },
+    {
+      "key": "gameplay-no-commentary",
+      "name": "Gameplay with no commentary",
+      "description": "Raw captured gameplay with game audio only. No voice, no edits beyond trimming.",
+      "expectedLength": "Long",
+      "searchQueries": [
+        "gameplay no commentary",
+        "full walkthrough no commentary"
+      ],
+      "aiFeasibility": 1,
+      "workPerVideo": 2,
+      "deliberatelyPlain": true
+    },
+    {
+      "key": "game-tips-guide",
+      "name": "Game tips and guides",
+      "description": "Gameplay footage with a voiceover or text explaining strategies, builds or secrets.",
+      "expectedLength": "Either",
+      "searchQueries": [
+        "beginner tips and tricks game",
+        "game guide best build"
+      ],
+      "aiFeasibility": 2,
+      "workPerVideo": 3
+    },
+    {
+      "key": "minecraft-build-timelapse",
+      "name": "Minecraft build timelapse",
+      "description": "A sped-up recording of a Minecraft build from start to finish, often with music.",
+      "expectedLength": "Either",
+      "searchQueries": [
+        "minecraft build timelapse",
+        "minecraft house tutorial"
+      ],
+      "aiFeasibility": 1,
+      "workPerVideo": 3
+    },
+    {
+      "key": "oddly-satisfying",
+      "name": "Oddly satisfying clips",
+      "description": "Short loops of cutting, pouring, sorting or machines, chosen to be pleasant to watch.",
+      "expectedLength": "LikelyShort",
+      "searchQueries": [
+        "oddly satisfying video",
+        "satisfying asmr shorts"
+      ],
+      "aiFeasibility": 2,
+      "workPerVideo": 2
+    },
+    {
+      "key": "hands-only-cooking",
+      "name": "Hands-only cooking recipe",
+      "description": "A recipe filmed from above showing only hands and food, with kitchen sounds and on-screen text.",
+      "expectedLength": "Either",
+      "searchQueries": [
+        "recipe no talking",
+        "easy recipe asmr cooking"
+      ],
+      "aiFeasibility": 1,
+      "workPerVideo": 4
+    },
+    {
+      "key": "hands-only-diy-craft",
+      "name": "Hands-only DIY or craft",
+      "description": "A craft or home project filmed showing only hands and materials, without narration.",
+      "expectedLength": "Either",
+      "searchQueries": [
+        "diy craft tutorial no talking",
+        "easy diy ideas hands only"
+      ],
+      "aiFeasibility": 1,
+      "workPerVideo": 4
+    },
+    {
+      "key": "drawing-timelapse",
+      "name": "Drawing or painting timelapse",
+      "description": "A sped-up recording of an artwork being made, on paper or a tablet, with music.",
+      "expectedLength": "Either",
+      "searchQueries": [
+        "drawing timelapse",
+        "speed painting"
+      ],
+      "aiFeasibility": 1,
+      "workPerVideo": 4
+    },
+    {
+      "key": "ai-art-showcase",
+      "name": "AI art showcase",
+      "description": "A sequence of AI-generated images on one theme set to music, sometimes with prompts shown.",
+      "expectedLength": "LikelyShort",
+      "searchQueries": [
+        "ai art showcase",
+        "ai generated images"
+      ],
+      "aiFeasibility": 5,
+      "workPerVideo": 1
+    },
+    {
+      "key": "geography-map-explainer",
+      "name": "Map and geography explainer",
+      "description": "A narrated explanation of a place, border or region built around animated maps.",
+      "expectedLength": "Long",
+      "searchQueries": [
+        "geography explained map",
+        "why borders look like this"
+      ],
+      "aiFeasibility": 3,
+      "workPerVideo": 4
+    },
+    {
+      "key": "bar-chart-race",
+      "name": "Animated data comparison",
+      "description": "An animated chart comparing values over time or by size, with music and little or no narration.",
+      "expectedLength": "Either",
+      "searchQueries": [
+        "bar chart race",
+        "population comparison animation"
+      ],
+      "aiFeasibility": 4,
+      "workPerVideo": 2
+    },
+    {
+      "key": "countdown-timer",
+      "name": "Countdown timer video",
+      "description": "A plain on-screen countdown of a fixed length, sometimes with an alarm at the end.",
+      "expectedLength": "Long",
+      "searchQueries": [
+        "10 minute timer",
+        "countdown timer with alarm"
+      ],
+      "aiFeasibility": 5,
+      "workPerVideo": 1,
+      "deliberatelyPlain": true
+    },
+    {
+      "key": "vocabulary-flashcards",
+      "name": "Vocabulary flashcards",
+      "description": "Words or phrases in another language shown and spoken one after another, with translations.",
+      "expectedLength": "Either",
+      "searchQueries": [
+        "learn spanish words",
+        "vocabulary practice listening"
+      ],
+      "aiFeasibility": 4,
+      "workPerVideo": 2
+    },
+    {
+      "key": "trivia-quiz",
+      "name": "Trivia quiz",
+      "description": "Questions shown on screen with a countdown before each answer is revealed.",
+      "expectedLength": "Either",
+      "searchQueries": [
+        "trivia quiz questions",
+        "guess the country quiz"
+      ],
+      "aiFeasibility": 5,
+      "workPerVideo": 2
+    },
+    {
+      "key": "riddles-brain-teasers",
+      "name": "Riddles and brain teasers",
+      "description": "A short riddle or visual puzzle with a pause before the answer.",
+      "expectedLength": "LikelyShort",
+      "searchQueries": [
+        "riddles with answers",
+        "brain teaser puzzle"
+      ],
+      "aiFeasibility": 5,
+      "workPerVideo": 1
+    },
+    {
+      "key": "did-you-know-facts",
+      "name": "Did-you-know fact shorts",
+      "description": "One surprising fact per short video, read over a matching stock clip.",
+      "expectedLength": "LikelyShort",
+      "searchQueries": [
+        "did you know facts",
+        "facts you didn't know"
+      ],
+      "aiFeasibility": 5,
+      "workPerVideo": 1
+    },
+    {
+      "key": "guided-meditation",
+      "name": "Guided meditation",
+      "description": "A calm voice leads a meditation or breathing exercise over slow visuals and soft sound.",
+      "expectedLength": "Long",
+      "searchQueries": [
+        "guided meditation",
+        "breathing exercise for anxiety"
+      ],
+      "aiFeasibility": 4,
+      "workPerVideo": 2
+    },
+    {
+      "key": "public-domain-audiobook",
+      "name": "Public-domain audiobook reading",
+      "description": "A full reading of an out-of-copyright book over a still cover image.",
+      "expectedLength": "Long",
+      "searchQueries": [
+        "public domain audiobook",
+        "classic audiobook full"
+      ],
+      "aiFeasibility": 5,
+      "workPerVideo": 1,
+      "deliberatelyPlain": true
+    },
+    {
+      "key": "hands-only-unboxing",
+      "name": "Hands-only unboxing",
+      "description": "A product opened and shown on a table, filmed showing only hands, with natural sound.",
+      "expectedLength": "Either",
+      "searchQueries": [
+        "unboxing no talking",
+        "asmr unboxing"
+      ],
+      "aiFeasibility": 1,
+      "workPerVideo": 3
+    },
+    {
+      "key": "city-walking-tour",
+      "name": "City walking tour POV",
+      "description": "A long, steady first-person walk through a city, with street sound and no narration.",
+      "expectedLength": "Long",
+      "searchQueries": [
+        "walking tour 4k",
+        "city walk pov"
+      ],
+      "aiFeasibility": 1,
+      "workPerVideo": 3
+    },
+    {
+      "key": "whiteboard-explainer",
+      "name": "Whiteboard animation explainer",
+      "description": "A narrated explanation drawn line by line on a virtual whiteboard.",
+      "expectedLength": "Long",
+      "searchQueries": [
+        "whiteboard animation explained",
+        "explained with whiteboard drawing"
+      ],
+      "aiFeasibility": 3,
+      "workPerVideo": 4
+    },
+    {
+      "key": "stick-figure-animation",
+      "name": "Stick-figure animated comedy",
+      "description": "Short comedic sketches animated with simple stick figures and voice or text.",
+      "expectedLength": "LikelyShort",
+      "searchQueries": [
+        "stick figure animation",
+        "stickman funny animation"
+      ],
+      "aiFeasibility": 2,
+      "workPerVideo": 4
+    },
+    {
+      "key": "psychology-facts",
+      "name": "Psychology facts",
+      "description": "Narrated claims about human behaviour over stock footage, often as short lists.",
+      "expectedLength": "Either",
+      "searchQueries": [
+        "psychology facts",
+        "dark psychology tricks"
+      ],
+      "aiFeasibility": 5,
+      "workPerVideo": 2
+    },
+    {
+      "key": "mythology-stories",
+      "name": "Mythology stories",
+      "description": "A narrated retelling of a myth or legend over paintings and illustrations.",
+      "expectedLength": "Long",
+      "searchQueries": [
+        "greek mythology explained",
+        "mythology stories narrated"
+      ],
+      "aiFeasibility": 4,
+      "workPerVideo": 3
+    }
+  ]
+}

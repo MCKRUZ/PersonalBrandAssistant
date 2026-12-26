@@ -1,0 +1,5 @@
+# Kept local: spec.md holds hand-collected channel findings, the config holds machine paths,
+# and the prompts are generated scaffolding. This repo is public.
+spec.md
+deep_plan_config.json
+sections/.prompts/

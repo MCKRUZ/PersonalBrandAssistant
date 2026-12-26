@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using PBA.Application.Common.Interfaces;
 using PBA.Domain.Entities;
+using PBA.Domain.Entities.FormatPredictor;
 
 namespace PBA.Infrastructure.Data;
 
@@ -21,6 +22,15 @@ public class ApplicationDbContext : DbContext, IAppDbContext
     public DbSet<BrandRankingProfile> BrandRankingProfiles => Set<BrandRankingProfile>();
     public DbSet<ChannelMetricSnapshot> ChannelMetricSnapshots => Set<ChannelMetricSnapshot>();
     public DbSet<HeldMedia> HeldMedia => Set<HeldMedia>();
+    public DbSet<FormatDefinition> FormatDefinitions => Set<FormatDefinition>();
+    public DbSet<DiscoveryRun> DiscoveryRuns => Set<DiscoveryRun>();
+    public DbSet<DiscoveryHit> DiscoveryHits => Set<DiscoveryHit>();
+    public DbSet<CohortChannel> CohortChannels => Set<CohortChannel>();
+    public DbSet<EnrolmentDecision> EnrolmentDecisions => Set<EnrolmentDecision>();
+    public DbSet<CohortChannelMetadata> CohortChannelMetadata => Set<CohortChannelMetadata>();
+    public DbSet<CohortChannelSnapshot> CohortChannelSnapshots => Set<CohortChannelSnapshot>();
+    public DbSet<QuotaLedgerEntry> QuotaLedgerEntries => Set<QuotaLedgerEntry>();
+    public DbSet<RetentionRun> RetentionRuns => Set<RetentionRun>();
 
     public void SetOriginalValue<TEntity>(TEntity entity, string propertyName, object value)
         where TEntity : class

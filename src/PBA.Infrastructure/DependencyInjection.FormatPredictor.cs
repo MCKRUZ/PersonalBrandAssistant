@@ -1,0 +1,75 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+using PBA.Application.Common.Interfaces;
+using PBA.Infrastructure.Configuration;
+using PBA.Infrastructure.Services.FormatPredictor;
+
+namespace PBA.Infrastructure;
+
+// Format Predictor registrations, kept apart so DependencyInjection.cs stays under 400 lines.
+public static partial class DependencyInjection
+{
+    /// <summary>
+    /// Registers the Format Predictor: options (validated on start), the singleton quota guard, the fixture
+    /// world, the single factory-built <see cref="IPublicChannelDataSource"/>, and retention. Requires
+    /// IDbContextFactory&lt;ApplicationDbContext&gt; and TimeProvider, both registered by
+    /// AddInfrastructureDependencies (the factory beside AddDbContext).
+    /// </summary>
+    public static IServiceCollection AddFormatPredictorDependencies(
+        this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddFormatPredictorOptions(configuration);
+        services.AddSingleton<IQuotaGuard, QuotaGuard>();
+
+        // Built on first resolve, which only happens when Source = Fixture and a collector pass asks for the
+        // data source. Its channels answer the seeded format queries, ten per distinct query, so every
+        // stratum can find candidates in fixture mode.
+        services.AddSingleton(sp =>
+        {
+            var queries = sp.GetRequiredService<IFormatDefinitionSource>().Load()
+                .SelectMany(f => f.SearchQueries)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            return SyntheticWorld.Generate(new SyntheticWorldSpec
+            {
+                Seed = PublicChannelDataSourceFactory.FixtureWorldSeed,
+                Anchor = sp.GetRequiredService<TimeProvider>().GetUtcNow(),
+                Queries = queries,
+                ChannelCount = 10 * queries.Count,
+            });
+        });
+
+        // Scoped: the collector resolves it once per pass inside a scope.
+        services.AddScoped<IPublicChannelDataSource>(PublicChannelDataSourceFactory.Create);
+
+        // Collector steps run in this order within each pass.
+        services.AddScoped<ICollectorStep, DiscoveryStep>();
+        services.AddScoped<EnrolmentEvaluator>();
+        services.AddScoped<ICollectorStep>(sp => sp.GetRequiredService<EnrolmentEvaluator>());
+        services.AddHostedService<FormatPredictorCollectorService>();
+
+        // Retention runs whether or not the feature is enabled.
+        services.AddScoped<RetentionSweeper>();
+        services.AddScoped<IRetentionHealth, RetentionHealth>();
+        services.AddSingleton<IFormatPredictorSettingsReader, FormatPredictorSettingsReader>();
+        services.AddSingleton<IFormatDefinitionSource, JsonFormatDefinitionSource>();
+        services.AddScoped<IFormatDefinitionSeedService, FormatDefinitionSeedService>();
+        services.AddHostedService<FormatPredictorRetentionService>();
+        return services;
+    }
+
+    /// <summary>Binds FormatPredictor settings and validates them at startup: a bad value stops the app.</summary>
+    public static IServiceCollection AddFormatPredictorOptions(
+        this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<FormatPredictorOptions>()
+            .Bind(configuration.GetSection(FormatPredictorOptions.SectionName))
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<FormatPredictorOptions>>(sp =>
+            new FormatPredictorOptionsValidator(
+                sp.GetRequiredService<IHostEnvironment>(), TimeZoneInfo.FindSystemTimeZoneById));
+        return services;
+    }
+}
