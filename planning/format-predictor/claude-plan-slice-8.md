@@ -1,6 +1,6 @@
 # Format Predictor: implementation plan, slice 8 (the owner's channels against the predictions)
 
-Revision 1, 2026-12-26. Draft for the owner's review.
+Revision 2, 2026-12-26. Draft for the owner's review. Revision 2 folds in review round 1; section 11 lists each finding and what changed.
 
 This plan extends `claude-plan.md` (slices 0 to 2) and the plans for slices 3 to 7. Their rules still hold:
 - official API only, no scraping;
@@ -8,7 +8,7 @@ This plan extends `claude-plan.md` (slices 0 to 2) and the plans for slices 3 to
 - every rate shows its denominator and range;
 - nothing collected from other channels, and no model fitted on it, is committed to this public repository.
 
-**Stacking.** Pull requests #65 to #70 (slices 0 to 7) and #71 (the YouTube disconnect and 30-day deletion) are open on GitHub as of 2026-12-26. The branch `format-predictor/slice-8` starts from slice 7's head (e4fcf6c). It does not contain #71; section 6 needs #71's `YouTubeDataEraser` only if it stores anything, and by default it stores nothing.
+**Stacking.** Pull requests #65 to #70 (slices 0 to 7) and #71 (the YouTube disconnect and 30-day deletion) are open on GitHub as of 2026-12-26. The branch `format-predictor/slice-8` starts from slice 7's head (e4fcf6c). It does not contain #71. Slice 8 doesn't need #71: the one piece that touches the owner's OAuth data (section 6) stores nothing.
 
 ## What slice 8 delivers
 
@@ -16,14 +16,14 @@ The handoff's row: "My channel's results compared with the predictions. Done whe
 
 Earlier plans added two items:
 - slice 5: "score each saved prediction against the owner's channel";
-- slice 3 and `policy-notes.md` 5: "measure the likely-Short error rate with `creatorContentType`", which only works on channels the owner has connected.
+- slice 3 and `policy-notes.md` 5: "measure the likely-Short error rate with `creatorContentType`", which works only on channels the owner has connected.
 
 Like slices 6 and 7, it has two parts:
 
 | Part | What | Needs |
 | --- | --- | --- |
 | **A. Build** | Registering an owner channel, locked predictions, tracking it with the cohort's own code, scoring every prediction, a "Your channels" section on the results page, and the Short-guess check. Proved on fixtures. | Plan approval |
-| **B. Real use** | Registering a real new channel and scoring it. No new code. | YouTube's approval, live collection, and live results for the chosen format (section 2) |
+| **B. Real use** | Registering a real new channel and scoring it. No new code. | YouTube's approval, live collection, and live results for the chosen format (section 1) |
 
 The Short-guess check (section 6) reads only the owner's connected channel, so it can run before approval. Its first live run still waits for the owner's go-ahead, as the slice 6 own-channel check did.
 
@@ -31,77 +31,91 @@ The Short-guess check (section 6) reads only the owner's connected channel, so i
 
 **No real prediction for the owner's channel can exist before YouTube approves the app.** Every odds figure comes from the cohort:
 - B1's live rate for a format needs finished live channels. A channel's result is due 78 days after enrolment (slice 5), and live collection waits for approval (slice 6).
-- Without `DerivedMetricsApproved`, a live channel is deleted 29 days after it is found, so nothing finishes.
 - Model A's "should I start this?" table exists only if Model A ships, at slice 7's verdict: up to a year after its freeze, which needs 600 finished channels first.
 
 **A prediction counts only if it was saved before the channel posted.** The owner can watch his own views every day, so the cohort's rule ("saved before the result is due") is too weak here. A prediction made after the first upload is refused (Q42).
 
-**So a channel launched before live odds exist can never be scored.** If the owner starts the faceless channel now, the app has nothing honest to say about it later. The earliest scorable launch is the day the live results page first shows a rate for the chosen format, which is at least 78 days after live collection starts. Model A's odds come much later, if ever.
+**So a channel launched before live odds exist can never be scored.** If the owner starts the faceless channel now, the app has nothing honest to say about it later. The earliest scorable launch is the day the live results page first shows a finished channel in the chosen format, which is at least 78 days after live collection starts. Model A's odds come much later, if ever.
 
-This is a fact about timing, not a design choice. The plan doesn't change it. The owner may launch whenever he likes; only a launch after live odds exist gets a score.
+This is a fact about timing, not a design choice. The owner may launch whenever he likes; only a launch after live odds exist gets a score.
 
 ## 2. Owner decisions
 
 All proposals, with defaults. The owner can accept them all or change any.
 
-- **Q42. Predictions lock at registration, before the first upload.** The owner registers a channel with its format and planned length (Shorts or long). At that moment the app reads the channel once (`channels.list`) and refuses if it has any public upload. The predictions are saved in the same transaction. The alternative, allowing registration after the start and marking such predictions "made after the start", would put rows on the page that look like evidence but are not.
-- **Q43. The owner channel is stored as cohort rows under its own data source.** `DataSource` gains `OwnerFixture` and `OwnerYouTubeApi`. Every cohort query already filters on the configured source (`Fixture` or `YouTubeApi`): B0, B1, slots, freezes, training, test, the funnel and the labelled view. So an owner row can't reach a cohort figure through any of them. Tracking runs a second pass over the owner source, with the same code and the same live client. The alternative, separate owner tables with their own tracking, would copy six files of tracking logic whose bugs took two review rounds to settle in slice 3, and the two copies would drift.
+- **Q42. Predictions lock at registration, before the first upload.** The owner registers a channel by its channel ID (shown in YouTube Studio), with its format and planned length (Shorts or long). The app reads the channel once (`channels.list`, 1 unit) and refuses if it has any public upload. Then, in one transaction, it saves the channel and its predictions. The alternative, allowing registration after the start and marking such predictions "made after the start", would put rows on the page that look like evidence but are not.
+- **Q43. The owner channel is stored as cohort rows under its own data source.** `DataSource` gains `OwnerFixture` and `OwnerYouTubeApi`. The review checked every cohort read: the results loader, the funnel, slot counts, freezes, training and test selection, labelling, the existence sweep and the status pages all filter on the configured source. The two that don't, the retention sweeper and discovery's known-channel check, skip it on purpose. So an owner row can't reach a cohort figure through any of them. Tracking runs a second pass for the owner source, with the same code and the same live client (4.2). The alternative, separate owner tables with their own tracking, would copy six files of tracking logic whose bugs took two review rounds to settle in slice 3, and the two copies would drift.
 - **Q44. Owner predictions go in a new table, `OwnerPrediction`, not `FormatPrediction`.** *This departs from slice 7's plan, section 6, which said slice 8 would extend `FormatPrediction`.* `FormatPrediction` requires a frozen version and a feature snapshot. The live B1 that the owner will mostly see has neither. Loosening those keys would weaken the guarantees slice 7's test rests on.
-- **Q45. What is predicted, and when.**
-  - At registration: live B1 for the chosen format at all three levels (1,000, 10,000 and 100,000 views), from the results page's headline view.
-  - At registration: if Model A is in use, its "should I start this?" cell for the chosen format and planned length, at 10,000 views, the only level the table has.
-  - At day 30: if Model B is in use, its "should I keep going?" chance, from a Model B feature record written for the owner channel by slice 7's own snapshot code. It is labelled separately from the registration predictions, because it uses the channel's first views.
-  - Nothing else. The frozen B1 inside a freeze isn't the odds the owner was shown, so it isn't saved.
-- **Q46. A change of format is recorded, not used to drop the prediction.** The channel is scored on the format it was registered with. The owner can add a dated note ("switched to X on ..."), shown beside the score. Otherwise a format that started badly could be quietly swapped out and the record would favour the model.
-- **Q47. Every prediction gets an ending, and none can be deleted or hidden.** The endings come from slice 5's `ChannelOutcomeRule`, unchanged:
-  - **success** or **failure**: scored;
-  - **never started** (no upload in the window) and **stopped posting**: failures, as quitters are in the cohort (Q8);
-  - **missing readings**, **poorly watched** or **crossed a view-count change**: shown as "can't be scored" with the reason, and with the worst-case score (counted as a failure) beside it;
+- **Q45. What is predicted at registration.**
+  - B1 for the chosen format at each level (1,000, 10,000 and 100,000 views), in the **current** view-count epoch, the one the new channel will be measured in. The page's default epoch can be an older one with more finished channels, so registration doesn't simply copy the page.
+  - B0, the overall rate, at each level in the same epoch, so the summary (Q48) can compare against it without using later data.
+  - If Model A is in use: its "should I start this?" cell for the chosen format and planned length, at 10,000 views, the only level the table has.
+  - Registration is refused for a format with no finished channel in the current epoch. B1 would still give it a rate, borrowed entirely from the other formats, and that isn't a prediction about this format.
+- **Q46. No Model B "should I keep going?" prediction for owner channels.** Model B learned from cohort channels, which are found through a video, so every one had at least one upload when it enrolled, and its pace and uploads-at-enrolment features describe that. An owner channel registers with none, so Model B would be scoring a channel unlike any it trained on. It would also need the LLM to label the owner's videos and slice 7's freeze rules applied to a second source. The alternative is to build it with those changes and mark every such prediction as outside the model's training data.
+- **Q47. A change of format is recorded, not used to drop the prediction.** The channel is scored on the format it was registered with. The owner can add a dated note ("switched to X on ..."), shown beside the score. Otherwise a format that started badly could be quietly swapped out and the record would favour the model.
+- **Q48. Every prediction gets an ending, and none can be deleted or hidden.** The endings are the ones slice 5's `ChannelOutcomeRule` gives a cohort channel, with the same rule and settings:
+  - **success**: at least half of the settled day-14 videos in the window reached the level;
+  - **failure**: fewer than half did, or the channel posted nothing in the window ("never started");
+  - **stopped posting** is not an ending of its own. As in the cohort's headline rate (slice 5, Q8), a channel that stops is judged by the videos it posted; the page shows that it stopped;
+  - **can't be scored**: missing readings, poorly watched, or crossed a view-count change, shown with the reason. Beside it, a worst case that counts it as a failure. *This is broader than the cohort's worst case, which counts only missing results as failures*; the page says so;
   - **channel deleted**: handled as the cohort handles a vanished channel.
   There is no delete or edit button. Retention is the only thing that removes a row.
-- **Q48. What the score means is stated on the page.** Each prediction shows the chance, its range, the sample size behind it, what happened and its Brier score (the squared gap between the chance and what happened: 0 is perfect, 0.25 is what a coin flip scores). The page says one channel is one yes or no and can't show whether the model is right. An average Brier score appears from 2 scored channels, beside what B0, the overall rate, would have scored on the same channels. Calibration (do 30% predictions come true 30% of the time?) is not shown below 20 scored channels.
-- **Q49. The Short-guess check computes on request and stores nothing** (section 6). It runs on the channel connected for Analytics, @matthewkruczek today, and says that one channel is a small sample that may not be like the faceless channel's videos.
-- **Q50. No exception to the approval gate.** Registering and tracking an owner channel use the same gated public client and the same quota meter as the cohort. With approval off, registration of a real channel is refused with the reason.
+- **Q49. What the score means is stated on the page.** Each prediction shows the chance, its range, the sample behind it, what happened and its Brier score (the squared gap between the chance and what happened: 0 is perfect, 0.25 is what a coin flip scores). The page says one channel is one yes or no and can't show whether the model is right. An average Brier score appears from 2 scored channels, beside the score B0 would have got on the same channels. Calibration (do 30% predictions come true 30% of the time?) is not shown below 20 scored channels.
+- **Q50. The owner's window starts at registration.** The cohort's 60 days start when a channel enrols, after its first upload. An owner channel enrols at registration, before any upload, so its first video is inside the window and any delay before it shortens the window. A channel that posts nothing in 60 days is a failure. The page says this at registration: "Your 60 days start now." The alternative, starting the window at the first upload, would let a channel wait out a bad start without ever being scored.
+- **Q51. The Short-guess check computes on request and stores nothing** (section 6). It runs on the channel connected for Analytics, @matthewkruczek today, and says that one channel is a small sample that may not be like the faceless channel's videos.
+- **Q52. No exception to the approval gate.** Registering and tracking a real owner channel use the same gated client and the same quota as the cohort. With approval off, registration of a real channel is refused with the reason.
 
 ## 3. Keeping the owner's channel out of the study, both ways
 
-**Owner rows never reach a cohort figure.** Q43's source split does this by construction. One test covers the whole class: every planted world from slices 5 and 7 is run twice, once with owner channels added in every format with planted outcomes (some successes, some failures), and every cohort output must come out identical: results, funnel, slots, freeze, training set, predictions, verdict.
+**Owner rows never reach a cohort figure.** Two tests cover the class:
+- **Every output.** Every planted world from slices 5 and 7 runs twice, once with owner channels added in every format with planted outcomes (some successes, some failures). Every cohort output must come out identical: results, funnel, slots, freeze, training set, predictions, verdict.
+- **Every write.** The planted worlds seed rows directly, so they can't catch the likeliest leak: an owner video written under the cohort source by the tracking pass. A collector-level test runs the real passes on fixtures with both sources and checks the `Source` of every row written. Videos take their source from their channel and other rows from the pass today (`TrackingStep.Uploads.cs:227`), so both paths are covered.
 
-**Discovery never enrols the owner's channel.** It will be young, small and in a studied format, so date-ordered discovery could find it. `CohortChannel.ChannelId` is unique, so a second row can't be written. That is not enough on its own, because the discovery funnel would count the find as "already known" with no reason given. Discovery records it as rejected with a new reason, `OwnersChannel`, and the funnel counts it under that reason.
+**One meaning of "fixture".** The review found seven checks that compare a source with `DataSource.Fixture` (in `AcceptedVersions`, `ModellingRunner`, `LabellingStep`, `CreateLabelCheckSample`, `GetFormatPredictorResults`, `GetFormatPredictorModels`); a build-time search confirms there are no others. Each would treat `OwnerFixture` as live. They move to one `IsFixture()` helper, and a test passes every source value through each.
+
+**Discovery never enrols the owner's channel.** It will be young, small and in a studied format, so date-ordered discovery could find it. Today discovery skips a channel ID it already holds (`DiscoveryStep.cs:156-167`), and `CohortChannel.ChannelId` is unique, so no cohort row can be written for it. That is kept as it is: the skip is silent, and no cohort figure counts it. A test registers an owner channel, plants it in discovery's results, and checks no cohort row appears. *Revision 1 proposed a new rejection reason counted in the funnel. The funnel counts only cohort rows, so that would need a second row for the channel, which the unique index forbids, and it would change a cohort figure.*
 
 **A channel already in the study can't be registered.** If discovery found it first, registration is refused, and the page says the channel is part of the study.
 
-**Fixture and real rows never mix.** `OwnerFixture` rows must carry `FIXTURE_` channel IDs; the existing database check is extended to this source. A real channel ID can only be registered under `OwnerYouTubeApi`, and an `OwnerYouTubeApi` prediction can only come from live odds.
+**Fixture and real rows never mix.** The three database checks that require `FIXTURE_` IDs for fixture rows (on channels, videos and discovery hits) are extended from source 1 to both fixture sources. A real channel ID can only be registered under `OwnerYouTubeApi`, and an `OwnerYouTubeApi` prediction can only come from live odds.
 
 ## 4. Registration, tracking and scoring
 
 ### 4.1 Registration
 
-`POST /api/format-predictor/owner-channels` takes a channel handle or ID, a format and a planned length. In one transaction it:
-1. resolves the channel with one `channels.list` call (1 unit, through the gated, metered client);
-2. refuses if the channel has a public upload, is already in the study, is already registered, or has no live odds for the format;
-3. writes the owner `CohortChannel` row with `EnrolledAt` = now and the enrolment facts the cohort records (`AgeAtEnrolmentDays`, `UploadsSeenAtEnrolment` = 0, `UploadsPerWeekAtEnrolment` = 0, `ReusedAccount`);
-4. writes the registration predictions (Q45), with `PredictedAt` from the database clock (`now()`).
+`POST /api/format-predictor/owner-channels` takes a channel ID, a format and a planned length.
+1. Before any transaction, it reads the channel with one `channels.list` call through the gated, metered client.
+2. It refuses if the channel has a public upload, is already in the study, is already registered, or has no finished channel in the format (Q45).
+3. In one transaction, it writes:
+   - the owner `CohortChannel` row: status Enrolled, `FirstFoundAt` and `EnrolledAt` = now, `LastConfirmedAt` = now, `StratumFormatId` = the chosen format, `AgeAtEnrolmentDays`, `UploadsSeenAtEnrolment` = 0, `UploadsPerWeekAtEnrolment` = 0. `ReusedAccount` stays unset: it needs a first upload to compare against (`EnrolmentRules.cs:69`);
+   - its metadata row with the uploads playlist ID, as enrolment writes one (`EnrolmentEvaluator.cs:151-159`). Without it, every uploads check is skipped and the channel would end as poorly watched;
+   - the registration predictions (Q45), with `PredictedAt` from the database clock (`now()`).
 
 The channel's name and ID live only in the database. Never in config, fixtures, logs or this plan; the repository is public.
 
 ### 4.2 Tracking
 
-The owner channel is tracked from its `EnrolledAt` exactly as a cohort channel is: the 60-day window, the day-7 and day-14 readings with their tolerances, the existence sweep and the retention clocks. The only change is that `TrackingStep` and the existence sweep run once per source the pass covers, instead of once for the configured source. Its reads count against the same quota meter; one channel costs a few units a day.
+The owner channel is tracked from its `EnrolledAt` exactly as a cohort channel is: the 60-day window, the day-7 and day-14 readings with their tolerances, the existence sweep and the retention clocks.
+
+**The one change: the row source is passed to the pass, not taken from the client.** `TrackingStep` and the existence sweep take their source from the client today (`TrackingStep.cs:37`, `ExistenceSweepStep.cs:39`). They gain a row-source parameter and run once for the cohort and once for the owner source. The client stays one client, so its own source stays `YouTubeApi` (or `Fixture`): the quota guard budgets per client source (`QuotaGuard.cs:46`), and an owner-sourced client would get a second full daily quota. The pairing is fixed: `Fixture` with `OwnerFixture`, `YouTubeApi` with `OwnerYouTubeApi`. The owner pass runs first, since it costs a few units, and a cohort pass that runs out of quota would otherwise leave it unread.
+
+**An empty uploads playlist.** Every owner channel starts with no uploads; no cohort channel ever does. In today's code, a "not found" answer for the playlist marks the channel and the channel check that follows decides the day (`TrackingStep.Uploads.cs:102-144`), and an empty list counts as a checked day. **Unverified:** which of the two live YouTube gives for an empty uploads playlist. A test runs an owner channel through both answers and requires both to end as a checked day, so "never started" is never mistaken for poorly watched. The first real owner channel confirms the live answer in Part B.
+
+**Health.** The tracking status page shows the owner pass's last run and failures beside the cohort's.
 
 ### 4.3 Scoring
 
-`OwnerScoringStep` runs after tracking in the collector pass. For each owner channel whose result is due (78 days after registration), it builds `ChannelResultFacts` with the cohort's loader and calls `ChannelOutcomeRule.Evaluate` under the outcome settings stored with the prediction. It then writes one `OwnerPredictionScore` per prediction and never changes it. A result still running at the due time waits, as the cohort's does; past the same 7 days of grace slice 7 uses, it is scored as "missing readings".
+`OwnerScoringStep` runs after tracking in the collector pass. For each owner channel whose result is due (78 days after registration), it loads `ChannelResultFacts` with the cohort's loader, which already takes a source (`ResultsLoader`), and calls `ChannelOutcomeRule.Evaluate` with the outcome settings stored in the prediction. It writes one `OwnerPredictionScore` per prediction and never changes it. A result still running at the due time waits, as the cohort's does; after the same 7 days of grace slice 7 uses, it is scored as "can't be scored: missing readings".
 
 ## 5. Stored rows
 
-All are derived metrics, carry `Source`, and are append-only: the `AppendOnlyGuard` list and the Postgres `format_predictor_reject_update()` trigger both gain them. Both join `RetentionRegistry` on the derived clock and cascade with their owner channel.
+All are derived metrics, carry `Source`, and are append-only: the `AppendOnlyGuard` list and the Postgres `format_predictor_reject_update()` trigger both gain them. All join `RetentionRegistry` and cascade with their owner channel.
 
-- **`OwnerPrediction`**: owner channel, moment (registration or day 30), model kind (`B1Live`, `A`, `B`), model version ID (A and B only), level, format, planned length, probability, 90% range, the sample behind it (finished channels, successes, failures), the outcome-settings hash, the view-count epoch, the data cut-off of the live B1 fit, `PredictedAt` (database clock).
-- **`OwnerPredictionScore`**: prediction, scored at, the ending (Q47), reached the level (yes, no or not scorable), Brier score, whether the outcome fell inside the range, the worst-case Brier score.
-- **`OwnerChannelNote`**: owner channel, written at, text (Q46). The owner's own words, not YouTube data, so they are on the "own" clock (400 days).
-
-Live B1 has no stored version, so its prediction stores the figures it showed and a hash of what produced them (settings hash, epoch, cut-off, sample counts). That is enough to say later exactly what the owner was told and why.
+- **`OwnerPrediction`** (derived clock): owner channel, model kind (`B0`, `B1Live`, `A`), model version ID (A only), level, format, planned length, probability, 90% range, the sample behind it (finished channels, successes, failures), the view-count epoch, `PredictedAt` (database clock), and what produced it:
+  - the outcome settings as JSON plus a hash, as slice 7's freeze row stores them, so scoring uses exactly those settings;
+  - for B1 and B0: every format's counts at that moment, the estimator's draws and seed, and the data cut-off, so the figure can be recomputed exactly.
+- **`OwnerPredictionScore`** (derived clock): prediction, scored at, the ending (Q48), reached the level (yes, no or can't be scored), Brier score, whether the outcome fell inside the range, the worst-case Brier score.
+- **`OwnerChannelNote`** (own clock, 400 days): owner channel, written at, text (Q47). The owner's own words, not YouTube data.
 
 ## 6. The Short-guess check
 
@@ -114,14 +128,14 @@ Live B1 has no stored version, so its prediction stores the figures it showed an
 
 **What it can't tell.** A video outside the top 200 by views, or with no views, is missing from the report; the table counts those as unknown. One channel is a small sample, and @matthewkruczek's videos may not be like the faceless channel's. It covers only the channel connected for Analytics: PBA holds one active YouTube credential per purpose, so the faceless channel can't be connected alongside @matthewkruczek without replacing it.
 
-**Stores nothing.** It answers from live calls each time, so nothing new falls under the owner's OAuth consent, and #71's eraser doesn't need to know about it. A new method on the owner's YouTube client; the existing poller doesn't change.
+**Stores nothing.** It answers from live calls each time, so nothing new falls under the owner's OAuth consent, and #71's eraser doesn't need to know about it. It is a new method on the owner's YouTube client; the existing poller doesn't change.
 
 ## 7. What the owner sees
 
 A **Your channels** section on the results page:
-- a registration form: channel, format, planned length. It shows why registration is refused when it is (no approval, no live odds for the format yet, the channel has already posted, it's in the study);
-- one card per registered channel: format, registered on, the predictions as locked, and a countdown to the due date. Once scored: what happened, each Brier score, whether the outcome fell in the range, the worst case where it applies, and the owner's notes;
-- the summary of Q48 once there are 2 scored channels;
+- a registration form: channel ID, format, planned length, and "Your 60 days start now" (Q50). It shows why registration is refused when it is: no approval, no finished channel in the format yet, the channel has already posted, or it's in the study;
+- one card per registered channel: format, registered on, the predictions as locked, the day count and due date, and the owner pass's last read. Once scored: what happened, each Brier score, whether the outcome fell in the range, the worst case where it applies, and the owner's notes;
+- the summary of Q49 once there are 2 scored channels;
 - the Short-guess check, with its button and table.
 
 Every figure is marked as ours. A clickable mockup with sample data, labelled as a mockup, goes to the owner before the frontend is built.
@@ -132,29 +146,49 @@ Every figure is marked as ours. A clickable mockup with sample data, labelled as
 
 Named here so the build can be held to them. Each new guard is broken once on purpose before it is trusted.
 
-- **Locking.** A registration for a channel with any public upload is refused, and writes no row. Predictions carry the database clock. An update of any of the three tables is rejected on Postgres, and by the EF guard.
-- **No leak into the study.** The planted-world run of section 3, with and without owner channels, gives identical cohort outputs.
-- **Discovery.** A discovery find of a registered owner channel is rejected with `OwnersChannel` and counted under it; registering a channel already in the study is refused.
+- **Locking.** A registration for a channel with any public upload is refused and writes no row. Predictions carry the database clock. An update of any of the three tables is rejected on Postgres, and by the EF guard.
+- **No leak.** The every-output and every-write tests of section 3.
+- **Fixture checks.** Every source value through each `IsFixture()` call site.
+- **Discovery.** A registered owner channel planted in discovery's results produces no cohort row and changes no cohort figure; registering a channel already in the study is refused.
 - **Sources.** An `OwnerYouTubeApi` prediction can't be written from fixture odds; an `OwnerFixture` row without a `FIXTURE_` ID is rejected by the database.
-- **Every ending.** One fixture owner channel per ending in Q47 reaches it and is scored as Q47 says, including never started, stopped posting, missing readings past the grace period and crossed a view-count change.
-- **Same measurement.** A fixture owner channel and a cohort channel with identical videos and readings get identical outcomes.
-- **Tracking.** One owner channel failing a read doesn't stop the cohort pass, and the reverse.
+- **Registration rows.** A registered fixture channel with no uploads, tracked for 78 days with one planted video, gets checked days and a scored ending, not poorly watched.
+- **Empty playlist.** Both "not found" and an empty list for an owner channel's playlist end as a checked day.
+- **Every ending.** One fixture owner channel per ending in Q48 reaches it and is scored as Q48 says: success, failure, never started, stopped after one good video (a success, flagged as stopped), missing readings past the grace period, poorly watched, crossed a view-count change, deleted.
+- **Same rule.** An owner channel and a cohort channel with identical window videos and readings get identical outcomes.
+- **Reproducible odds.** A stored B1 or B0 prediction recomputed from its stored counts, draws and seed gives the same figure; the registration B1 equals the results page's row for the same epoch and level (`FormatTableBuilder.Build`, whose rows are already public).
+- **Independence.** One owner channel failing a read doesn't stop the cohort pass, and the reverse; the owner pass runs first and the quota is shared.
 - **Short-guess check.** Fixture Analytics answers covering a correct guess, each kind of wrong guess, a live stream and a video missing from the report give the expected table.
 - **Retention.** The new tables are in the registry (the existing coverage test fails otherwise), and owner rows expire on their clocks.
 
 ## 9. Files
 
-- Domain: `OwnerPrediction`, `OwnerPredictionScore`, `OwnerChannelNote`, enum values `DataSource.OwnerFixture` and `OwnerYouTubeApi`, `OwnerPredictionKind`, `OwnerPredictionMoment`, a new rejection reason `OwnersChannel`.
-- Application: `Features/FormatPredictor/Owner/` with the registration command, the queries, the score rule and the live-odds reader (built from slice 5's `FormatTableBuilder`, which today keeps its rows private), and the Short-guess check query.
-- Infrastructure: configurations and one migration with the trigger additions; `OwnerScoringStep`; per-source passes in `TrackingStep` and the existence sweep; the discovery rejection; the Analytics top-videos call and `videos.list` durations on the owner's client; registry entries; a deploy script `scripts/migrate-add-format-predictor-owner.sql`, generated, not applied.
+- Domain: `OwnerPrediction`, `OwnerPredictionScore`, `OwnerChannelNote`; `DataSource.OwnerFixture` and `OwnerYouTubeApi` with `IsFixture()` and the owner pairing; `OwnerPredictionKind`, `OwnerEnding`.
+- Application: `Features/FormatPredictor/Owner/` with the registration command, the queries, the score rule and the odds reader (calling `FormatTableBuilder.Build` for the current epoch), and the Short-guess check query.
+- Infrastructure: configurations and one migration with the trigger and check-constraint changes; `OwnerScoringStep`; the row-source parameter in `TrackingStep` and the existence sweep; the owner pass in the collector; the Analytics top-videos call and `videos.list` durations on the owner's client; registry entries; a deploy script `scripts/migrate-add-format-predictor-owner.sql`, generated, not applied.
 - Api: four endpoints in `FormatPredictorEndpoints.cs`.
 - Web: `features/format-predictor/owner/`, placed in the results page under the models section.
 
 ## 10. Risks
 
 1. **The timing finding (section 1).** It doesn't block the build, but it decides whether the owner's first channel is ever scored.
-2. **One query that skips the source filter.** Q43 relies on every cohort query filtering on source. The planted-world test in section 3 catches any that doesn't, across every output the study has; a text search wouldn't.
-3. **The live-odds reader.** It must give exactly the figure the page showed. It is built by moving the row logic out of `FormatTableBuilder`, not copying it, and a test compares the two.
-4. **Model B's day-30 prediction** depends on slice 7's snapshot code accepting an owner source. Checked when built; if that needs more than a source parameter, it is reported before going further.
+2. **A query that skips the source filter.** Q43 relies on every cohort read filtering on source. The review checked them; the two tests in section 3 catch any that a later change breaks, across every output and every write.
+3. **The empty-playlist answer** is unverified live (4.2). Both answers are handled and tested; the first real channel confirms which one YouTube gives.
+4. **The window starts before the first video** (Q50). It measures the owner's launch speed as well as the format. The page says so; the alternative has a worse flaw.
 5. **The Short-guess check's coverage.** Top 200 by views; small channels are fine, and the unknown count shows any gap.
 6. **Publishing to the faceless channel from PBA is out of scope.** PBA publishes to one YouTube channel per purpose. If the faceless channel is to be published through PBA, that is a separate change to OAuth and publishing.
+
+## 11. Review round 1: findings and changes
+
+| # | Finding | Change |
+| --- | --- | --- |
+| 1 | The endings misread slice 5's Q8: a channel that stops posting is judged by its videos, not failed. | Q48 lists the rule's real endings; "stopped" is a flag. Test updated. |
+| 2 | Scoring "with the stored settings" but only a hash was stored. | Settings JSON plus hash (section 5). |
+| 3 | A counted `OwnersChannel` rejection can't be built: the funnel counts only cohort rows and the unique index forbids a second row. | Silent skip kept and tested (section 3). |
+| 4 | Registration wrote too little: no metadata row, so no uploads check would count; missing status and dates. | Full row list in 4.1. |
+| 5 | An empty uploads playlist was never seen in the cohort. | Both answers handled and tested; live answer unverified (4.2). |
+| 6 | Model B for owner channels needed labels, the freeze's rules and features outside its training data. | Left out (Q46), with the reason. |
+| 7 | One source was used for both the client and the rows; an owner-sourced client would get a second quota. | Row source passed to the pass; fixed pairing; owner pass first (4.2). |
+| 8 | Seven `== Fixture` checks would treat `OwnerFixture` as live. | One `IsFixture()` helper, tested (section 3). |
+| 9 | The leak test seeded rows directly, missing a tracking-pass leak. | Every-write collector test added (section 3). |
+| 10 | The window starts at registration, unlike the cohort's. | Q50 states it, with the reason and the page text. |
+| Nits | IDs only; a format with no finished channel; current epoch; `Rows` already public; B0 stored; broader worst case; reproducibility inputs; all three check constraints; the call before the transaction; owner health visible. | All applied. |
