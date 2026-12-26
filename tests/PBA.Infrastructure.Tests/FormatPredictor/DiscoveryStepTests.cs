@@ -150,11 +150,8 @@ public class DiscoveryStepTests
     }
 
     [Theory]
-    [InlineData(PublicChannelErrorCodes.QuotaRefused)]
-    [InlineData(PublicChannelErrorCodes.QuotaExceeded)]
-    [InlineData(PublicChannelErrorCodes.RateLimited)]
-    [InlineData(PublicChannelErrorCodes.NotApproved)]
-    public async Task Discovery_SearchQuotaCodes_StopStep_NoRunWritten(string code)
+    [MemberData(nameof(ErrorCodeData.StepEndings), MemberType = typeof(ErrorCodeData))]
+    public async Task Discovery_EveryStepEnding_StopsStep_NoRunWritten(string code)
     {
         Seed(Format("a"), Format("b"));
         _source.OnSearch = _ => Task.FromResult(PublicChannelErrorCodes.Failure<SearchPage>(code));

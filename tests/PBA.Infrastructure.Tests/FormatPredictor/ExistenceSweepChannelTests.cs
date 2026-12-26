@@ -143,8 +143,9 @@ public class ExistenceSweepChannelTests
         Assert.Single(save.OfType<CohortChannelTracking>(), t => t.CohortChannelId == a.Id && t.LastChannelCheckOn == Today);
     }
 
-    [Fact]
-    public async Task ExistenceSweep_SharedStop_StatsAlreadyDone()
+    [Theory]
+    [MemberData(nameof(ErrorCodeData.StepEndings), MemberType = typeof(ErrorCodeData))]
+    public async Task ExistenceSweep_EveryStepEnding_SharedStops_StatsAlreadyDone(string code)
     {
         var synthetic = V("stats");
         var world = World(Channel("a", synthetic));
@@ -155,14 +156,14 @@ public class ExistenceSweepChannelTests
         {
             OnGetVideoStats = ids => fixture.GetVideoStatsAsync(ids, default),
             OnGetChannels = _ => Task.FromResult(
-                PublicChannelErrorCodes.Failure<IReadOnlyList<ChannelFacts>>(PublicChannelErrorCodes.QuotaExceeded)),
+                PublicChannelErrorCodes.Failure<IReadOnlyList<ChannelFacts>>(code)),
             OnGetVideoDetails = ids => fixture.GetVideoDetailsAsync(ids, default),
         };
 
         var result = await _rows.SweepAsync(source);
 
         Assert.Null(result.StatsStopCode);
-        Assert.Equal(PublicChannelErrorCodes.QuotaExceeded, result.SharedStopCode);
+        Assert.Equal(code, result.SharedStopCode);
         Assert.Equal(1, result.VideosRefreshed);
         Assert.Equal(Start, H.Video(synthetic.VideoId).LastConfirmedAt);
         Assert.Equal(0, source.VideoDetailsCalls);

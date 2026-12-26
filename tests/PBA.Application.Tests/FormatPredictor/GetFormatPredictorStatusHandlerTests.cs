@@ -28,7 +28,16 @@ public class GetFormatPredictorStatusHandlerTests
         bool approved = false, bool hasReference = false, bool confirmRevoked = false, LabellingSettingsView? labelling = null) =>
         new(enabled, approved, hasReference, confirmRevoked, source, Today, 4000, 90, 5000, 50,
             Now, TodayStartedAt, new FormatPredictorTrackingOptions().ToThresholds(), labelling ?? Labelling(),
-            new FormatPredictorResultsOptions().ToView(new FormatPredictorRetentionOptions()));
+            new FormatPredictorResultsOptions().ToView(new FormatPredictorRetentionOptions()),
+            new LiveWeekSettingsView(RecentDays(), 10000, 100, 10000));
+
+    // The seven quota days ending today. July is UTC-7, so each Pacific day starts at 07:00 UTC.
+    internal static IReadOnlyList<QuotaDayWindow> RecentDays() =>
+    [
+        .. Enumerable.Range(0, 7).Reverse().Select(back => Today.AddDays(-back)).Select(d => new QuotaDayWindow(d,
+            new DateTimeOffset(d.ToDateTime(new TimeOnly(7, 0)), TimeSpan.Zero),
+            new DateTimeOffset(d.AddDays(1).ToDateTime(new TimeOnly(7, 0)), TimeSpan.Zero))),
+    ];
 
     internal static LabellingSettingsView Labelling(bool enabled = true, string version = "v1", int checkSize = 100) =>
         new(enabled, version, 2000, checkSize, 29);

@@ -106,10 +106,15 @@ public class MeteredPublicChannelDataSourceTests
         });
     }
 
+    // QuotaRefused and NotApproved never reach the inner source in production, but the mapping must still hold.
     [Theory]
-    [InlineData(PublicChannelErrorCodes.Upstream)]
-    [InlineData(PublicChannelErrorCodes.NotFound)]
-    public async Task UpstreamError_RowMarkedFailed(string code)
+    [InlineData(PublicChannelErrorCodes.Upstream, QuotaCallOutcome.Failed)]
+    [InlineData(PublicChannelErrorCodes.NotFound, QuotaCallOutcome.Failed)]
+    [InlineData(PublicChannelErrorCodes.Transient, QuotaCallOutcome.Failed)]
+    [InlineData(PublicChannelErrorCodes.Misconfigured, QuotaCallOutcome.Failed)]
+    [InlineData(PublicChannelErrorCodes.RateLimited, QuotaCallOutcome.RateLimited)]
+    [InlineData(PublicChannelErrorCodes.QuotaExceeded, QuotaCallOutcome.QuotaExceeded)]
+    public async Task InnerFailure_RowOutcomeFollowsCode(string code, QuotaCallOutcome expected)
     {
         var failure = PublicChannelErrorCodes.Failure<UploadsPage>(code, "detail");
         _inner.OnGetUploads = (_, _) => Task.FromResult(failure);
@@ -117,7 +122,7 @@ public class MeteredPublicChannelDataSourceTests
         var result = await Meter().GetUploadsPageAsync("FIXTURE_UU1", null, default);
 
         Assert.Same(failure, result);
-        Assert.Equal(QuotaCallOutcome.Failed, Ledger().Single().Outcome);
+        Assert.Equal(expected, Ledger().Single().Outcome);
     }
 
     [Fact]
@@ -153,7 +158,7 @@ public class MeteredPublicChannelDataSourceTests
         Assert.Equal(PublicChannelErrorCodes.RateLimited, PublicChannelErrorCodes.CodeOf(first));
         Assert.True(second.IsSuccess);
         Assert.Equal(2, _inner.SearchCalls);
-        Assert.Equal([QuotaCallOutcome.Succeeded, QuotaCallOutcome.Failed],
+        Assert.Equal([QuotaCallOutcome.Succeeded, QuotaCallOutcome.RateLimited],
             Ledger().OrderBy(r => r.Outcome).Select(r => r.Outcome));
     }
 

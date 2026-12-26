@@ -22,7 +22,8 @@ public class CollectorDependencyTests
         [typeof(DiscoveryStep).Assembly, typeof(IPublicChannelDataSource).Assembly];
 
     private static readonly Type[] Wrappers =
-        [typeof(MeteredPublicChannelDataSource), typeof(ApprovalGatedPublicChannelDataSource)];
+        [typeof(MeteredPublicChannelDataSource), typeof(ApprovalGatedPublicChannelDataSource),
+            typeof(RetryTransientPublicChannelDataSource)];
 
     private static IEnumerable<Type> ParameterTypes(Type type) => type
         .GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)

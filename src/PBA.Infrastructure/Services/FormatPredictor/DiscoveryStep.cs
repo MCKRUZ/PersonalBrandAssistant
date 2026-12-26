@@ -24,9 +24,11 @@ public sealed class DiscoveryStep(
     // A query that returned its last page, or failed, is not paged any deeper this pass.
     private const string Exhausted = "\0exhausted";
 
-    public string Name => "Discovery";
+    public string Name => CollectorStepNames.Discovery;
 
-    public async Task RunAsync(CancellationToken ct)
+    async Task<StepOutcome> ICollectorStep.RunAsync(CancellationToken ct) => (await RunAsync(ct)).ToOutcome();
+
+    public async Task<DiscoveryRunResult> RunAsync(CancellationToken ct)
     {
         var settings = options.CurrentValue;
         var now = timeProvider.GetUtcNow();
@@ -36,6 +38,8 @@ public sealed class DiscoveryStep(
         var budget = await ReadSearchBudgetAsync(day, settings.Quota.SearchDailyCalls, ct);
         var formats = await LoadPlannerFormatsAsync(ct);
         var plan = DiscoveryPlanner.Plan(formats, settings.Enrolment.StratumTarget, budget, day.DayNumber);
+        var belowTarget = formats.Count(f => f.EnrolledCount < settings.Enrolment.StratumTarget);
+        var searches = 0;
 
         var tokens = new Dictionary<(Guid FormatId, string Query), string>();
         foreach (var planned in plan)
@@ -47,11 +51,16 @@ public sealed class DiscoveryStep(
                 continue;
             }
 
-            if (!await ExecuteSearchAsync(planned, token, publishedAfter, tokens, ct))
+            var stop = await ExecuteSearchAsync(planned, token, publishedAfter, tokens, ct);
+            if (stop is not null)
             {
-                return;
+                return new DiscoveryRunResult(belowTarget, searches, stop);
             }
+
+            searches++;
         }
+
+        return new DiscoveryRunResult(belowTarget, searches, null);
     }
 
     // A planning estimate only: the quota guard inside the metered source still enforces the real ceiling.
@@ -85,8 +94,8 @@ public sealed class DiscoveryStep(
             lastRuns.TryGetValue(f.Id, out var last) ? last : null)).ToList();
     }
 
-    /// <summary>One search and its save. Returns false when the step must stop (a quota or approval refusal).</summary>
-    private async Task<bool> ExecuteSearchAsync(PlannedSearch planned, string? token, DateTimeOffset publishedAfter,
+    /// <summary>One search and its save. Returns the stop code when the step must stop, else null.</summary>
+    private async Task<string?> ExecuteSearchAsync(PlannedSearch planned, string? token, DateTimeOffset publishedAfter,
         Dictionary<(Guid FormatId, string Query), string> tokens, CancellationToken ct)
     {
         var key = (planned.FormatDefinitionId, planned.Query);
@@ -95,23 +104,22 @@ public sealed class DiscoveryStep(
         if (!result.IsSuccess)
         {
             var code = PublicChannelErrorCodes.CodeOf(result);
-            if (code is PublicChannelErrorCodes.QuotaRefused or PublicChannelErrorCodes.QuotaExceeded
-                or PublicChannelErrorCodes.RateLimited or PublicChannelErrorCodes.NotApproved)
+            if (PublicChannelErrorCodes.EndsStep(code))
             {
                 logger.LogWarning("Discovery stopped for this pass: search returned {Code}", code);
-                return false;
+                return code;
             }
 
             logger.LogWarning("Discovery search for {Query} failed with {Code}; skipping it", planned.Query, code);
             tokens[key] = Exhausted;
-            return true;
+            return null;
         }
 
         // An unsaved page is lost: following its token would skip it for good, so the query rests until the next pass.
         var page = result.Value!;
         var saved = await SaveSearchAsync(planned, publishedAfter, ranAt, page.Hits, ct);
         tokens[key] = saved ? page.NextPageToken ?? Exhausted : Exhausted;
-        return true;
+        return null;
     }
 
     private async Task<bool> SaveSearchAsync(PlannedSearch planned, DateTimeOffset publishedAfter, DateTimeOffset ranAt,

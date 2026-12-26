@@ -11,7 +11,8 @@ namespace PBA.Application.Features.FormatPredictor.Queries;
 
 /// <summary>
 /// Read-only report on the Format Predictor for the owner's review: gates, today's quota, retention, whether the
-/// collector would run, per-stratum sample counts and the tracking block (TrackingStatusReader) for the active source. Calls no data source, reserves no
+/// collector would run, per-stratum sample counts, the tracking block (TrackingStatusReader), the settings slice 6 switches and
+/// the live-week block (LiveWeekStatusReader) for the active source. Calls no data source, reserves no
 /// quota and writes nothing. Quota is read from the ledger by the same rules as QuotaGuard, never from the guard.
 /// </summary>
 public static class GetFormatPredictorStatus
@@ -39,6 +40,7 @@ public static class GetFormatPredictorStatus
             var strata = await ReadStrataAsync(s.StratumTarget, source, ct);
             var tracking = await TrackingStatusReader.ReadAsync(db, s, source, ct);
             var labels = await LabellingStatusReader.ReadAsync(db, s, source, ct);
+            var liveWeek = await LiveWeekStatusReader.ReadAsync(db, s, source, ct);
             var retention = Retention(verdict);
             var blockedBy = BlockedBy(s.Enabled, verdict);
 
@@ -61,8 +63,13 @@ public static class GetFormatPredictorStatus
             return Result<FormatPredictorStatusDto>.Success(new FormatPredictorStatusDto(
                 CountsLabel,
                 new FlagsDto(s.Enabled, s.DerivedMetricsApproved, s.HasApprovalReference, s.ConfirmApprovalRevoked, s.Source),
-                quota, retention, new CollectorHealthDto(blockedBy.Count == 0, blockedBy), strata, tracking, labels, warnings));
+                quota, retention, new CollectorHealthDto(blockedBy.Count == 0, blockedBy), strata, tracking, labels,
+                Settings(s), liveWeek, warnings));
         }
+
+        private static CollectorSettingsDto Settings(FormatPredictorSettingsView s) => new(
+            s.Source, s.Enabled, s.DerivedMetricsApproved, s.SharedDailyUnits, s.SearchDailyCalls, s.BatchGetStatsDailyCalls,
+            s.Labelling.Enabled, s.Labelling.MaxCallsPerDay, s.Tracking.VanishAfterMisses, s.Tracking.MinHoursBetweenMisses);
 
         private async Task<QuotaStatusDto> ReadQuotaAsync(FormatPredictorSettingsView s, DataSource source, CancellationToken ct)
         {

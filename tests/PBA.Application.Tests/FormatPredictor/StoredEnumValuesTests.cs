@@ -24,6 +24,7 @@ public class StoredEnumValuesTests
         { typeof(QuotaBucket), "Shared", 0 }, { typeof(QuotaBucket), "Search", 1 }, { typeof(QuotaBucket), "BatchGetStats", 2 },
         { typeof(QuotaCallOutcome), "Reserved", 0 }, { typeof(QuotaCallOutcome), "Succeeded", 1 },
         { typeof(QuotaCallOutcome), "Failed", 2 }, { typeof(QuotaCallOutcome), "QuotaExceeded", 3 },
+        { typeof(QuotaCallOutcome), "RateLimited", 4 },
         { typeof(RetentionClass), "Own", 0 }, { typeof(RetentionClass), "Derived", 1 }, { typeof(RetentionClass), "Metadata", 2 },
         { typeof(RetentionClass), "Statistics", 3 }, { typeof(RetentionClass), "Text", 4 },
         { typeof(VideoTrackingStatus), "Tracking", 0 }, { typeof(VideoTrackingStatus), "Finished", 1 },
@@ -67,7 +68,7 @@ public class StoredEnumValuesTests
     [InlineData(typeof(RuleResult), 3)]
     [InlineData(typeof(DataSource), 3)]
     [InlineData(typeof(QuotaBucket), 3)]
-    [InlineData(typeof(QuotaCallOutcome), 4)]
+    [InlineData(typeof(QuotaCallOutcome), 5)]
     [InlineData(typeof(RetentionClass), 5)]
     [InlineData(typeof(VideoTrackingStatus), 3)]
     [InlineData(typeof(ReadingStatus), 3)]

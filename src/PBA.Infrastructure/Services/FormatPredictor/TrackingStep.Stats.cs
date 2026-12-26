@@ -24,10 +24,12 @@ public sealed partial class TrackingStep
             .ToListAsync(ct);
 
         var ordered = TrackingPlanner.OrderStats(candidates, run.T.LateToleranceDays, run.Now);
+        run.ReadingsDue = ordered.Count;
         foreach (var chunk in ordered.Select(c => c.VideoId).Chunk(VideosPerCall))
         {
             var outcome = await SplittingBatchCaller.CallAsync<VideoStats>(chunk, dataSource.GetVideoStatsAsync,
                 s => s.VideoId, logger, ct);
+            run.ReadingsAnswered += outcome.Returned.Count + outcome.Omitted.Count;
             await SaveWithFallbackAsync(run, chunk, (ids, c) => StageStatsAsync(run, ids, outcome, c), "stats", ct);
             if (outcome.StopCode is not null)
             {

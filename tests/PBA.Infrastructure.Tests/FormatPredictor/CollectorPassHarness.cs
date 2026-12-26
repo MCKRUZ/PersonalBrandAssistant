@@ -62,7 +62,8 @@ internal sealed class CollectorPassHarness : IAsyncDisposable
             sp.GetRequiredService<IQuotaGuard>(), sp.GetRequiredService<PerMinutePacer>(),
             NullLogger<MeteredPublicChannelDataSource>.Instance));
         _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
-        _collector = new FormatPredictorCollectorService(_provider.GetRequiredService<IServiceScopeFactory>(), Options, Clock,
+        _collector = new FormatPredictorCollectorService(_provider.GetRequiredService<IServiceScopeFactory>(), Options,
+            new CollectorPassStore(Factory, Clock), Clock,
             NullLogger<FormatPredictorCollectorService>.Instance);
     }
 

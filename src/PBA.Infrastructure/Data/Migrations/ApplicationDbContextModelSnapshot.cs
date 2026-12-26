@@ -927,6 +927,118 @@ namespace PBA.Infrastructure.Data.Migrations
                     b.ToTable("CohortVideoText", (string)null);
                 });
 
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.CollectorPassRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempt")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("QuotaDay")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Settings")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StartedAt");
+
+                    b.HasIndex("QuotaDay", "Source", "Attempt")
+                        .IsUnique();
+
+                    b.ToTable("CollectorPassRuns");
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.CollectorRetentionRefusal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("FirstAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("LastAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LastReason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateOnly>("QuotaDay")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LastAt");
+
+                    b.HasIndex("QuotaDay", "Source")
+                        .IsUnique();
+
+                    b.ToTable("CollectorRetentionRefusals");
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.CollectorStepRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CollectorPassRunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Done")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Due")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("EndedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Ending")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<int>("Refusals")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Step")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EndedAt");
+
+                    b.HasIndex("CollectorPassRunId", "Step")
+                        .IsUnique();
+
+                    b.ToTable("CollectorStepRuns");
+                });
+
             modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.DiscoveryHit", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1311,8 +1423,18 @@ namespace PBA.Infrastructure.Data.Migrations
                     b.Property<DateOnly>("QuotaDay")
                         .HasColumnType("date");
 
+                    b.Property<int?>("Requested")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Returned")
+                        .HasColumnType("integer");
+
                     b.Property<int>("Source")
                         .HasColumnType("integer");
+
+                    b.Property<string>("Step")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
 
                     b.Property<int>("Units")
                         .HasColumnType("integer");
@@ -1870,6 +1992,15 @@ namespace PBA.Infrastructure.Data.Migrations
                     b.HasOne("PBA.Domain.Entities.FormatPredictor.CohortVideo", null)
                         .WithOne()
                         .HasForeignKey("PBA.Domain.Entities.FormatPredictor.CohortVideoText", "CohortVideoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.CollectorStepRun", b =>
+                {
+                    b.HasOne("PBA.Domain.Entities.FormatPredictor.CollectorPassRun", null)
+                        .WithMany()
+                        .HasForeignKey("CollectorPassRunId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

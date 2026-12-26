@@ -23,7 +23,7 @@ public sealed class FormatPredictorOptions
     /// <summary>Lets retention apply the unapproved clocks after an earlier run saw approval (the downgrade guard).</summary>
     public bool ConfirmApprovalRevoked { get; init; }
 
-    /// <summary>YouTubeApi arrives in slice 6.</summary>
+    /// <summary>Fixture by default. YouTubeApi needs Publishing:YouTube:ApiKey, and calls only once approved.</summary>
     public FormatPredictorSource Source { get; init; } = FormatPredictorSource.Fixture;
 
     public FormatPredictorQuotaOptions Quota { get; init; } = new();

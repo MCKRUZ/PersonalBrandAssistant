@@ -97,6 +97,18 @@ services:
       ComfyUi__OutputDirectory: ${COMFYUI_OUTPUT_DIR:-/app/assets/blog-images}
       # Feed-ranking LLM scoring gate (section-12). Irreversible token spend when true.
       IdeaScoring__ScoringEnabled: ${IDEA_SCORING_ENABLED:-false}
+      # Format Predictor (slice 6). Each default keeps today's behaviour: off, fixture data, no approval.
+      # A change takes effect when the container is recreated (docker compose up -d api), not on a restart.
+      FormatPredictor__Enabled: ${FP_ENABLED:-false}
+      FormatPredictor__Source: ${FP_SOURCE:-Fixture}
+      FormatPredictor__DerivedMetricsApproved: ${FP_DERIVED_METRICS_APPROVED:-false}
+      FormatPredictor__ApprovalReference: ${FP_APPROVAL_REFERENCE:-}
+      FormatPredictor__Quota__SharedDailyUnits: ${FP_SHARED_DAILY_UNITS:-4000}
+      FormatPredictor__Quota__SearchDailyCalls: ${FP_SEARCH_DAILY_CALLS:-90}
+      FormatPredictor__Labelling__Enabled: ${FP_LABELLING_ENABLED:-false}
+      FormatPredictor__Labelling__MaxCallsPerDay: ${FP_LABELLING_MAX_CALLS_PER_DAY:-2000}
+      FormatPredictor__Tracking__VanishAfterMisses: ${FP_VANISH_AFTER_MISSES:-2}
+      FormatPredictor__Tracking__MinHoursBetweenMisses: ${FP_MIN_HOURS_BETWEEN_MISSES:-20}
     volumes:
       - ./secrets:/app/secrets:ro
       - ${BLOG_REPO_PATH:-./blog-repo}:/app/blog-repo:rw

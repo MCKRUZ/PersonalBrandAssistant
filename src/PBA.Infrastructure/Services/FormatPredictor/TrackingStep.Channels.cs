@@ -23,51 +23,23 @@ public sealed partial class TrackingStep
         var ordered = pending.OrderBy(p => p.AbsentSince).ThenBy(p => p.ChannelId, StringComparer.Ordinal)
             .Select(p => (p.Id, p.ChannelId)).ToList();
 
+        // Through the splitter, as the video reads are, so a channel Google returns without a needed field fails
+        // alone and the rest of its batch is still checked. A failed channel is retried next run.
         foreach (var chunk in ordered.Chunk(VideosPerCall))
         {
-            var (found, code) = await ReadChannelsAsync([.. chunk.Select(c => c.ChannelId)], ct);
-            if (StoppedShared(run, SplittingBatchCaller.IsStop(code) ? code : null))
+            var outcome = await SplittingBatchCaller.CallAsync<ChannelFacts>([.. chunk.Select(c => c.ChannelId)],
+                dataSource.GetChannelsAsync, f => f.ChannelId, logger, ct);
+            var failed = outcome.Failed.ToHashSet(StringComparer.Ordinal);
+            foreach (var (id, channelId) in chunk.Where(c => !failed.Contains(c.ChannelId)))
+            {
+                await ApplyChannelCheckAsync(run, id, outcome.Returned.GetValueOrDefault(channelId), ct);
+            }
+
+            if (StoppedShared(run, outcome.StopCode))
             {
                 return;
             }
-
-            if (found is null)
-            {
-                logger.LogWarning("Tracking channel check for {Count} channels failed with {Code}; retried next run", chunk.Length, code);
-                continue;
-            }
-
-            foreach (var (id, channelId) in chunk)
-            {
-                await ApplyChannelCheckAsync(run, id, found.GetValueOrDefault(channelId), ct);
-            }
         }
-    }
-
-    // Null facts with a code on failure. A not-found answer means every channel was omitted.
-    private async Task<(IReadOnlyDictionary<string, ChannelFacts>? Found, string? Code)> ReadChannelsAsync(
-        IReadOnlyList<string> channelIds, CancellationToken ct)
-    {
-        Result<IReadOnlyList<ChannelFacts>> result;
-        try
-        {
-            result = await dataSource.GetChannelsAsync(channelIds, ct);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogError(ex, "Tracking could not read {Count} channels", channelIds.Count);
-            return (null, PublicChannelErrorCodes.Upstream);
-        }
-
-        if (result.IsSuccess)
-        {
-            return (result.Value!.ToDictionary(f => f.ChannelId, StringComparer.Ordinal), null);
-        }
-
-        var code = PublicChannelErrorCodes.CodeOf(result) ?? PublicChannelErrorCodes.Upstream;
-        return code == PublicChannelErrorCodes.NotFound
-            ? (new Dictionary<string, ChannelFacts>(StringComparer.Ordinal), null)
-            : (null, code);
     }
 
     // The tracker is empty here: the vanish rule saves everything staged, for this channel only, then clears it.

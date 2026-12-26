@@ -177,15 +177,18 @@ public class SplittingBatchCallerTests
         Assert.Empty(outcome.Returned);
     }
 
+    // An outage or a bad key must never split: a hung 50-ID batch would otherwise cost about 198 calls.
     [Theory]
-    [InlineData(PublicChannelErrorCodes.QuotaRefused, true)]
-    [InlineData(PublicChannelErrorCodes.QuotaExceeded, true)]
-    [InlineData(PublicChannelErrorCodes.RateLimited, true)]
-    [InlineData(PublicChannelErrorCodes.NotApproved, true)]
-    [InlineData(PublicChannelErrorCodes.Upstream, false)]
-    [InlineData(PublicChannelErrorCodes.NotFound, false)]
-    [InlineData(PublicChannelErrorCodes.RetentionUnhealthy, false)]
-    [InlineData(null, false)]
-    public void IsStop_OnlyQuotaRateAndApprovalRefusals(string? code, bool expected) =>
-        Assert.Equal(expected, SplittingBatchCaller.IsStop(code));
+    [MemberData(nameof(ErrorCodeData.StepEndings), MemberType = typeof(ErrorCodeData))]
+    public async Task EveryStepEnding_OneCall_NoRetryNoSplit_AllFailed(string code)
+    {
+        var call = new FakeCall((_, _) => Fail(code));
+
+        var outcome = await RunAsync(Eight, call);
+
+        Assert.Equal([8], call.Sizes);
+        Assert.Equal(code, outcome.StopCode);
+        Assert.Equal(Eight, outcome.Failed);
+        Assert.Empty(outcome.Omitted);
+    }
 }

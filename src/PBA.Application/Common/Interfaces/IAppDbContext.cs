@@ -29,6 +29,9 @@ public interface IAppDbContext
     DbSet<CohortChannelMetadata> CohortChannelMetadata { get; }
     DbSet<CohortChannelSnapshot> CohortChannelSnapshots { get; }
     DbSet<QuotaLedgerEntry> QuotaLedgerEntries { get; }
+    DbSet<CollectorPassRun> CollectorPassRuns { get; }
+    DbSet<CollectorStepRun> CollectorStepRuns { get; }
+    DbSet<CollectorRetentionRefusal> CollectorRetentionRefusals { get; }
     DbSet<RetentionRun> RetentionRuns { get; }
     DbSet<CohortVideo> CohortVideos { get; }
     DbSet<CohortVideoMetadata> CohortVideoMetadata { get; }

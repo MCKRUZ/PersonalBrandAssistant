@@ -9,9 +9,12 @@ namespace PBA.Infrastructure.Configuration;
 /// history, overspend quota, or put fixture rows in the prod database. The first validated options class
 /// in the repo: a bad value fails startup instead of being silently honoured.
 /// </summary>
+/// <param name="readYouTubeApiKey">Reads Publishing:YouTube:ApiKey through IConfiguration, not
+/// YouTubeOAuthOptions, whose required fields a fixture-only host doesn't set.</param>
 public sealed class FormatPredictorOptionsValidator(
     IHostEnvironment environment,
-    Func<string, TimeZoneInfo> resolveTimeZone) : IValidateOptions<FormatPredictorOptions>
+    Func<string, TimeZoneInfo> resolveTimeZone,
+    Func<string?> readYouTubeApiKey) : IValidateOptions<FormatPredictorOptions>
 {
     private const int PolicyDays = 30;
     private const int PolicyMonths = 36;
@@ -183,9 +186,11 @@ public sealed class FormatPredictorOptionsValidator(
             failures.Add($"{Prefix}:ApprovalReference is required when DerivedMetricsApproved is true.");
         }
 
-        if (o.Source == FormatPredictorSource.YouTubeApi)
+        // Checked even while disabled: turning the feature on must not be what reveals a missing key. A blank
+        // key counts as missing, because compose passes an unset YOUTUBE_API_KEY as an empty string.
+        if (o.Source == FormatPredictorSource.YouTubeApi && string.IsNullOrWhiteSpace(readYouTubeApiKey()))
         {
-            failures.Add($"{Prefix}:Source YouTubeApi is not available before slice 6; use Fixture.");
+            failures.Add($"{Prefix}:Source YouTubeApi needs Publishing:YouTube:ApiKey (YOUTUBE_API_KEY), and it is not set.");
         }
 
         if (o.Enabled && o.Source == FormatPredictorSource.Fixture && environment.IsProduction())

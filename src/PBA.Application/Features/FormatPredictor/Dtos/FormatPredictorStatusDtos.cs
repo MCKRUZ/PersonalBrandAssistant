@@ -5,7 +5,7 @@ namespace PBA.Application.Features.FormatPredictor.Dtos;
 public sealed record FormatPredictorStatusDto(
     string CountsLabel, FlagsDto Flags, QuotaStatusDto Quota, RetentionStatusDto Retention,
     CollectorHealthDto Collector, IReadOnlyList<StratumCountsDto> Strata, TrackingStatusDto Tracking,
-    LabellingStatusDto OurLabels, IReadOnlyList<string> Warnings);
+    LabellingStatusDto OurLabels, CollectorSettingsDto Settings, LiveWeekDto LiveWeek, IReadOnlyList<string> Warnings);
 
 public sealed record FlagsDto(bool Enabled, bool DerivedMetricsApproved, bool ApprovalReferenceSet,
     bool ConfirmApprovalRevoked, FormatPredictorSource ActiveSource);

@@ -14,4 +14,13 @@ public sealed record TrackingRunResult(
     int DetailsWritten,
     int OutcomesWritten,
     string? StatsStopCode,
-    string? SharedStopCode);
+    string? SharedStopCode)
+{
+    /// <summary>Daily readings due: tracked videos with no reading yet today.</summary>
+    public int ReadingsDue { get; init; }
+
+    /// <summary>Of those, how many YouTube answered (returned or omitted).</summary>
+    public int ReadingsAnswered { get; init; }
+
+    public StepOutcome ToOutcome() => StepOutcome.FromStops(StatsStopCode, SharedStopCode, ReadingsDue, ReadingsAnswered);
+}

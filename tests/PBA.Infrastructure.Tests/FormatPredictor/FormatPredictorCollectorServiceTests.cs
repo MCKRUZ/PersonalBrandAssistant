@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using PBA.Application.Common.Interfaces;
@@ -12,155 +13,152 @@ using Xunit;
 namespace PBA.Infrastructure.Tests.FormatPredictor;
 
 // The collector is the only thing that spends quota on other channels' data. It must do nothing while
-// disabled or while retention can't be trusted, run once per quota day, and survive a failing step.
+// disabled or while retention can't be trusted, settle each quota day once, and survive a failing step.
+// Reruns and the pass record are in CollectorPassRunTests.
 public class FormatPredictorCollectorServiceTests
 {
     private static readonly DateTimeOffset Now = new(2026, 7, 15, 19, 0, 0, TimeSpan.Zero); // noon Pacific
 
-    private readonly InMemoryContextFactory _factory = new();
-    private readonly TestClock _clock = new(Now);
-    private readonly ScriptedPublicChannelDataSource _source = new();
-    private readonly TestOptionsMonitor<FormatPredictorOptions> _options = new(new FormatPredictorOptions { Enabled = true });
-    private readonly ListLogger<FormatPredictorCollectorService> _logger = new();
-    private readonly List<string> _calls = [];
-    private int _sourceResolves;
-
-    private ServiceProvider Build(params Type[] steps)
-    {
-        var services = new ServiceCollection();
-        services.AddLogging();
-        services.AddScoped(_ => _factory.CreateDbContext());
-        services.AddScoped<IRetentionHealth, RetentionHealth>();
-        services.AddSingleton<TimeProvider>(_clock);
-        services.AddSingleton<Microsoft.Extensions.Options.IOptionsMonitor<FormatPredictorOptions>>(_options);
-        services.AddScoped<IPublicChannelDataSource>(_ =>
-        {
-            Interlocked.Increment(ref _sourceResolves);
-            return _source;
-        });
-        foreach (var step in steps)
-        {
-            services.AddScoped(typeof(ICollectorStep), step);
-        }
-
-        services.AddScoped<EnrolmentHistoryReader>();
-        services.AddSingleton(_calls);
-        return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
-    }
-
-    private FormatPredictorCollectorService Collector(ServiceProvider provider) =>
-        new(provider.GetRequiredService<IServiceScopeFactory>(), _options, _clock, _logger);
-
-    private void SeedRetentionRun(DateTimeOffset completedAt)
-    {
-        using var db = _factory.CreateDbContext();
-        db.RetentionRuns.Add(new RetentionRun { StartedAt = completedAt, CompletedAt = completedAt });
-        db.SaveChanges();
-    }
-
-    private Guid SeedFormat()
-    {
-        using var db = _factory.CreateDbContext();
-        var format = new FormatDefinition
-        {
-            Key = "a", Name = "A", Description = "A", IsActive = true, CreatedAt = Now, SearchQueries = ["a query"],
-        };
-        db.FormatDefinitions.Add(format);
-        db.SaveChanges();
-        return format.Id;
-    }
+    private readonly CollectorTestHost _h = new(Now);
 
     [Fact]
-    public async Task Collector_Disabled_MakesNoCalls()
+    public async Task Collector_Disabled_MakesNoCallsAndWritesNothing()
     {
-        SeedRetentionRun(Now);
-        _options.CurrentValue = new FormatPredictorOptions { Enabled = false };
-        await using var provider = Build(typeof(ChannelsLookupStep));
-        var collector = Collector(provider);
+        _h.SeedRetentionRun(Now);
+        _h.Options.CurrentValue = new FormatPredictorOptions { Enabled = false };
+        await using var provider = _h.Build(typeof(ChannelsLookupStep));
+        var collector = _h.Collector(provider);
 
         Assert.Equal(CollectorPassOutcome.Disabled, await collector.RunPassAsync(default));
-        Assert.Equal((0, 0), (_sourceResolves, _source.ChannelsCalls));
+        Assert.Equal((0, 0), (_h.SourceResolves, _h.Source.ChannelsCalls));
+        Assert.Empty(_h.All<CollectorPassRun>());
 
-        _options.CurrentValue = new FormatPredictorOptions { Enabled = true };
+        _h.Options.CurrentValue = new FormatPredictorOptions { Enabled = true };
         Assert.Equal(CollectorPassOutcome.Ran, await collector.RunPassAsync(default));
     }
 
     [Fact]
-    public async Task Collector_RetentionUnhealthy_MakesNoCalls()
+    public async Task Collector_RetentionUnhealthy_MakesNoCalls_OneRefusalRow_NotAnAttempt()
     {
-        await using var provider = Build(typeof(ChannelsLookupStep));
-        var collector = Collector(provider);
+        await using var provider = _h.Build(typeof(ChannelsLookupStep));
+        var collector = _h.Collector(provider);
 
         Assert.Equal(CollectorPassOutcome.RetentionUnhealthy, await collector.RunPassAsync(default));
-        Assert.Equal((0, 0), (_sourceResolves, _source.ChannelsCalls));
-        Assert.Contains(_logger.Entries, e => e.Level == LogLevel.Warning
+        Assert.Equal(CollectorPassOutcome.RetentionUnhealthy, await collector.RunPassAsync(default));
+        Assert.Equal((0, 0), (_h.SourceResolves, _h.Source.ChannelsCalls));
+        Assert.Contains(_h.Logger.Entries, e => e.Level == LogLevel.Warning
             && e.Message.Contains(PublicChannelErrorCodes.RetentionUnhealthy, StringComparison.Ordinal)
             && e.Message.Contains("no completed retention run", StringComparison.Ordinal));
+        var refusal = Assert.Single(_h.All<CollectorRetentionRefusal>());
+        Assert.Equal(2, refusal.Count);
+        Assert.Contains("no completed retention run", refusal.LastReason, StringComparison.Ordinal);
+        Assert.Empty(_h.All<CollectorPassRun>());
 
-        SeedRetentionRun(Now);
+        _h.SeedRetentionRun(Now);
         Assert.Equal(CollectorPassOutcome.Ran, await collector.RunPassAsync(default));
+        Assert.Equal(1, Assert.Single(_h.All<CollectorPassRun>()).Attempt);
     }
 
     [Fact]
     public async Task Collector_Enabled_RunsDiscoveryThenEnrolment()
     {
-        SeedRetentionRun(Now);
-        var stratum = SeedFormat();
-        using (var db = _factory.CreateDbContext())
+        _h.SeedRetentionRun(Now);
+        var stratum = _h.SeedFormat();
+        _h.Seed(new CohortChannel
         {
-            db.CohortChannels.Add(new CohortChannel
-            {
-                ChannelId = "FIXTURE_UCfound", StratumFormatId = stratum, FirstFoundAt = Now.AddDays(-1),
-                Status = CohortStatus.Candidate, Source = DataSource.Fixture,
-            });
-            db.SaveChanges();
-        }
-
-        _source.OnSearch = _ =>
+            ChannelId = "FIXTURE_UCfound", StratumFormatId = stratum, FirstFoundAt = Now.AddDays(-1),
+            Status = CohortStatus.Candidate, Source = DataSource.Fixture,
+        });
+        _h.Source.OnSearch = _ =>
         {
-            _calls.Add("search");
+            _h.Calls.Add("search");
             return Task.FromResult(Result<SearchPage>.Success(new SearchPage([], null)));
         };
-        _source.OnGetChannels = _ =>
+        _h.Source.OnGetChannels = _ =>
         {
-            _calls.Add("channels");
+            _h.Calls.Add("channels");
             return Task.FromResult(Result<IReadOnlyList<ChannelFacts>>.Success([]));
         };
-        await using var provider = Build(typeof(DiscoveryStep), typeof(EnrolmentEvaluator));
+        await using var provider = _h.Build(typeof(DiscoveryStep), typeof(EnrolmentEvaluator));
 
-        Assert.Equal(CollectorPassOutcome.Ran, await Collector(provider).RunPassAsync(default));
+        Assert.Equal(CollectorPassOutcome.Ran, await _h.Collector(provider).RunPassAsync(default));
 
-        Assert.Equal(["search", "channels"], _calls);
-        using var check = _factory.CreateDbContext();
-        Assert.Single(check.EnrolmentDecisions);
+        Assert.Equal(["search", "channels"], _h.Calls);
+        Assert.Single(_h.All<EnrolmentDecision>());
+        Assert.Equal(["Discovery", "Enrolment"], _h.All<CollectorStepRun>().OrderBy(s => s.EndedAt).Select(s => s.Step));
+    }
+
+    // The record, not memory, says the day is settled, so a restarted collector doesn't run it again.
+    [Fact]
+    public async Task Collector_SettledDay_NotRunAgain_EvenAfterRestart_NextDayRuns()
+    {
+        _h.SeedRetentionRun(Now);
+        await using var provider = _h.Build(typeof(ChannelsLookupStep));
+
+        Assert.Equal(CollectorPassOutcome.Ran, await _h.Collector(provider).RunPassAsync(default));
+        Assert.Equal(CollectorPassOutcome.AlreadyRanToday, await _h.Collector(provider).RunPassAsync(default));
+        Assert.Equal(1, _h.Source.ChannelsCalls);
+
+        _h.Clock.Advance(TimeSpan.FromHours(13)); // 01:00 Pacific the next day; the retention run is 13 hours old
+        Assert.Equal(CollectorPassOutcome.Ran, await _h.Collector(provider).RunPassAsync(default));
+        Assert.Equal(2, _h.Source.ChannelsCalls);
     }
 
     [Fact]
-    public async Task Collector_RunsOncePerQuotaDay()
+    public async Task Collector_StepThrows_RecordedAsError_LaterStepsStillRun()
     {
-        SeedRetentionRun(Now);
-        await using var provider = Build(typeof(ChannelsLookupStep));
-        var collector = Collector(provider);
+        _h.SeedRetentionRun(Now);
+        await using var provider = _h.Build(typeof(ThrowingStep), typeof(ChannelsLookupStep));
 
-        Assert.Equal(CollectorPassOutcome.Ran, await collector.RunPassAsync(default));
-        Assert.Equal(CollectorPassOutcome.AlreadyRanToday, await collector.RunPassAsync(default));
-        Assert.Equal(1, _source.ChannelsCalls);
+        Assert.Equal(CollectorPassOutcome.Ran, await _h.Collector(provider).RunPassAsync(default));
 
-        _clock.Advance(TimeSpan.FromHours(13)); // 01:00 Pacific the next day; the retention run is 13 hours old
-        Assert.Equal(CollectorPassOutcome.Ran, await collector.RunPassAsync(default));
-        Assert.Equal(2, _source.ChannelsCalls);
+        Assert.Equal(1, _h.Source.ChannelsCalls);
+        Assert.Contains(_h.Logger.Entries, e => e.Level == LogLevel.Error && e.Exception is InvalidOperationException);
+        Assert.Equal(StepOutcome.Error, _h.All<CollectorStepRun>().Single(s => s.Step == "Throwing").Ending);
+        Assert.NotNull(Assert.Single(_h.All<CollectorPassRun>()).CompletedAt);
+    }
+
+    // An HTTP timeout surfaces as a cancellation error although nobody cancelled. It must end the step as
+    // Error, never escape and stop the server.
+    [Fact]
+    public async Task Collector_StrayCancellation_NotShuttingDown_IsAnErrorNotAStop()
+    {
+        _h.SeedRetentionRun(Now);
+        await using var provider = _h.Build(typeof(TimeoutStep), typeof(ChannelsLookupStep));
+
+        Assert.Equal(CollectorPassOutcome.Ran, await _h.Collector(provider).RunPassAsync(default));
+
+        Assert.Equal(1, _h.Source.ChannelsCalls);
+        Assert.Equal(StepOutcome.Error, _h.All<CollectorStepRun>().Single(s => s.Step == "Timeout").Ending);
     }
 
     [Fact]
-    public async Task Collector_StepThrows_LaterStepsStillRun()
+    public async Task Collector_RealShutdown_Propagates()
     {
-        SeedRetentionRun(Now);
-        await using var provider = Build(typeof(ThrowingStep), typeof(ChannelsLookupStep));
+        _h.SeedRetentionRun(Now);
+        await using var provider = _h.Build(typeof(TimeoutStep));
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
 
-        Assert.Equal(CollectorPassOutcome.Ran, await Collector(provider).RunPassAsync(default));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _h.Collector(provider).RunPassAsync(cts.Token));
+    }
 
-        Assert.Equal(1, _source.ChannelsCalls);
-        Assert.Contains(_logger.Entries, e => e.Level == LogLevel.Error && e.Exception is InvalidOperationException);
+    [Fact]
+    public async Task Collector_RecordsTheSettingsInForce_NeverAKey()
+    {
+        _h.SeedRetentionRun(Now);
+        _h.Options.CurrentValue = new FormatPredictorOptions
+        {
+            Enabled = true, ApprovalReference = "case-123", Quota = new FormatPredictorQuotaOptions { SharedDailyUnits = 500 },
+        };
+        await using var provider = _h.Build(typeof(ChannelsLookupStep));
+
+        await _h.Collector(provider).RunPassAsync(default);
+
+        var settings = Assert.Single(_h.All<CollectorPassRun>()).Settings;
+        Assert.Equal("500", settings["SharedDailyUnits"]);
+        Assert.Equal("true", settings["ApprovalReferenceSet"]);
+        Assert.DoesNotContain(settings.Values, v => v.Contains("case-123", StringComparison.Ordinal));
     }
 
     /// <summary>Stands in for enrolment: a second step that spends from the Shared bucket.</summary>
@@ -168,13 +166,28 @@ public class FormatPredictorCollectorServiceTests
     {
         public string Name => "ChannelsLookup";
 
-        public Task RunAsync(CancellationToken ct) => source.GetChannelsAsync(["FIXTURE_UC1"], ct);
+        public async Task<StepOutcome> RunAsync(CancellationToken ct)
+        {
+            await source.GetChannelsAsync(["FIXTURE_UC1"], ct);
+            return new StepOutcome(StepOutcome.Finished, 1, 1, 0);
+        }
     }
 
     private sealed class ThrowingStep : ICollectorStep
     {
         public string Name => "Throwing";
 
-        public Task RunAsync(CancellationToken ct) => throw new InvalidOperationException("step failed");
+        public Task<StepOutcome> RunAsync(CancellationToken ct) => throw new InvalidOperationException("step failed");
+    }
+
+    private sealed class TimeoutStep : ICollectorStep
+    {
+        public string Name => "Timeout";
+
+        public Task<StepOutcome> RunAsync(CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout");
+        }
     }
 }

@@ -35,7 +35,7 @@ public sealed class QuotaGuard(
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     public async Task<Result<Guid>> ReserveAsync(
-        QuotaBucket bucket, string method, int units, DataSource source, CancellationToken ct)
+        QuotaBucket bucket, string method, int units, DataSource source, CancellationToken ct, string? step = null)
     {
         await _gate.WaitAsync(ct);
         try
@@ -62,7 +62,7 @@ public sealed class QuotaGuard(
             var entry = new QuotaLedgerEntry
             {
                 Id = Guid.NewGuid(), QuotaDay = day, Bucket = bucket, Method = method, Units = units,
-                Source = source, Outcome = QuotaCallOutcome.Reserved, At = now,
+                Source = source, Outcome = QuotaCallOutcome.Reserved, At = now, Step = step,
             };
             db.QuotaLedgerEntries.Add(entry);
             await db.SaveChangesAsync(ct);
@@ -74,11 +74,12 @@ public sealed class QuotaGuard(
         }
     }
 
-    public async Task CompleteAsync(Guid ledgerEntryId, QuotaCallOutcome outcome, CancellationToken ct)
+    public async Task CompleteAsync(Guid ledgerEntryId, QuotaCallOutcome outcome, CancellationToken ct,
+        int? requested = null, int? returned = null)
     {
         if (outcome == QuotaCallOutcome.Reserved)
         {
-            throw new ArgumentException("A call must complete as Succeeded, Failed or QuotaExceeded.", nameof(outcome));
+            throw new ArgumentException("A call must complete as Succeeded, Failed, QuotaExceeded or RateLimited.", nameof(outcome));
         }
 
         await using var db = await contextFactory.CreateDbContextAsync(ct);
@@ -89,6 +90,8 @@ public sealed class QuotaGuard(
         }
 
         entry.Outcome = outcome;
+        entry.Requested = requested;
+        entry.Returned = returned;
         await db.SaveChangesAsync(ct);
     }
 

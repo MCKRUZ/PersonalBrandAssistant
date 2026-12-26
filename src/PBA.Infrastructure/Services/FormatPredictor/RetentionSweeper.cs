@@ -170,6 +170,12 @@ public sealed class RetentionSweeper(
         var cutoff = RetentionPolicy.CutoffFor(RetentionClass.Own, approved: false, limits, now);
         await DeleteAsync<QuotaLedgerEntry>(tally, c => db.QuotaLedgerEntries.Where(e => e.At < cutoff).ExecuteDeleteAsync(c), ct);
         await DeleteAsync<RetentionRun>(tally, c => db.RetentionRuns.Where(r => r.StartedAt < cutoff).ExecuteDeleteAsync(c), ct);
+        // Step endings first, on their own clock, so no pass is deleted from under them.
+        await DeleteAsync<CollectorStepRun>(tally, c => db.CollectorStepRuns.Where(s => s.EndedAt < cutoff).ExecuteDeleteAsync(c), ct);
+        await DeleteAsync<CollectorPassRun>(tally, c => db.CollectorPassRuns
+            .Where(p => p.StartedAt < cutoff && !db.CollectorStepRuns.Any(s => s.CollectorPassRunId == p.Id)).ExecuteDeleteAsync(c), ct);
+        await DeleteAsync<CollectorRetentionRefusal>(tally, c => db.CollectorRetentionRefusals
+            .Where(r => r.LastAt < cutoff).ExecuteDeleteAsync(c), ct);
         await DeleteAsync<LabellingCall>(tally, c => db.LabellingCalls.Where(l => l.At < cutoff).ExecuteDeleteAsync(c), ct);
     }
 

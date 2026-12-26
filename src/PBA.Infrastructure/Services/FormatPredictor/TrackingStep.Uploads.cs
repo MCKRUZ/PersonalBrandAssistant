@@ -74,12 +74,13 @@ public sealed partial class TrackingStep
         }
     }
 
-    // Gap 11: every attempted check sets the check day. NotApproved ends Shared work and counts nothing;
+    // Gap 11: every attempted check sets the check day. NotApproved and Misconfigured end Shared work and count
+    // nothing, because neither asked YouTube about this channel;
     // NotFound is decided by the channel's presence (gap 9); every other failure counts failed.
     private async Task CheckOneUploadsAsync(RunState run, UploadsChannel target, CancellationToken ct)
     {
         var (items, code) = await ReadUploadsAsync(run, target, ct);
-        if (code == PublicChannelErrorCodes.NotApproved)
+        if (code is PublicChannelErrorCodes.NotApproved or PublicChannelErrorCodes.Misconfigured)
         {
             StoppedShared(run, code);
             return;
@@ -122,7 +123,7 @@ public sealed partial class TrackingStep
             db.ChangeTracker.Clear();
         }
 
-        StoppedShared(run, SplittingBatchCaller.IsStop(code) ? code : null);
+        StoppedShared(run, PublicChannelErrorCodes.EndsStep(code) ? code : null);
     }
 
     // Gap 9: a channel already confirmed present this quota day (checked today, no marker) needs no second check,

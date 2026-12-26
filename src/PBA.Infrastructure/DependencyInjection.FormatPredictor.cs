@@ -47,6 +47,15 @@ public static partial class DependencyInjection
         // Scoped: the collector resolves it once per pass inside a scope.
         services.AddScoped<IPublicChannelDataSource>(PublicChannelDataSourceFactory.Create);
 
+        // The live client's one YouTubeService, built on first resolve, which only the YouTubeApi source does.
+        // The HTTP factory is looked up under the client's own private key, so no factory registered for anything
+        // else can change this client's pipeline. Production registers none; a test registers one to fake HTTP.
+        services.AddKeyedSingleton(YouTubePublicChannelDataSource.ServiceKey, (sp, _) =>
+            YouTubePublicChannelDataSource.CreateService(
+                configuration[YouTubePublicChannelDataSource.ApiKeySetting] ?? "",
+                sp.GetKeyedService<Google.Apis.Http.IHttpClientFactory>(YouTubePublicChannelDataSource.ServiceKey),
+                YouTubePublicChannelDataSource.DefaultTimeout));
+
         // Collector steps run in this order within each pass: discovery, tracking, existence sweep, enrolment,
         // labelling.
         services.AddScoped<ICollectorStep, DiscoveryStep>();
@@ -62,6 +71,8 @@ public static partial class DependencyInjection
         services.AddScoped<LlmVideoLabeller>();
         services.AddScoped<LabellingStep>();
         services.AddScoped<ICollectorStep>(sp => sp.GetRequiredService<LabellingStep>());
+        services.AddSingleton<CollectorPassStore>();
+        services.AddScoped<CollectorStepContext>();
         services.AddHostedService<FormatPredictorCollectorService>();
 
         // Retention runs whether or not the feature is enabled.
@@ -83,7 +94,8 @@ public static partial class DependencyInjection
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<FormatPredictorOptions>>(sp =>
             new FormatPredictorOptionsValidator(
-                sp.GetRequiredService<IHostEnvironment>(), TimeZoneInfo.FindSystemTimeZoneById));
+                sp.GetRequiredService<IHostEnvironment>(), TimeZoneInfo.FindSystemTimeZoneById,
+                () => configuration[YouTubePublicChannelDataSource.ApiKeySetting]));
         return services;
     }
 }

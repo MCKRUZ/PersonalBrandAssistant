@@ -39,7 +39,8 @@ public class TrackingStepCoverageTests
     [Fact]
     public async Task Coverage_PostUploadsChannelCheckFailsOnce_LaterPresentDaysStillCount()
     {
-        var source = QuietChannel(Failed(), Present());
+        // Two failures: channel checks go through the splitter, which retries a failed call once the same run.
+        var source = QuietChannel(Failed(), Failed(), Present());
 
         var results = await _h.PassDaily(() => source, 4);
 

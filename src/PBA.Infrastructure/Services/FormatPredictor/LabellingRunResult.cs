@@ -12,5 +12,11 @@ public sealed record LabellingRunResult(
     public const string MaxRunMinutes = "MaxRunMinutes";
     public const string ConsecutiveFailures = "ConsecutiveFailures";
 
+    /// <summary>Videos awaiting a label when the run started.</summary>
+    public int Awaiting { get; init; }
+
     public static LabellingRunResult Skipped(string code) => new(0, 0, 0, 0, 0, code);
+
+    /// <summary>Labelling makes no YouTube calls, so its own stops never rerun and never count as refusals.</summary>
+    public StepOutcome ToOutcome() => new(StopCode ?? StepOutcome.Finished, Awaiting, Labelled + Rejected, 0);
 }

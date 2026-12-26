@@ -16,6 +16,8 @@ public sealed class ApprovalGatedPublicChannelDataSource(
     IPublicChannelDataSource inner,
     IOptionsMonitor<FormatPredictorOptions> options) : IPublicChannelDataSource
 {
+    internal IPublicChannelDataSource Inner => inner;
+
     /// <summary>Metadata about the wrapped source, not a data call.</summary>
     public DataSource Source => inner.Source;
 

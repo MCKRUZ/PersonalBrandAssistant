@@ -59,6 +59,29 @@ public class TrackingStepUploadsTests
         return (world, channel);
     }
 
+    // A refusal or an outage is never a miss. Only codes that never asked YouTube about the channel count nothing.
+    [Theory]
+    [MemberData(nameof(ErrorCodeData.StepEndings), MemberType = typeof(ErrorCodeData))]
+    public async Task Tracking_UploadsStepEnding_StopsShared_NeverAMiss(string code)
+    {
+        var world = World(Channel("A"), Channel("B"));
+        _h.EnrolledChannel(world, "FIXTURE_UCA", Start.AddDays(-10));
+        _h.EnrolledChannel(world, "FIXTURE_UCB", Start.AddDays(-10));
+        var scripted = new ScriptedPublicChannelDataSource
+        {
+            OnGetUploads = (_, _) => Task.FromResult(PublicChannelErrorCodes.Failure<UploadsPage>(code)),
+        };
+
+        var result = await _h.RunAsync(scripted);
+
+        var countsNothing = code is PublicChannelErrorCodes.NotApproved or PublicChannelErrorCodes.Misconfigured;
+        Assert.Equal(code, result.SharedStopCode);
+        Assert.Equal(1, scripted.UploadsCalls);
+        Assert.Equal(0, scripted.ChannelsCalls);
+        Assert.Equal(countsNothing ? 0 : 1, result.UploadsChecksFailed);
+        Assert.All(new[] { "FIXTURE_UCA", "FIXTURE_UCB" }, id => Assert.Null(_h.Tracking(id)?.AbsentSince));
+    }
+
     [Fact]
     public async Task Tracking_UploadsNotFound_NoCoverageFailure_ChannelCheckQueued()
     {

@@ -21,6 +21,18 @@ public sealed class FormatPredictorSettingsReader(
             now, QuotaDay.StartOf(today), o.Tracking.ToThresholds(),
             new LabellingSettingsView(o.Labelling.Enabled, o.Labelling.LabellerVersion, o.Labelling.MaxCallsPerDay,
                 o.Labelling.CheckSize, o.Retention.TextDays - o.Retention.SafetyMarginDays),
-            o.Results.ToView(o.Retention));
+            o.Results.ToView(o.Retention),
+            new LiveWeekSettingsView(RecentDays(today),
+                o.Quota.SharedGoogleLimit, o.Quota.SearchGoogleLimit, o.Quota.BatchGetStatsGoogleLimit));
     }
+
+    /// <summary>The days the live-week block reports on.</summary>
+    public const int RecentDayCount = 7;
+
+    private static IReadOnlyList<QuotaDayWindow> RecentDays(DateOnly today) =>
+    [
+        .. Enumerable.Range(0, RecentDayCount).Reverse()
+            .Select(back => today.AddDays(-back))
+            .Select(day => new QuotaDayWindow(day, QuotaDay.StartOf(day), QuotaDay.StartOf(day.AddDays(1)))),
+    ];
 }
