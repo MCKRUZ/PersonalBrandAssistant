@@ -53,18 +53,25 @@ public static class GetOwnerChannels
             .OrderBy(n => n.WrittenAt).ToListAsync(ct);
         var lastReads = await db.CohortChannelTracking.AsNoTracking().Where(t => ids.Contains(t.CohortChannelId))
             .ToDictionaryAsync(t => t.CohortChannelId, t => t.LastSuccessfulCheckAt, ct);
+        var videos = await (
+                from v in db.CohortVideos.AsNoTracking()
+                where ids.Contains(v.CohortChannelId)
+                join m in db.CohortVideoMetadata.AsNoTracking() on v.Id equals m.CohortVideoId into meta
+                from m in meta.DefaultIfEmpty()
+                select new { v.CohortChannelId, At = m != null ? m.PublishedAt : v.FirstSeenAt })
+            .ToListAsync(ct);
         var formatIds = channels.Select(c => c.StratumFormatId).Distinct().ToList();
         var formats = await db.FormatDefinitions.AsNoTracking().Where(f => formatIds.Contains(f.Id))
             .ToDictionaryAsync(f => f.Id, f => f.Name, ct);
 
         return [.. channels.Select(c => Channel(c, [.. predictions.Where(p => p.CohortChannelId == c.Id)], scores,
             [.. notes.Where(n => n.CohortChannelId == c.Id)], formats.GetValueOrDefault(c.StratumFormatId, "Unknown format"),
-            lastReads.GetValueOrDefault(c.Id), s))];
+            lastReads.GetValueOrDefault(c.Id), [.. videos.Where(v => v.CohortChannelId == c.Id).Select(v => v.At)], s))];
     }
 
     private static OwnerChannelDto Channel(CohortChannel c, IReadOnlyList<OwnerPrediction> predictions,
         IReadOnlyDictionary<Guid, OwnerPredictionScore> scores, IReadOnlyList<OwnerChannelNote> notes, string formatName,
-        DateTimeOffset? lastReadAt, FormatPredictorSettingsView s)
+        DateTimeOffset? lastReadAt, IReadOnlyList<DateTimeOffset> postedAt, FormatPredictorSettingsView s)
     {
         var registeredAt = c.EnrolledAt ?? c.FirstFoundAt;
         var dueDays = predictions.FirstOrDefault() is { } first
@@ -74,7 +81,8 @@ public static class GetOwnerChannels
         return new OwnerChannelDto(c.Id, c.ChannelId, c.StratumFormatId, formatName, length, registeredAt,
             Math.Max(0, (int)(s.Now - registeredAt).TotalDays), registeredAt.AddDays(dueDays), c.Status,
             [.. predictions.Select(p => Prediction(p, scores.GetValueOrDefault(p.Id)))],
-            [.. notes.Select(n => new OwnerNoteDto(n.Id, n.WrittenAt, n.Text))], lastReadAt);
+            [.. notes.Select(n => new OwnerNoteDto(n.Id, n.WrittenAt, n.Text))], lastReadAt,
+            [.. postedAt.Order().Select(at => Math.Max(0, (int)(at - registeredAt).TotalDays))]);
     }
 
     private static OwnerPredictionDto Prediction(OwnerPrediction p, OwnerPredictionScore? x) => new(p.Id, p.Kind.ToString(), p.Level,

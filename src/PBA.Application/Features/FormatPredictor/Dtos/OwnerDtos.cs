@@ -19,12 +19,13 @@ public sealed record OwnerChannelsDto(
 
 /// <summary>
 /// One registered channel. DueAt is when its result is due; DayCount counts days since registration. LastReadAt is the
-/// owner pass's last successful uploads check of it, null until the first.
+/// owner pass's last successful uploads check of it, null until the first. VideoDays has one entry per tracked video, in
+/// order: whole days from registration to its publish time (its first sighting until the publish time is read).
 /// </summary>
 public sealed record OwnerChannelDto(
     Guid Id, string ChannelId, Guid FormatId, string FormatName, OwnerPlannedLength PlannedLength, DateTimeOffset RegisteredAt,
     int DayCount, DateTimeOffset DueAt, CohortStatus Status, IReadOnlyList<OwnerPredictionDto> Predictions,
-    IReadOnlyList<OwnerNoteDto> ChannelNotes, DateTimeOffset? LastReadAt);
+    IReadOnlyList<OwnerNoteDto> ChannelNotes, DateTimeOffset? LastReadAt, IReadOnlyList<int> VideoDays);
 
 /// <summary>A prediction as locked at registration. Successes and Failures are null for Model A.</summary>
 public sealed record OwnerPredictionDto(

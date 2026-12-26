@@ -43,7 +43,15 @@
   .pill.warn { color:var(--warn); border-color:color-mix(in srgb,var(--warn) 50%,transparent); }
   .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
   .cols { display:grid; grid-template-columns:340px 1fr; gap:16px; align-items:start; }
-  @media (max-width:860px) { .cols { grid-template-columns:1fr; } }
+  @media (max-width:860px) { .cols { grid-template-columns:1fr !important; } }
+  .cols > *, .panel { min-width:0; }
+  .panel { overflow-x:auto; }
+  @media (max-width:600px) {
+    .page { padding:16px 10px 96px; }
+    .grid3 { grid-template-columns:1fr; }
+    .switcher { max-width:calc(100vw - 16px); flex-wrap:wrap; justify-content:center; }
+    .switcher .lbl { min-width:0; font-size:12px; flex-basis:100%; order:-1; }
+  }
   label { font-size:12px; color:var(--text-secondary); display:flex; flex-direction:column; gap:4px; }
   input, select { background:var(--surface-inset); color:var(--text-primary); border:1px solid var(--surface-border); border-radius:6px; padding:7px 9px; font:inherit; }
   .seg { display:flex; border:1px solid var(--surface-border); border-radius:6px; overflow:hidden; }
@@ -178,7 +186,7 @@ function health() {
 }
 function shortGuess(open) {
   return `<details ${open ? 'open' : ''}><summary>Short-guess check: does "180 seconds or less" really mean a Short?</summary><div>
-    <p class="sub">Runs on request against the channel you connected for uploads: YouTube's own label for each of your top 200 videos since 1 Jan 2019, against the study's length rule. Nothing is stored; a run is kept 10 minutes.</p>
+    <p class="sub">Runs on request against the channel you connected for analytics: YouTube's own label for each of your top 200 videos since 1 Jan 2019, against the study's length rule. Nothing is saved. A repeat within 10 minutes shows the last answer.</p>
     <table><tr><th></th><th class="num">YouTube says Short</th><th class="num">YouTube says long</th><th class="num">Wrong</th></tr>
     <tr><td>Guessed Short (≤ 180 s)</td><td class="num">131</td><td class="num">6</td><td class="num">4.4% <span class="range">1.9–8.6%</span></td></tr>
     <tr><td>Guessed long</td><td class="num">4</td><td class="num">52</td><td class="num">7.1% <span class="range">2.5–16%</span></td></tr></table>
