@@ -3,7 +3,9 @@ namespace PBA.Application.Features.FormatPredictor.Owner;
 /// <summary>What the "Your channels" section says (slice 8 plan, Q42, Q49, Q50). No em dashes.</summary>
 public static class OwnerWording
 {
-    public const string WindowStartsNow = "Your 60 days start now. A video posted late still counts, but the days before it are lost.";
+    /// <summary>Beside the form: the window a channel registered now gets, from today's settings.</summary>
+    public static string WindowStartsNow(int observationDays) =>
+        $"Your {observationDays} days start now. A video posted late still counts, but the days before it are lost.";
 
     public const string OneChannel = "One channel is one yes or no. It can't show whether a model is right.";
 

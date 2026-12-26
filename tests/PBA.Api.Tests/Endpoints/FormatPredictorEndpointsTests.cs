@@ -20,7 +20,9 @@ public class FormatPredictorEndpointsTests(TestWebApplicationFactory factory) : 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("ours", json.RootElement.GetProperty("source").GetString());
-        Assert.Equal(OwnerWording.WindowStartsNow, json.RootElement.GetProperty("registerNote").GetString());
+        // The test host runs on the default settings, so the form names the default window.
+        Assert.Equal(OwnerWording.WindowStartsNow(new PBA.Infrastructure.Configuration.FormatPredictorTrackingOptions().ObservationDays),
+            json.RootElement.GetProperty("registerNote").GetString());
         Assert.Equal(0, json.RootElement.GetProperty("channels").GetArrayLength());
     }
 

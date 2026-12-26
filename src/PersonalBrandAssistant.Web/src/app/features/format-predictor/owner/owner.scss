@@ -1,0 +1,48 @@
+// "Your channels" only; the shared Models section styles come first (models.scss).
+.owner-head { display: flex; flex-direction: column; gap: 4px; }
+.section-title { font-size: 20px; }
+.cols { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 16px; align-items: start; }
+// The section's own width decides, since the app's sidebar takes part of the screen.
+:host { container-type: inline-size; }
+@container (max-width: 960px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+.stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+.form { display: flex; flex-direction: column; gap: 10px; }
+label, .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-secondary); }
+input, select { font: inherit; font-size: 13px; padding: 8px 10px; border-radius: var(--r-control); border: 1px solid var(--surface-border);
+  background: var(--surface-inset); color: var(--text-primary); min-width: 0; }
+input:focus-visible, select:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 1px; }
+.field-error { color: var(--score-danger); font-size: 12px; }
+.note { padding: 8px 12px; border-radius: var(--r-control); font-size: 12px; color: var(--text-secondary);
+  background: color-mix(in srgb, var(--text-secondary) 10%, transparent); }
+
+.btn { padding: 8px 14px; border-radius: var(--r-control); border: 1px solid var(--surface-border); background: var(--surface-elevated);
+  color: var(--text-primary); cursor: pointer; font: inherit; font-size: 13px; }
+.btn.primary { background: var(--brand-primary); color: var(--text-on-brand, #fff); border-color: transparent; font-weight: 600; }
+.btn.quiet { align-self: flex-start; padding: 5px 12px; font-size: 12px; }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+
+.ghost { padding: 22px; border: 1px dashed var(--surface-border); border-radius: var(--r); color: var(--text-muted); text-align: center;
+  font-size: 13px; }
+.pill { margin: 0 4px 4px 0; white-space: nowrap; }
+.pill.good { color: var(--score-success); border-color: color-mix(in srgb, var(--score-success) 50%, transparent); }
+.pill.bad { color: var(--score-danger); border-color: color-mix(in srgb, var(--score-danger) 50%, transparent); }
+.pill.warn { color: var(--score-warning); border-color: color-mix(in srgb, var(--score-warning) 50%, transparent); }
+td.dates { white-space: nowrap; }
+// Long endings wrap inside their label so the dates column stays in view.
+td[data-testid="owner-stands"] .pill { white-space: normal; }
+// On a narrow section each channel becomes a short stacked card, every value labelled.
+@container (max-width: 560px) {
+  [data-testid="owner-table"] :is(table, tbody, tr, td) { display: block; }
+  [data-testid="owner-table"] tr.head { display: none; }
+  [data-testid="owner-table"] tr { padding: 10px 0; border-bottom: 1px solid var(--surface-border); }
+  [data-testid="owner-table"] td { border: 0; padding: 2px 0; text-align: left; }
+  [data-testid="owner-table"] td[data-label]::before { content: attr(data-label) ": "; color: var(--text-secondary); }
+  [data-testid="owner-table"] td.num br { display: none; }
+  [data-testid="owner-table"] td[data-testid="owner-stands"]::before { display: block; margin-bottom: 4px; }
+  [data-testid="owner-table"] .chan-id { max-width: 100%; }
+}
+.chan-id { display: inline-block; max-width: 25ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  vertical-align: bottom; font-family: var(--font-mono, monospace); }
+.note-form { display: flex; gap: 8px; flex-wrap: wrap; }
+.note-form input { flex: 1 1 220px; }

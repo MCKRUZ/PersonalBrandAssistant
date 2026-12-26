@@ -24,7 +24,9 @@ public class GetOwnerChannelsTests
 
         var result = await new GetOwnerChannels.Handler(w.Db, w.Reader).Handle(new GetOwnerChannels.Query(), default);
 
-        Assert.Equal(OwnerWording.WindowStartsNow, result.Value!.RegisterNote);
+        Assert.Equal(OwnerWording.WindowStartsNow(w.Settings.Tracking.ObservationDays), result.Value!.RegisterNote);
+        // The table's lead columns are the headline level, the same one the summary uses.
+        Assert.Equal(w.Settings.Tracking.Levels[1], result.Value.HeadlineLevel);
         var cards = result.Value.Channels.ToDictionary(c => c.Id);
         Assert.Equal(lastRead, cards[read.Id].LastReadAt);
         Assert.Null(cards[unread.Id].LastReadAt);
@@ -50,5 +52,25 @@ public class GetOwnerChannelsTests
 
         Assert.Equal([1, 5], cards[posted.Id].VideoDays);
         Assert.Empty(cards[silent.Id].VideoDays);
+    }
+
+    // The card's "day N of the window" and its due date both come from the settings locked at registration, so a
+    // later change to the window cannot make the card count to a different end than the one it will be judged at.
+    [Fact]
+    public async Task Get_AfterTheWindowSettingChanges_EachCardKeepsTheWindowItWasRegisteredWith()
+    {
+        using var w = new OwnerTestWorld();
+        var format = ResultsSeed.AddFormat(w.Db, "story");
+        ResultsSeed.Channels(w.Db, format.Id, 3, 8);
+        w.Db.SaveChanges();
+        var locked = w.Settings.Tracking.ObservationDays;
+        Assert.True((await w.RegisterAsync(OwnerTestWorld.NewChannel, format.Id)).IsSuccess);
+        w.Settings = w.Settings with { Tracking = w.Settings.Tracking with { ObservationDays = locked - 20 } };
+
+        var page = (await new GetOwnerChannels.Handler(w.Db, w.Reader).Handle(new GetOwnerChannels.Query(), default)).Value!;
+
+        Assert.Equal(locked, page.Channels.Single(c => c.ChannelId == OwnerTestWorld.NewChannel).ObservationDays);
+        // A channel registered now gets today's window, and the form says that one.
+        Assert.StartsWith($"Your {locked - 20} days start now.", page.RegisterNote);
     }
 }

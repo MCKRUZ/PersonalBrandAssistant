@@ -6,15 +6,13 @@ namespace PBA.Application.Features.FormatPredictor.Dtos;
 /// <summary>
 /// The "Your channels" section (slice 8 plan, section 7). Every figure is ours. Summary is null below
 /// <see cref="OwnerSummaryDto.MinChannels"/> scored channels; Steps are the owner pass's last run of each owner step.
-/// RegisterNote goes beside the registration form.
+/// RegisterNote goes beside the registration form. HeadlineLevel is the level the summary and the table's lead columns use.
 /// </summary>
 public sealed record OwnerChannelsDto(
     bool Synthetic, IReadOnlyList<OwnerChannelDto> Channels, OwnerSummaryDto? Summary, IReadOnlyList<OwnerStepDto> Steps,
-    IReadOnlyList<string> Notes, DateTimeOffset Now)
+    IReadOnlyList<string> Notes, DateTimeOffset Now, long HeadlineLevel, string RegisterNote)
 {
     public string Source => "ours";
-
-    public string RegisterNote => OwnerWording.WindowStartsNow;
 }
 
 /// <summary>
@@ -25,7 +23,7 @@ public sealed record OwnerChannelsDto(
 public sealed record OwnerChannelDto(
     Guid Id, string ChannelId, Guid FormatId, string FormatName, OwnerPlannedLength PlannedLength, DateTimeOffset RegisteredAt,
     int DayCount, DateTimeOffset DueAt, CohortStatus Status, IReadOnlyList<OwnerPredictionDto> Predictions,
-    IReadOnlyList<OwnerNoteDto> ChannelNotes, DateTimeOffset? LastReadAt, IReadOnlyList<int> VideoDays);
+    IReadOnlyList<OwnerNoteDto> ChannelNotes, DateTimeOffset? LastReadAt, IReadOnlyList<int> VideoDays, int ObservationDays);
 
 /// <summary>A prediction as locked at registration. Successes and Failures are null for Model A.</summary>
 public sealed record OwnerPredictionDto(

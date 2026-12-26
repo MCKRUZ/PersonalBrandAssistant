@@ -4,11 +4,13 @@ import { NEVER, of, throwError } from 'rxjs';
 import { FIXTURE_BANNER, FormatPredictorResultsComponent, spreadSentence } from './results.component';
 import { FormatPredictorResultsService } from './results.service';
 import { FormatPredictorModelsService } from '../models/models.service';
+import { OwnerChannelsService } from '../owner/owner.service';
 import { FormatPredictorResults } from './results.model';
 import { rate, results } from './results.testing';
 
 // The Models section loads on its own; these tests cover the slice 5 sections only.
 const MODELS_STUB = { provide: FormatPredictorModelsService, useValue: { get: () => NEVER } };
+const OWNER_STUB = { provide: OwnerChannelsService, useValue: { get: () => NEVER } };
 
 describe('FormatPredictorResultsComponent', () => {
   let fixture: ComponentFixture<FormatPredictorResultsComponent>;
@@ -21,7 +23,7 @@ describe('FormatPredictorResultsComponent', () => {
     service.get.and.returnValue(of(page));
     TestBed.configureTestingModule({
       imports: [FormatPredictorResultsComponent],
-      providers: [{ provide: FormatPredictorResultsService, useValue: service }, MODELS_STUB],
+      providers: [{ provide: FormatPredictorResultsService, useValue: service }, MODELS_STUB, OWNER_STUB],
     });
     fixture = TestBed.createComponent(FormatPredictorResultsComponent);
     fixture.detectChanges();
@@ -128,7 +130,7 @@ describe('FormatPredictorResultsComponent', () => {
     service.get.and.returnValue(throwError(() => new HttpErrorResponse({ status: 400, error: ['Level 5000 is not a configured level.'] })));
     TestBed.configureTestingModule({
       imports: [FormatPredictorResultsComponent],
-      providers: [{ provide: FormatPredictorResultsService, useValue: service }, MODELS_STUB],
+      providers: [{ provide: FormatPredictorResultsService, useValue: service }, MODELS_STUB, OWNER_STUB],
     });
     fixture = TestBed.createComponent(FormatPredictorResultsComponent);
     fixture.detectChanges();

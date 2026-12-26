@@ -28,8 +28,10 @@ public static class GetOwnerChannels
             var s = settingsReader.Read();
             var source = (DataSource)s.Source;
             var channels = await LoadAsync(db, s, null, ct);
-            return new OwnerChannelsDto(source.IsFixture(), channels, OwnerSummary.Build(channels, s.Tracking.Levels[1]),
-                await StepsAsync(db, source, ct), OwnerWording.Notes, s.Now);
+            var headline = s.Tracking.Levels[1];
+            var window = CohortJudge.SettingsFor(s, headline, onTimeOnly: false).ObservationDays;
+            return new OwnerChannelsDto(source.IsFixture(), channels, OwnerSummary.Build(channels, headline),
+                await StepsAsync(db, source, ct), OwnerWording.Notes, s.Now, headline, OwnerWording.WindowStartsNow(window));
         }
     }
 
@@ -74,15 +76,17 @@ public static class GetOwnerChannels
         DateTimeOffset? lastReadAt, IReadOnlyList<DateTimeOffset> postedAt, FormatPredictorSettingsView s)
     {
         var registeredAt = c.EnrolledAt ?? c.FirstFoundAt;
-        var dueDays = predictions.FirstOrDefault() is { } first
-            ? ModelJson.Read<OutcomeSettings>(first.OutcomeSettingsJson).ResultDueDays
-            : CohortJudge.SettingsFor(s, s.Tracking.Levels[1], onTimeOnly: false).ResultDueDays;
+        // The window and due date locked at registration; today's settings only for a channel with no prediction.
+        var outcome = predictions.FirstOrDefault() is { } first
+            ? ModelJson.Read<OutcomeSettings>(first.OutcomeSettingsJson)
+            : CohortJudge.SettingsFor(s, s.Tracking.Levels[1], onTimeOnly: false);
+        var dueDays = outcome.ResultDueDays;
         var length = predictions.FirstOrDefault()?.PlannedLength ?? OwnerPlannedLength.Long;
         return new OwnerChannelDto(c.Id, c.ChannelId, c.StratumFormatId, formatName, length, registeredAt,
             Math.Max(0, (int)(s.Now - registeredAt).TotalDays), registeredAt.AddDays(dueDays), c.Status,
             [.. predictions.Select(p => Prediction(p, scores.GetValueOrDefault(p.Id)))],
             [.. notes.Select(n => new OwnerNoteDto(n.Id, n.WrittenAt, n.Text))], lastReadAt,
-            [.. postedAt.Order().Select(at => Math.Max(0, (int)(at - registeredAt).TotalDays))]);
+            [.. postedAt.Order().Select(at => Math.Max(0, (int)(at - registeredAt).TotalDays))], outcome.ObservationDays);
     }
 
     private static OwnerPredictionDto Prediction(OwnerPrediction p, OwnerPredictionScore? x) => new(p.Id, p.Kind.ToString(), p.Level,
