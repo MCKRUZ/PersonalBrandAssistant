@@ -24,4 +24,10 @@ public sealed record FixtureSourceBehaviour
 
     /// <summary>Any stats or details batch containing one of these ids fails with Upstream.</summary>
     public IReadOnlySet<string> FailingVideoIds { get; init; } = Empty;
+
+    /// <summary>
+    /// When set, an uploads list with no public video answers NotFound instead of an empty page. YouTube's answer for an
+    /// empty uploads list is unverified (slice 8 plan, 4.2), so the owner's new channels are tested against both.
+    /// </summary>
+    public bool EmptyUploadsListNotFound { get; init; }
 }

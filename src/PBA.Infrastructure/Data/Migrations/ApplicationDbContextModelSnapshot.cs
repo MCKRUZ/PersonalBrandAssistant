@@ -544,7 +544,7 @@ namespace PBA.Infrastructure.Data.Migrations
 
                     b.ToTable("CohortChannels", t =>
                         {
-                            t.HasCheckConstraint("CK_CohortChannels_FixtureIdPrefix", "\"Source\" <> 1 OR left(\"ChannelId\", 8) = 'FIXTURE_'");
+                            t.HasCheckConstraint("CK_CohortChannels_FixtureIdPrefix", "\"Source\" NOT IN (1, 3) OR left(\"ChannelId\", 8) = 'FIXTURE_'");
                         });
                 });
 
@@ -744,7 +744,7 @@ namespace PBA.Infrastructure.Data.Migrations
 
                     b.ToTable("CohortVideos", t =>
                         {
-                            t.HasCheckConstraint("CK_CohortVideos_FixtureIdPrefix", "\"Source\" <> 1 OR left(\"VideoId\", 8) = 'FIXTURE_'");
+                            t.HasCheckConstraint("CK_CohortVideos_FixtureIdPrefix", "\"Source\" NOT IN (1, 3) OR left(\"VideoId\", 8) = 'FIXTURE_'");
                         });
                 });
 
@@ -1077,7 +1077,7 @@ namespace PBA.Infrastructure.Data.Migrations
 
                     b.ToTable("DiscoveryHits", t =>
                         {
-                            t.HasCheckConstraint("CK_DiscoveryHits_FixtureIdPrefix", "\"Source\" <> 1 OR left(\"ChannelId\", 8) = 'FIXTURE_'");
+                            t.HasCheckConstraint("CK_DiscoveryHits_FixtureIdPrefix", "\"Source\" NOT IN (1, 3) OR left(\"ChannelId\", 8) = 'FIXTURE_'");
                         });
                 });
 
@@ -1671,6 +1671,164 @@ namespace PBA.Infrastructure.Data.Migrations
                         {
                             t.HasCheckConstraint("CK_ModelFeatureSnapshots_ModelIsAOrB", "\"Model\" IN (2, 3)");
                         });
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.OwnerChannelNote", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CohortChannelId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset>("WrittenAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("now()");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CohortChannelId", "WrittenAt");
+
+                    b.ToTable("OwnerChannelNotes");
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.OwnerPrediction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Channels")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("CohortChannelId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly?>("Epoch")
+                        .HasColumnType("date");
+
+                    b.Property<int?>("Failures")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("FormatId")
+                        .HasColumnType("uuid");
+
+                    b.Property<double>("High")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("InputsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("Level")
+                        .HasColumnType("bigint");
+
+                    b.Property<double>("Low")
+                        .HasColumnType("double precision");
+
+                    b.Property<Guid?>("ModelVersionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("OutcomeSettingsHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("OutcomeSettingsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<int>("PlannedLength")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("PredictedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<double>("Probability")
+                        .HasColumnType("double precision");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Successes")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PredictedAt");
+
+                    b.HasIndex("CohortChannelId", "Kind", "Level")
+                        .IsUnique();
+
+                    b.ToTable("OwnerPredictions", t =>
+                        {
+                            t.HasCheckConstraint("CK_OwnerPredictions_CountsOnlyForBaselines", "(\"Kind\" = 2) = (\"Successes\" IS NULL) AND (\"Kind\" = 2) = (\"Failures\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_OwnerPredictions_ProbabilityInRange", "\"Probability\" >= 0 AND \"Probability\" <= 1 AND \"Low\" >= 0 AND \"High\" <= 1 AND \"Low\" <= \"High\"");
+
+                            t.HasCheckConstraint("CK_OwnerPredictions_VersionOnlyForModelA", "(\"Kind\" = 2) = (\"ModelVersionId\" IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.OwnerPredictionScore", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<double?>("Brier")
+                        .HasColumnType("double precision");
+
+                    b.Property<int>("Ending")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("OwnerPredictionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool?>("Reached")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("ScoredAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("StoppedPosting")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("ViewCountEpochsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<double>("WorstCaseBrier")
+                        .HasColumnType("double precision");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerPredictionId")
+                        .IsUnique();
+
+                    b.HasIndex("ScoredAt");
+
+                    b.ToTable("OwnerPredictionScores");
                 });
 
             modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.QuotaLedgerEntry", b =>
@@ -2388,6 +2546,33 @@ namespace PBA.Infrastructure.Data.Migrations
                     b.HasOne("PBA.Domain.Entities.FormatPredictor.CohortChannel", null)
                         .WithMany()
                         .HasForeignKey("CohortChannelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.OwnerChannelNote", b =>
+                {
+                    b.HasOne("PBA.Domain.Entities.FormatPredictor.CohortChannel", null)
+                        .WithMany()
+                        .HasForeignKey("CohortChannelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.OwnerPrediction", b =>
+                {
+                    b.HasOne("PBA.Domain.Entities.FormatPredictor.CohortChannel", null)
+                        .WithMany()
+                        .HasForeignKey("CohortChannelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.FormatPredictor.OwnerPredictionScore", b =>
+                {
+                    b.HasOne("PBA.Domain.Entities.FormatPredictor.OwnerPrediction", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerPredictionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

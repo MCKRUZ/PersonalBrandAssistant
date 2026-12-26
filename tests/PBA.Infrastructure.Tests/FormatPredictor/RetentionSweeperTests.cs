@@ -67,6 +67,29 @@ public class RetentionSweeperTests(ChannelAnalyticsDbFixture fixture) : IClassFi
         ];
     }
 
+    // An expired owner prediction and its expired score (slice 8), on a young owner channel, so each goes by its own
+    // clock. The note is kept as long as its channel.
+    private static object[] OwnerRows(Guid formatId, DateTimeOffset at)
+    {
+        var channel = Channel(formatId, Now.AddDays(-1), CohortStatus.Enrolled, source: DataSource.OwnerFixture);
+        var prediction = new OwnerPrediction
+        {
+            CohortChannelId = channel.Id, Kind = OwnerPredictionKind.B0, Level = 10_000, Probability = 0.2, Low = 0.1, High = 0.3,
+            Channels = 40, Successes = 8, Failures = 32, OutcomeSettingsJson = "{}", OutcomeSettingsHash = new string('0', 64),
+            InputsJson = "{}", PredictedAt = at, Source = DataSource.OwnerFixture,
+        };
+        return
+        [
+            channel, prediction,
+            new OwnerPredictionScore
+            {
+                OwnerPredictionId = prediction.Id, ScoredAt = at, Ending = OwnerEnding.Failure, Reached = false, Brier = 0.04,
+                WorstCaseBrier = 0.04, ViewCountEpochsJson = "[]", Source = DataSource.OwnerFixture,
+            },
+            new OwnerChannelNote { CohortChannelId = channel.Id, WrittenAt = at, Text = "note", Source = DataSource.OwnerFixture },
+        ];
+    }
+
     private async Task SeedAsync(params object[] rows)
     {
         await using var db = fixture.CreateContext();
@@ -263,6 +286,7 @@ public class RetentionSweeperTests(ChannelAnalyticsDbFixture fixture) : IClassFi
             LabellingTestData.Label(kept, expired, format.Id), oldSample, LabellingTestData.Item(oldSample, 1, expired, kept.Id),
             LabellingTestData.Call(Now.AddDays(-450), kept.Id));
         await SeedAsync([.. ModelRows(tracked, format.Id, expired)]);
+        await SeedAsync([.. OwnerRows(format.Id, expired)]);
 
         var run = await SweepAsync();
 
@@ -275,7 +299,7 @@ public class RetentionSweeperTests(ChannelAnalyticsDbFixture fixture) : IClassFi
             ["VideoLabels"] = 1, ["LabelCheckSamples"] = 1, ["LabelCheckItems"] = 1, ["LabellingCalls"] = 1,
             ["CollectorStepRuns"] = 1, ["CollectorPassRuns"] = 1, ["CollectorRetentionRefusals"] = 1,
             ["FormatVerdictChannels"] = 1, ["FormatPredictions"] = 1, ["FormatModelVerdicts"] = 1, ["FormatModelVersions"] = 1,
-            ["FormatModelFreezes"] = 1, ["ModelFeatureSnapshots"] = 1,
+            ["FormatModelFreezes"] = 1, ["ModelFeatureSnapshots"] = 1, ["OwnerPredictionScores"] = 1, ["OwnerPredictions"] = 1,
         }, run.DeletedByTable);
         await using var db = fixture.CreateContext();
         var expectedKeys = RetentionRegistry.Rules.Where(r => !r.Value.KeptIndefinitely)

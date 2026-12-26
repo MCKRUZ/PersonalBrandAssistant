@@ -56,13 +56,19 @@ public static partial class DependencyInjection
                 sp.GetKeyedService<Google.Apis.Http.IHttpClientFactory>(YouTubePublicChannelDataSource.ServiceKey),
                 YouTubePublicChannelDataSource.DefaultTimeout));
 
-        // Collector steps run in this order within each pass: discovery, tracking, existence sweep, enrolment,
-        // labelling, modelling.
-        services.AddScoped<ICollectorStep, DiscoveryStep>();
+        // Collector steps run in this order within each pass: the owner's tracking, existence sweep and scoring
+        // (slice 8 plan, 4.2: a few units, before discovery spends the shared quota), then discovery, tracking,
+        // existence sweep, enrolment, labelling, modelling.
         services.AddScoped<VideoSettler>();
         services.AddScoped<ChannelVanishRule>();
-        services.AddScoped<ICollectorStep, TrackingStep>();
-        services.AddScoped<ICollectorStep, ExistenceSweepStep>();
+        services.AddScoped<TrackingStep>();
+        services.AddScoped<ExistenceSweepStep>();
+        services.AddScoped<ICollectorStep, OwnerTrackingStep>();
+        services.AddScoped<ICollectorStep, OwnerExistenceSweepStep>();
+        services.AddScoped<ICollectorStep, OwnerScoringStep>();
+        services.AddScoped<ICollectorStep, DiscoveryStep>();
+        services.AddScoped<ICollectorStep>(sp => sp.GetRequiredService<TrackingStep>());
+        services.AddScoped<ICollectorStep>(sp => sp.GetRequiredService<ExistenceSweepStep>());
         services.AddScoped<EnrolmentHistoryReader>();
         services.AddScoped<EnrolmentEvaluator>();
         services.AddScoped<ICollectorStep>(sp => sp.GetRequiredService<EnrolmentEvaluator>());

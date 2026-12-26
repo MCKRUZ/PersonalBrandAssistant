@@ -100,7 +100,7 @@ public sealed class ChannelVanishRule(ApplicationDbContext db, ILogger<ChannelVa
             video.AbsentSince ??= tracking.AbsentSince;
         }
 
-        logger.LogWarning("Channel {ChannelId} vanished after {Misses} counted misses; {Videos} videos marked vanished",
-            channel.ChannelId, tracking.ConsecutiveMisses, videos.Count);
+        logger.LogWarning("Cohort channel {CohortChannelId} vanished after {Misses} counted misses; {Videos} videos marked vanished",
+            channel.Id, tracking.ConsecutiveMisses, videos.Count);
     }
 }

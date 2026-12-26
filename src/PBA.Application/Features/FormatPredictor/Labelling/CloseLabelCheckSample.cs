@@ -46,7 +46,7 @@ public static class CloseLabelCheckSample
             var answered = states.Where(st => st.IsAnswered).Select(st => st.Item).ToList();
             var format = answered.Count(LabelCheckScoring.FormatAgrees);
             var story = answered.Count(LabelCheckScoring.StoryAgrees);
-            var gate = LabelAgreement.Gate(sample.Source == DataSource.Fixture, sample.RequestedSize, answered.Count, format, story);
+            var gate = LabelAgreement.Gate(sample.Source.IsFixture(), sample.RequestedSize, answered.Count, format, story);
             (sample.ClosedAt, sample.Answered, sample.Excluded, sample.FormatAgreements, sample.StoryAgreements) =
                 (now, answered.Count, states.Count - answered.Count, format, story);
             (sample.BothAgreements, sample.Gate) =

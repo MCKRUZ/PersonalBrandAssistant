@@ -31,10 +31,16 @@ public sealed partial class TrackingStep(
 
     async Task<StepOutcome> ICollectorStep.RunAsync(CancellationToken ct) => (await RunAsync(ct)).ToOutcome();
 
-    public async Task<TrackingRunResult> RunAsync(CancellationToken ct)
+    public Task<TrackingRunResult> RunAsync(CancellationToken ct) => RunAsync(dataSource.Source, ct);
+
+    /// <summary>
+    /// Tracks the channels stored under <paramref name="rowSource"/>, reading them through the one client. The owner's
+    /// channels (slice 8 plan, 4.2) run under their own source with the cohort's client, so quota stays one budget.
+    /// </summary>
+    public async Task<TrackingRunResult> RunAsync(DataSource rowSource, CancellationToken ct)
     {
         var settings = options.CurrentValue;
-        var run = new RunState(timeProvider.GetUtcNow(), settings.Tracking.ToThresholds(), dataSource.Source,
+        var run = new RunState(timeProvider.GetUtcNow(), settings.Tracking.ToThresholds(), rowSource,
             settings.Enrolment.MaxUploadPages);
         db.ChangeTracker.Clear();
 
@@ -43,10 +49,10 @@ public sealed partial class TrackingStep(
         await SettleDueAsync(run, ct);
 
         var result = run.Result();
-        logger.LogInformation("Tracking run: {Readings} readings, {Omitted} omitted, {Confirm} confirm checks, {Misses} misses counted, "
+        logger.LogInformation("Tracking run for {Source}: {Readings} readings, {Omitted} omitted, {Confirm} confirm checks, {Misses} misses counted, "
             + "{VideosVanished} videos and {ChannelsVanished} channels vanished, uploads checks {Succeeded} ok / {Failed} failed, "
             + "{Registered} videos registered, {Details} details written, {Outcomes} outcomes written; stats stopped by {StatsStop}, "
-            + "Shared stopped by {SharedStop}", result.Readings, result.Omitted, result.ConfirmChecks, result.MissesCounted,
+            + "Shared stopped by {SharedStop}", rowSource, result.Readings, result.Omitted, result.ConfirmChecks, result.MissesCounted,
             result.VideosVanished, result.ChannelsVanished, result.UploadsChecksSucceeded, result.UploadsChecksFailed,
             result.VideosRegistered, result.DetailsWritten, result.OutcomesWritten, result.StatsStopCode ?? "nothing",
             result.SharedStopCode ?? "nothing");
@@ -94,10 +100,13 @@ public sealed partial class TrackingStep(
         {
             if (!await TrySaveAsync(run, [key], stage, ct))
             {
-                logger.LogError("Tracking {What} could not be saved for {Key}; skipped until the next run", what, key);
+                logger.LogError("Tracking {What} could not be saved for {Key}; skipped until the next run", what, LoggedKey(run.Source, key));
             }
         }
     }
+
+    // Slice 8 plan 4.1: an owner's YouTube IDs never reach the logs. A study key is logged as it is.
+    internal static object? LoggedKey(DataSource source, object? key) => source.IsOwner() ? "an owner row" : key;
 
     private async Task<bool> TrySaveAsync<TKey>(RunState run, IReadOnlyList<TKey> keys,
         Func<IReadOnlyList<TKey>, CancellationToken, Task<Tally>> stage, CancellationToken ct)

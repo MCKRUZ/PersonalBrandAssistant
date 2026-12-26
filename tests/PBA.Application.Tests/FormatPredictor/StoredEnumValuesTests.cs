@@ -21,6 +21,7 @@ public class StoredEnumValuesTests
         { typeof(EnrolmentRule), "Age", 4 },
         { typeof(RuleResult), "Passed", 0 }, { typeof(RuleResult), "Failed", 1 }, { typeof(RuleResult), "NotEvaluated", 2 },
         { typeof(DataSource), "Unknown", 0 }, { typeof(DataSource), "Fixture", 1 }, { typeof(DataSource), "YouTubeApi", 2 },
+        { typeof(DataSource), "OwnerFixture", 3 }, { typeof(DataSource), "OwnerYouTubeApi", 4 },
         { typeof(QuotaBucket), "Shared", 0 }, { typeof(QuotaBucket), "Search", 1 }, { typeof(QuotaBucket), "BatchGetStats", 2 },
         { typeof(QuotaCallOutcome), "Reserved", 0 }, { typeof(QuotaCallOutcome), "Succeeded", 1 },
         { typeof(QuotaCallOutcome), "Failed", 2 }, { typeof(QuotaCallOutcome), "QuotaExceeded", 3 },
@@ -42,6 +43,11 @@ public class StoredEnumValuesTests
         { typeof(ModelVerdictKind), "Ships", 0 }, { typeof(ModelVerdictKind), "DidNotBeat", 1 },
         { typeof(ModelVerdictKind), "NotEnoughData", 2 },
         { typeof(TestCloseReason), "SlotsFull", 0 }, { typeof(TestCloseReason), "CloseByReached", 1 },
+        { typeof(OwnerPredictionKind), "B0", 0 }, { typeof(OwnerPredictionKind), "B1", 1 }, { typeof(OwnerPredictionKind), "A", 2 },
+        { typeof(OwnerPlannedLength), "Long", 0 }, { typeof(OwnerPlannedLength), "Shorts", 1 },
+        { typeof(OwnerEnding), "Success", 0 }, { typeof(OwnerEnding), "Failure", 1 }, { typeof(OwnerEnding), "NeverStarted", 2 },
+        { typeof(OwnerEnding), "MissingReadings", 3 }, { typeof(OwnerEnding), "PoorlyWatched", 4 },
+        { typeof(OwnerEnding), "CrossedViewCountChange", 5 },
     };
 
     // Owner decision Q23 removed deferral and the 3-upload rule. Their numbers may sit in old rows or stored
@@ -71,7 +77,7 @@ public class StoredEnumValuesTests
     [InlineData(typeof(EnrolmentOutcome), 3)]
     [InlineData(typeof(EnrolmentRule), 5)]
     [InlineData(typeof(RuleResult), 3)]
-    [InlineData(typeof(DataSource), 3)]
+    [InlineData(typeof(DataSource), 5)]
     [InlineData(typeof(QuotaBucket), 3)]
     [InlineData(typeof(QuotaCallOutcome), 5)]
     [InlineData(typeof(RetentionClass), 5)]
@@ -83,6 +89,9 @@ public class StoredEnumValuesTests
     [InlineData(typeof(FormatModelKind), 4)]
     [InlineData(typeof(ModelVerdictKind), 3)]
     [InlineData(typeof(TestCloseReason), 2)]
+    [InlineData(typeof(OwnerPredictionKind), 3)]
+    [InlineData(typeof(OwnerPlannedLength), 2)]
+    [InlineData(typeof(OwnerEnding), 6)]
     public void StoredEnums_MemberCount_IsPinned(Type enumType, int expectedCount)
     {
         Assert.Equal(expectedCount, Enum.GetValues(enumType).Length);

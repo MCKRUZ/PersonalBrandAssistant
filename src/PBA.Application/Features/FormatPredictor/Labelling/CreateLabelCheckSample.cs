@@ -41,7 +41,7 @@ public static class CreateLabelCheckSample
                 return Result<LabelCheckSampleDto>.ValidationFailure([$"Labeller version {version} has not run on this source yet."]);
             }
 
-            var live = source != DataSource.Fixture;
+            var live = !source.IsFixture();
             if (live && record.CheckGate is LabelCheckGate.Passed or LabelCheckGate.Failed)
             {
                 return Result<LabelCheckSampleDto>.Conflict(

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using PBA.Application.Common.Interfaces;
@@ -22,7 +23,8 @@ internal sealed class CollectorPassHarness : IAsyncDisposable
     private readonly FormatPredictorCollectorService _collector;
 
     public CollectorPassHarness(SyntheticWorld world, IDbContextFactory<ApplicationDbContext>? factory = null,
-        DateTimeOffset? start = null, FixtureSourceBehaviour? behaviour = null, IVideoLabeller? fixtureLabeller = null)
+        DateTimeOffset? start = null, FixtureSourceBehaviour? behaviour = null, IVideoLabeller? fixtureLabeller = null,
+        ILoggerProvider? logs = null)
     {
         Factory = factory ?? new InMemoryContextFactory();
         Clock = new TestClock(start ?? EnrolmentTestHarness.Start);
@@ -30,7 +32,13 @@ internal sealed class CollectorPassHarness : IAsyncDisposable
         Configure();
 
         var services = new ServiceCollection();
-        services.AddLogging();
+        services.AddLogging(b =>
+        {
+            if (logs is not null)
+            {
+                b.AddProvider(logs);
+            }
+        });
         services.AddInfrastructureDependencies(FormatPredictorCompositionTests.Configuration(new()
         {
             ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Database=pba_unit_test",
@@ -60,7 +68,7 @@ internal sealed class CollectorPassHarness : IAsyncDisposable
         services.RemoveAll<IPublicChannelDataSource>();
         services.AddScoped<IPublicChannelDataSource>(sp => new MeteredPublicChannelDataSource(Recording,
             sp.GetRequiredService<IQuotaGuard>(), sp.GetRequiredService<PerMinutePacer>(),
-            NullLogger<MeteredPublicChannelDataSource>.Instance));
+            NullLogger<MeteredPublicChannelDataSource>.Instance, sp.GetRequiredService<CollectorStepContext>()));
         _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         _collector = new FormatPredictorCollectorService(_provider.GetRequiredService<IServiceScopeFactory>(), Options,
             new CollectorPassStore(Factory, Clock), Clock,

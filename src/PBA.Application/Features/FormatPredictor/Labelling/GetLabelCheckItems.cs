@@ -29,7 +29,7 @@ public static class GetLabelCheckItems
             var states = await LabelCheckItemState.LoadAsync(db, sample.Id, ct);
             var items = states.Select(st => ToDto(st, keyOf, keptDays)).ToList();
             return Result<LabelCheckItemsDto>.Success(new LabelCheckItemsDto(sample.Id, sample.LabellerVersion, sample.Source,
-                sample.Source == DataSource.Fixture, sample.ClosedAt is not null, items.Count, items.Count(i => i.AnsweredAt is not null),
+                sample.Source.IsFixture(), sample.ClosedAt is not null, items.Count, items.Count(i => i.AnsweredAt is not null),
                 items.Count(i => i.Answerable && i.AnsweredAt is null),
                 [.. formats.Select(f => new LabelCheckFormatOptionDto(f.Key, f.Name, f.Description))],
                 [.. StoryTypeGuide.Entries.Select(e => new LabelCheckStoryTypeOptionDto(e.Type, e.Name, e.Meaning))],

@@ -2,6 +2,7 @@ using FluentValidation;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using PBA.Application.Common.Behaviors;
+using PBA.Application.Features.ChannelAnalytics;
 
 namespace PBA.Application;
 
@@ -17,6 +18,7 @@ public static class DependencyInjection
             cfg.AddOpenBehavior(typeof(ValidationBehavior<,>));
         });
         services.AddValidatorsFromAssembly(assembly);
+        services.AddSingleton<ShortGuessCheckCache>();
 
         return services;
     }

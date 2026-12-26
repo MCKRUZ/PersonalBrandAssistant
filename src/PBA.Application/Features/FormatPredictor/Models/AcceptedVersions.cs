@@ -12,10 +12,10 @@ namespace PBA.Application.Features.FormatPredictor.Models;
 public static class AcceptedVersions
 {
     public static IReadOnlySet<string>? For(DataSource source, IReadOnlyList<string> stored) =>
-        source == DataSource.Fixture ? null : stored.ToHashSet(StringComparer.Ordinal);
+        source.IsFixture() ? null : stored.ToHashSet(StringComparer.Ordinal);
 
     public static async Task<IReadOnlyList<string>> PassedAsync(IAppDbContext db, DataSource source, CancellationToken ct) =>
-        source == DataSource.Fixture
+        source.IsFixture()
             ? []
             : await db.LabellerVersionRecords.AsNoTracking()
                 .Where(r => r.Source == source && r.CheckGate == LabelCheckGate.Passed)

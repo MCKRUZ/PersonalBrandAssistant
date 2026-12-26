@@ -14,6 +14,9 @@ public interface IYouTubeApiClient
     // videos.list?part=statistics,snippet for a single batch of <=50 ids (the facade chunks).
     Task<IReadOnlyList<YouTubeVideoStat>> GetVideosBatchAsync(IReadOnlyList<string> ids, string accessToken, CancellationToken ct);
 
+    // videos.list?part=contentDetails for a single batch of <=50 ids: each video's length, for the Short-guess check.
+    Task<IReadOnlyList<YouTubeVideoLength>> GetVideoLengthsAsync(IReadOnlyList<string> ids, string accessToken, CancellationToken ct);
+
     // Analytics v2 reports.query — live deep path, NOT snapshotted. Returns raw column headers + rows.
     Task<YouTubeReportResult> RunAnalyticsReportAsync(YouTubeReportRequest request, string accessToken, CancellationToken ct);
 }
@@ -24,8 +27,13 @@ public record YouTubePlaylistPage(IReadOnlyList<string> VideoIds, string? NextPa
 
 public record YouTubeVideoStat(string VideoId, string? Title, long Views, long Likes, long Comments);
 
+// Sort and MaxResults are sent only when set; the top-videos report needs both ("-views", at most 200).
 public record YouTubeReportRequest(
-    string Ids, string Dimensions, IReadOnlyList<string> Metrics, DateOnly StartDate, DateOnly EndDate);
+    string Ids, string Dimensions, IReadOnlyList<string> Metrics, DateOnly StartDate, DateOnly EndDate,
+    string? Sort = null, int? MaxResults = null);
+
+// DurationSeconds is null when YouTube gives no length or one that doesn't parse.
+public record YouTubeVideoLength(string VideoId, int? DurationSeconds);
 
 // Columns carry their Analytics v2 ColumnType ("DIMENSION" | "METRIC") so the mapper labels by the actual
 // dimension column (day, country, trafficSourceType, ...) rather than hardcoding "day".

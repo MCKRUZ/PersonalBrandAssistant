@@ -37,6 +37,10 @@ public static class RetentionRegistry
         [typeof(FormatPrediction)] = new(RetentionClass.Derived, nameof(FormatPrediction.PredictedAt)),
         [typeof(FormatModelVerdict)] = new(RetentionClass.Derived, nameof(FormatModelVerdict.ScoredAt)),
         [typeof(FormatVerdictChannel)] = new(RetentionClass.Derived, nameof(FormatVerdictChannel.ScoredAt)),
+        [typeof(OwnerPrediction)] = new(RetentionClass.Derived, nameof(OwnerPrediction.PredictedAt)),
+        [typeof(OwnerPredictionScore)] = new(RetentionClass.Derived, nameof(OwnerPredictionScore.ScoredAt)),
+        // Goes only with its channel (slice 8 plan, section 5).
+        [typeof(OwnerChannelNote)] = new(RetentionClass.Own, nameof(OwnerChannelNote.WrittenAt), KeptIndefinitely: true),
         [typeof(LabellerVersionRecord)] = new(RetentionClass.Own, nameof(LabellerVersionRecord.CreatedAt), KeptIndefinitely: true),
     }.AsReadOnly();
 }

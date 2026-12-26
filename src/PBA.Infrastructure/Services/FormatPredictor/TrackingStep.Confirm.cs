@@ -75,7 +75,7 @@ public sealed partial class TrackingStep
             video.Status = VideoTrackingStatus.Vanished;
             video.VanishedAt = run.Now;
             tally.VideosVanished++;
-            logger.LogInformation("Video {VideoId} vanished after {Misses} counted misses", video.VideoId, video.ConsecutiveMisses);
+            logger.LogInformation("Cohort video {CohortVideoId} vanished after {Misses} counted misses", video.Id, video.ConsecutiveMisses);
         }
     }
 

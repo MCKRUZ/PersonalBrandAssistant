@@ -44,7 +44,7 @@ public sealed partial class LabellingStep(
     {
         var o = options.CurrentValue;
         var source = (DataSource)o.Source;
-        var live = source != DataSource.Fixture;
+        var live = !source.IsFixture();
         if (!o.Labelling.Enabled)
         {
             return LabellingRunResult.Skipped(LabellingRunResult.Disabled);

@@ -162,6 +162,9 @@ public sealed class RetentionSweeper(
         await DeleteAsync<FormatModelVerdict>(tally, c => db.FormatModelVerdicts.Where(v => v.ScoredAt < cutoff).ExecuteDeleteAsync(c), ct);
         await DeleteAsync<FormatModelVersion>(tally, c => db.FormatModelVersions.Where(v => v.CreatedAt < cutoff).ExecuteDeleteAsync(c), ct);
         await DeleteAsync<FormatModelFreeze>(tally, c => db.FormatModelFreezes.Where(f => f.FrozenAt < cutoff).ExecuteDeleteAsync(c), ct);
+        // Slice 8's owner rows, scores before predictions; both also cascade with the owner's channel.
+        await DeleteAsync<OwnerPredictionScore>(tally, c => db.OwnerPredictionScores.Where(s => s.ScoredAt < cutoff).ExecuteDeleteAsync(c), ct);
+        await DeleteAsync<OwnerPrediction>(tally, c => db.OwnerPredictions.Where(p => p.PredictedAt < cutoff).ExecuteDeleteAsync(c), ct);
         await DeleteAsync<ModelFeatureSnapshot>(tally, c => db.ModelFeatureSnapshots.Where(s => s.WrittenAt < cutoff).ExecuteDeleteAsync(c), ct);
         await DeleteAsync<CohortVideoOutcome>(tally, c => db.CohortVideoOutcomes.Where(o => o.SettledAt < cutoff).ExecuteDeleteAsync(c), ct);
         await DeleteAsync<CohortVideo>(tally, c => db.CohortVideos.Where(v => v.FirstSeenAt < cutoff).ExecuteDeleteAsync(c), ct);

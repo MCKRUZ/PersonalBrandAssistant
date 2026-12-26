@@ -86,6 +86,12 @@ public sealed class FixturePublicChannelDataSource(
             .OrderByDescending(i => i.VideoPublishedAt)
             .ThenBy(i => i.VideoId, StringComparer.Ordinal)
             .ToList();
+        if (items.Count == 0 && _behaviour.EmptyUploadsListNotFound)
+        {
+            return Task.FromResult(PublicChannelErrorCodes.Failure<UploadsPage>(
+                PublicChannelErrorCodes.NotFound, $"playlist {uploadsPlaylistId} not found"));
+        }
+
         return Task.FromResult(Page(items, pageToken, (page, next) => new UploadsPage(page, next)));
     }
 
