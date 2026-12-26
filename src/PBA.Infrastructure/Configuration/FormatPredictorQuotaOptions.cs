@@ -12,6 +12,10 @@ public sealed class FormatPredictorQuotaOptions
     public int SearchDailyCalls { get; init; } = 90;
     public int BatchGetStatsDailyCalls { get; init; } = 5000;
 
+    /// <summary>Google allows 600 videos.batchGetStats calls a minute. The pacer waits before the quota guard,
+    /// so a burst never trips the limit.</summary>
+    public int BatchGetStatsPerMinute { get; init; } = 600;
+
     public int SharedGoogleLimit { get; init; } = 10000;
     public int SearchGoogleLimit { get; init; } = 100;
     public int BatchGetStatsGoogleLimit { get; init; } = 10000;

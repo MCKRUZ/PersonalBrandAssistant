@@ -1,4 +1,5 @@
 using PBA.Application.Features.FormatPredictor.Queries;
+using PBA.Application.Features.FormatPredictor.Tracking;
 using PBA.Domain.Enums;
 using PBA.Infrastructure.Configuration;
 using PBA.Infrastructure.Services.FormatPredictor;
@@ -20,16 +21,44 @@ public class FormatPredictorSettingsReaderTests
             Quota = new FormatPredictorQuotaOptions { SearchDailyCalls = 80 },
             Enrolment = new FormatPredictorEnrolmentOptions { StratumTarget = 40 },
         });
-        var reader = new FormatPredictorSettingsReader(options, new TestClock(new DateTimeOffset(2026, 7, 1, 6, 30, 0, TimeSpan.Zero)));
+        var now = new DateTimeOffset(2026, 7, 1, 6, 30, 0, TimeSpan.Zero);
+        var reader = new FormatPredictorSettingsReader(options, new TestClock(now));
 
         var view = reader.Read();
 
+        // Thresholds hold lists (reference equality in the record), so they are compared on their own below.
         Assert.Equal(
             new FormatPredictorSettingsView(true, false, true, false, FormatPredictorSource.Fixture, new DateOnly(2026, 6, 30),
-                4000, 80, 5000, 40),
+                4000, 80, 5000, 40, now, new DateTimeOffset(2026, 6, 30, 7, 0, 0, TimeSpan.Zero), view.Tracking),
             view);
+        AssertSameThresholds(new FormatPredictorTrackingOptions().ToThresholds(), view.Tracking);
 
         options.CurrentValue = new FormatPredictorOptions { ApprovalReference = "   " };
         Assert.False(reader.Read().HasApprovalReference);
+    }
+
+    // The status backlog uses the same cutoff as the sweep only if the thresholds come from the live options,
+    // so a non-default recheck period must reach the view.
+    [Fact]
+    public void Read_MapsNowQuotaDayStartAndTrackingThresholds()
+    {
+        var tracking = new FormatPredictorTrackingOptions { ExistenceRecheckDays = 10, ReadingDay = 21 };
+        var options = new TestOptionsMonitor<FormatPredictorOptions>(new FormatPredictorOptions { Tracking = tracking });
+        var now = new DateTimeOffset(2026, 1, 16, 7, 59, 0, TimeSpan.Zero);
+
+        var view = new FormatPredictorSettingsReader(options, new TestClock(now)).Read();
+
+        Assert.Equal(now, view.Now);
+        Assert.Equal(new DateOnly(2026, 1, 15), view.CurrentQuotaDay);
+        Assert.Equal(new DateTimeOffset(2026, 1, 15, 8, 0, 0, TimeSpan.Zero), view.QuotaDayStartedAt);
+        AssertSameThresholds(tracking.ToThresholds(), view.Tracking);
+        Assert.Equal((10, 21), (view.Tracking.ExistenceRecheckDays, view.Tracking.ReadingDay));
+    }
+
+    private static void AssertSameThresholds(TrackingThresholds expected, TrackingThresholds actual)
+    {
+        Assert.Equal(expected.ViewCountEpochs, actual.ViewCountEpochs);
+        Assert.Equal(expected.Levels, actual.Levels);
+        Assert.Equal(expected, actual with { ViewCountEpochs = expected.ViewCountEpochs, Levels = expected.Levels });
     }
 }

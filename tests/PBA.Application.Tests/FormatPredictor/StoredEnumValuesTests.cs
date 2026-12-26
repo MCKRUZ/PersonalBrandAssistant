@@ -3,8 +3,8 @@ using Xunit;
 
 namespace PBA.Application.Tests.FormatPredictor;
 
-// Every FormatPredictor enum is stored as an int. DataSource.Fixture's value is hard-coded in a
-// Postgres check constraint and Unknown = 0 means "treat as live", so reordering a member would
+// Every FormatPredictor enum is stored as an int. DataSource.Fixture's and ReadingStatus.Missing's values
+// are hard-coded in Postgres check constraints and Unknown = 0 means "treat as live", so reordering a member would
 // silently relabel existing rows. This pins each member's stored value and each enum's size.
 public class StoredEnumValuesTests
 {
@@ -26,6 +26,9 @@ public class StoredEnumValuesTests
         { typeof(QuotaCallOutcome), "Failed", 2 }, { typeof(QuotaCallOutcome), "QuotaExceeded", 3 },
         { typeof(RetentionClass), "Own", 0 }, { typeof(RetentionClass), "Derived", 1 }, { typeof(RetentionClass), "Metadata", 2 },
         { typeof(RetentionClass), "Statistics", 3 }, { typeof(RetentionClass), "Text", 4 },
+        { typeof(VideoTrackingStatus), "Tracking", 0 }, { typeof(VideoTrackingStatus), "Finished", 1 },
+        { typeof(VideoTrackingStatus), "Vanished", 2 },
+        { typeof(ReadingStatus), "OnTime", 0 }, { typeof(ReadingStatus), "Late", 1 }, { typeof(ReadingStatus), "Missing", 2 },
     };
 
     [Theory]
@@ -48,6 +51,8 @@ public class StoredEnumValuesTests
     [InlineData(typeof(QuotaBucket), 3)]
     [InlineData(typeof(QuotaCallOutcome), 4)]
     [InlineData(typeof(RetentionClass), 5)]
+    [InlineData(typeof(VideoTrackingStatus), 3)]
+    [InlineData(typeof(ReadingStatus), 3)]
     public void StoredEnums_MemberCount_IsPinned(Type enumType, int expectedCount)
     {
         Assert.Equal(expectedCount, Enum.GetValues(enumType).Length);

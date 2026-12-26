@@ -17,5 +17,12 @@ public static class RetentionRegistry
         [typeof(DiscoveryHit)] = new(RetentionClass.Derived, nameof(DiscoveryHit.FoundAt)),
         [typeof(CohortChannelMetadata)] = new(RetentionClass.Metadata, nameof(CohortChannelMetadata.RefreshedAt)),
         [typeof(CohortChannelSnapshot)] = new(RetentionClass.Statistics, nameof(CohortChannelSnapshot.CapturedAt)),
+        [typeof(CohortVideo)] = new(RetentionClass.Derived, nameof(CohortVideo.FirstSeenAt)),
+        [typeof(CohortVideoOutcome)] = new(RetentionClass.Derived, nameof(CohortVideoOutcome.SettledAt)),
+        [typeof(CohortChannelTracking)] = new(RetentionClass.Derived, nameof(CohortChannelTracking.StartedAt)),
+        [typeof(CohortVideoMetadata)] = new(RetentionClass.Metadata, nameof(CohortVideoMetadata.RefreshedAt)),
+        [typeof(CohortVideoFlags)] = new(RetentionClass.Metadata, nameof(CohortVideoFlags.RefreshedAt)),
+        [typeof(CohortVideoText)] = new(RetentionClass.Text, nameof(CohortVideoText.RefreshedAt)),
+        [typeof(CohortVideoSnapshot)] = new(RetentionClass.Statistics, nameof(CohortVideoSnapshot.CapturedAt)),
     }.AsReadOnly();
 }

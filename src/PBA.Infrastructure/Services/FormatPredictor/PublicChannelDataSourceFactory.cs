@@ -25,6 +25,7 @@ internal static class PublicChannelDataSourceFactory
             FormatPredictorSource.Fixture => new MeteredPublicChannelDataSource(
                 new FixturePublicChannelDataSource(sp.GetRequiredService<SyntheticWorld>(), sp.GetRequiredService<TimeProvider>()),
                 sp.GetRequiredService<IQuotaGuard>(),
+                sp.GetRequiredService<PerMinutePacer>(),
                 sp.GetRequiredService<ILogger<MeteredPublicChannelDataSource>>()),
             // Deliberate: the validator already rejects YouTubeApi at startup until slice 6 builds the live client.
             FormatPredictorSource.YouTubeApi =>

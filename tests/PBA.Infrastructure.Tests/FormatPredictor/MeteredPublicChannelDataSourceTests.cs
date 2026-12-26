@@ -20,12 +20,30 @@ public class MeteredPublicChannelDataSourceTests
     private readonly InMemoryContextFactory _factory = new();
     private readonly TestClock _clock = new(new DateTimeOffset(2026, 7, 15, 19, 0, 0, TimeSpan.Zero));
     private readonly ScriptedPublicChannelDataSource _inner = new();
+    private readonly List<TimeSpan> _delays = [];
+    private Func<TimeSpan, CancellationToken, Task>? _delay;
 
-    private MeteredPublicChannelDataSource Meter(int search = 90, int shared = 4000) =>
-        new(_inner, new QuotaGuard(_factory, new TestOptionsMonitor<FormatPredictorOptions>(new FormatPredictorOptions
+    private MeteredPublicChannelDataSource Meter(int search = 90, int shared = 4000, int perMinute = 600, int stats = 5000)
+    {
+        var options = new TestOptionsMonitor<FormatPredictorOptions>(new FormatPredictorOptions
         {
-            Quota = new FormatPredictorQuotaOptions { SearchDailyCalls = search, SharedDailyUnits = shared },
-        }), _clock), NullLogger<MeteredPublicChannelDataSource>.Instance);
+            Quota = new FormatPredictorQuotaOptions
+            {
+                SearchDailyCalls = search, SharedDailyUnits = shared,
+                BatchGetStatsPerMinute = perMinute, BatchGetStatsDailyCalls = stats,
+            },
+        });
+        return new(_inner, new QuotaGuard(_factory, options, _clock), Pacer(options),
+            NullLogger<MeteredPublicChannelDataSource>.Instance);
+    }
+
+    private PerMinutePacer Pacer(TestOptionsMonitor<FormatPredictorOptions> options) =>
+        new(options, _clock, _delay ?? ((d, _) =>
+        {
+            _delays.Add(d);
+            _clock.Advance(d);
+            return Task.CompletedTask;
+        }));
 
     private static SearchRequest Search() => new("q", DateTimeOffset.UnixEpoch, null);
 
@@ -194,11 +212,113 @@ public class MeteredPublicChannelDataSourceTests
             .ThrowsAsync(new TimeoutException("ledger unreachable"));
         _inner.OnGetChannels = _ => throw new HttpRequestException("upstream reset");
         var logger = new ListLogger<MeteredPublicChannelDataSource>();
-        var meter = new MeteredPublicChannelDataSource(_inner, guard.Object, logger);
+        var meter = new MeteredPublicChannelDataSource(_inner, guard.Object,
+            Pacer(new TestOptionsMonitor<FormatPredictorOptions>(new FormatPredictorOptions())), logger);
 
         await Assert.ThrowsAsync<HttpRequestException>(() => meter.GetChannelsAsync(["FIXTURE_UC1"], default));
 
         Assert.Contains(logger.Entries, e => e.Level == LogLevel.Error && e.Exception is TimeoutException);
+    }
+
+    [Fact]
+    public async Task Metered_VideoStats_OneBatchGetStatsCallLedgered()
+    {
+        var inner = Result<IReadOnlyList<VideoStats>>.Success(
+            [new VideoStats("FIXTURE_v1", _clock.GetUtcNow().AddDays(-1), 60, 10, 1, 1)]);
+        _inner.OnGetVideoStats = _ => Task.FromResult(inner);
+
+        var result = await Meter().GetVideoStatsAsync(["FIXTURE_v1"], default);
+
+        Assert.Same(inner, result);
+        var row = Assert.Single(Ledger());
+        Assert.Equal((QuotaBucket.BatchGetStats, "videos.batchGetStats", 1, QuotaCallOutcome.Succeeded),
+            (row.Bucket, row.Method, row.Units, row.Outcome));
+    }
+
+    [Fact]
+    public async Task Metered_VideoDetails_OneSharedUnitLedgered()
+    {
+        var inner = Result<IReadOnlyList<VideoDetails>>.Success([new VideoDetails("FIXTURE_v1", "t", false, "22")]);
+        _inner.OnGetVideoDetails = _ => Task.FromResult(inner);
+
+        var result = await Meter().GetVideoDetailsAsync(["FIXTURE_v1"], default);
+
+        Assert.Same(inner, result);
+        var row = Assert.Single(Ledger());
+        Assert.Equal((QuotaBucket.Shared, "videos.list", 1, QuotaCallOutcome.Succeeded),
+            (row.Bucket, row.Method, row.Units, row.Outcome));
+    }
+
+    // NotFound means "every id omitted" to tracking, but Google still charged for the call.
+    [Fact]
+    public async Task Metered_VideoStatsNotFound_LedgerFailed_ResultPassedThrough()
+    {
+        var failure = PublicChannelErrorCodes.Failure<IReadOnlyList<VideoStats>>(PublicChannelErrorCodes.NotFound, "all omitted");
+        _inner.OnGetVideoStats = _ => Task.FromResult(failure);
+
+        var result = await Meter().GetVideoStatsAsync(["FIXTURE_v1"], default);
+
+        Assert.Same(failure, result);
+        Assert.Equal(QuotaCallOutcome.Failed, Ledger().Single().Outcome);
+    }
+
+    [Fact]
+    public async Task Metered_BatchStatsCeilingReached_InnerNotCalled_SharedStillServed()
+    {
+        var meter = Meter(stats: 1);
+        await meter.GetVideoStatsAsync(["FIXTURE_v1"], default);
+
+        var refused = await meter.GetVideoStatsAsync(["FIXTURE_v1"], default);
+        var details = await meter.GetVideoDetailsAsync(["FIXTURE_v1"], default);
+
+        Assert.Equal(PublicChannelErrorCodes.QuotaRefused, PublicChannelErrorCodes.CodeOf(refused));
+        Assert.Equal(1, _inner.VideoStatsCalls);
+        Assert.True(details.IsSuccess);
+        Assert.Equal(1, _inner.VideoDetailsCalls);
+    }
+
+    [Fact]
+    public async Task Metered_PacerWaiting_NoLedgerRowYet_OtherBucketsProceed()
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _delay = (d, _) =>
+        {
+            _delays.Add(d);
+            return release.Task.ContinueWith(_ => _clock.Advance(d), TaskScheduler.Default);
+        };
+        var meter = Meter(perMinute: 1);
+        await meter.GetVideoStatsAsync(["FIXTURE_v1"], default);
+
+        var waiting = meter.GetVideoStatsAsync(["FIXTURE_v2"], default);
+
+        Assert.False(waiting.IsCompleted);
+        Assert.Single(Ledger(), r => r.Method == "videos.batchGetStats");
+        Assert.True((await meter.GetChannelsAsync(["FIXTURE_UC1"], default)).IsSuccess);
+        Assert.True((await meter.GetVideoDetailsAsync(["FIXTURE_v1"], default)).IsSuccess);
+        Assert.False(waiting.IsCompleted);
+
+        release.SetResult();
+        Assert.True((await waiting).IsSuccess);
+        Assert.Equal(2, Ledger().Count(r => r.Method == "videos.batchGetStats"));
+        Assert.Equal([TimeSpan.FromMinutes(1)], _delays);
+    }
+
+    [Fact]
+    public async Task Metered_SharedAndSearchCalls_NeverPaced()
+    {
+        var meter = Meter(perMinute: 1);
+
+        for (var i = 0; i < 5; i++)
+        {
+            await meter.GetChannelsAsync(["FIXTURE_UC1"], default);
+            await meter.GetVideoDetailsAsync(["FIXTURE_v1"], default);
+        }
+
+        await meter.SearchVideosAsync(Search(), default);
+        await meter.SearchVideosAsync(Search(), default);
+
+        Assert.Empty(_delays);
+        Assert.Equal(12, Ledger().Count);
     }
 
     private sealed class ThrowingSaveInterceptor : SaveChangesInterceptor

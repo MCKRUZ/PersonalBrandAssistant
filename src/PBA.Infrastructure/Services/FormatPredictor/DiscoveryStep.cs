@@ -70,8 +70,9 @@ public sealed class DiscoveryStep(
     {
         var src = source.Source;
         var formats = await db.FormatDefinitions.AsNoTracking().Where(f => f.IsActive).ToListAsync(ct);
+        // Was enrolled: a later vanish must not free the slot (selection by outcome).
         var enrolled = await db.CohortChannels.AsNoTracking()
-            .Where(c => c.Status == CohortStatus.Enrolled && c.Source == src)
+            .Where(c => c.EnrolledAt != null && c.Source == src)
             .GroupBy(c => c.StratumFormatId)
             .Select(g => new { FormatId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(g => g.FormatId, g => g.Count, ct);

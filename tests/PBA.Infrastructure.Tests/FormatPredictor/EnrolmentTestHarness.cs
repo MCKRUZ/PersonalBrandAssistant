@@ -56,7 +56,7 @@ internal sealed class EnrolmentTestHarness
     public FixturePublicChannelDataSource Fixture(SyntheticWorld world) => new(world, Clock);
 
     public MeteredPublicChannelDataSource Metered(IPublicChannelDataSource inner) =>
-        new(inner, new QuotaGuard(Factory, Options, Clock), NullLogger<MeteredPublicChannelDataSource>.Instance);
+        new(inner, new QuotaGuard(Factory, Options, Clock), new PerMinutePacer(Options, Clock), NullLogger<MeteredPublicChannelDataSource>.Instance);
 
     public async Task<EnrolmentRunResult> RunAsync(IPublicChannelDataSource source, ApplicationDbContext? context = null)
     {

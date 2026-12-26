@@ -1,4 +1,8 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using PBA.Application.Common.Interfaces;
+using PBA.Domain.Common;
 using PBA.Infrastructure.Services.FormatPredictor;
 using PBA.Infrastructure.Tests.Publishing;
 using Xunit;
@@ -149,6 +153,127 @@ public class FixturePublicChannelDataSourceTests
         Assert.Equal(PublicChannelErrorCodes.NotFound, PublicChannelErrorCodes.CodeOf(unknown));
         var badToken = await source.GetUploadsPageAsync("FIXTURE_UU1", "garbage", CancellationToken.None);
         Assert.Equal(PublicChannelErrorCodes.Upstream, PublicChannelErrorCodes.CodeOf(badToken));
+    }
+
+    // A vanished video must leave every answer, or tracking would see it reappear on every uploads page.
+    [Fact]
+    public async Task GetUploadsPage_VanishedVideo_NotListed_VideoCountAndSearchExcludeIt()
+    {
+        var gone = new SyntheticVideo("FIXTURE_v1_gone", Now.AddDays(-3), 500) { VanishedAt = Now.AddDays(-1) };
+        var kept = new SyntheticVideo("FIXTURE_v1_kept", Now.AddDays(-2), 500);
+        var world = SyntheticWorld.FromChannels([Channel(1, [gone, kept])]);
+        var source = Source(world);
+        var search = new SearchRequest("q", Now.AddDays(-30), null);
+
+        var page = await source.GetUploadsPageAsync("FIXTURE_UU1", null, default);
+        var facts = await source.GetChannelsAsync(["FIXTURE_UC1"], default);
+        var hits = await source.SearchVideosAsync(search, default);
+        var beforeVanish = await Source(world, Now.AddDays(-1).AddSeconds(-1)).GetUploadsPageAsync("FIXTURE_UU1", null, default);
+
+        Assert.Equal(["FIXTURE_v1_kept"], page.Value!.Items.Select(i => i.VideoId));
+        Assert.Equal(1, facts.Value!.Single().VideoCount);
+        Assert.Equal(["FIXTURE_v1_kept"], hits.Value!.Hits.Select(h => h.VideoId));
+        Assert.Equal(["FIXTURE_v1_kept", "FIXTURE_v1_gone"], beforeVanish.Value!.Items.Select(i => i.VideoId));
+    }
+
+    [Fact]
+    public async Task GetUploadsPage_ListedPublishSkew_ReportsSkewedTime()
+    {
+        var skewed = new SyntheticVideo("FIXTURE_v1_skew", Now.AddHours(2), 500) { ListedPublishSkew = TimeSpan.FromHours(-1) };
+        var reordered = new SyntheticVideo("FIXTURE_v1_late", Now.AddDays(-2), 500) { ListedPublishSkew = TimeSpan.FromDays(2) };
+        var plain = new SyntheticVideo("FIXTURE_v1_plain", Now.AddDays(-1), 500);
+        var world = SyntheticWorld.FromChannels([Channel(1, [skewed, reordered, plain])]);
+
+        var before = await Source(world, Now.AddHours(2).AddSeconds(-1)).GetUploadsPageAsync("FIXTURE_UU1", null, default);
+        var at = await Source(world, Now.AddHours(2)).GetUploadsPageAsync("FIXTURE_UU1", null, default);
+
+        Assert.DoesNotContain(before.Value!.Items, i => i.VideoId == skewed.VideoId);
+        Assert.Equal(
+        [
+            new UploadItem("FIXTURE_v1_skew", Now.AddHours(1)),
+            new UploadItem("FIXTURE_v1_late", Now),
+            new UploadItem("FIXTURE_v1_plain", Now.AddDays(-1)),
+        ], at.Value!.Items);
+    }
+
+    [Fact]
+    public async Task GetUploadsPage_HorizonWorld_UploadsAppearAsClockAdvances()
+    {
+        var world = SyntheticWorld.Generate(new SyntheticWorldSpec
+        {
+            Seed = 42, Anchor = Now, Queries = ["q"], ChannelCount = 400, UploadHorizonDays = 30,
+        });
+        var channel = world.Channels.First(c => c.Uploads.Count < FixturePublicChannelDataSource.PageSize
+            && c.Uploads.Any(v => v.PublishedAt > Now) && (c.VanishedAt is null || c.VanishedAt > Now.AddDays(30)));
+
+        var early = await Source(world, Now).GetUploadsPageAsync(channel.UploadsPlaylistId, null, default);
+        var late = await Source(world, Now.AddDays(30)).GetUploadsPageAsync(channel.UploadsPlaylistId, null, default);
+
+        Assert.True(late.Value!.Items.Count > early.Value!.Items.Count,
+            $"{channel.ChannelId}: {early.Value.Items.Count} then {late.Value.Items.Count}");
+    }
+
+    // Pin: slice 3 changes how the fixture filters and sorts, so every slice 2 answer must stay byte-identical.
+    [Fact]
+    public async Task FixtureSource_Slice2Answers_Unchanged()
+    {
+        const string Pinned = "094214CEA12E8C41E78EBAF1F55468AD4AEA058A9CD65A1F1EF5F4F55DDAD5E3";
+        var world = SyntheticWorld.Generate(new SyntheticWorldSpec
+        {
+            Seed = 42,
+            Anchor = Now,
+            Queries = ["faceless history", "ai news recap", "minecraft builds"],
+            ChannelCount = 400,
+        });
+
+        var text = new StringBuilder();
+        foreach (var at in new[] { Now, Now.AddDays(10) })
+        {
+            var source = new FixturePublicChannelDataSource(world, new TestClock(at));
+            await AppendChannelsAsync(text, world, source);
+            foreach (var channel in world.Channels)
+            {
+                await AppendPagesAsync(text, t => source.GetUploadsPageAsync(channel.UploadsPlaylistId, t, default),
+                    p => p.Items.Select(i => $"{i.VideoId}@{i.VideoPublishedAt:O}"), p => p.NextPageToken);
+            }
+
+            foreach (var query in world.Channels.SelectMany(c => c.Queries).Distinct().Order(StringComparer.Ordinal))
+            {
+                await AppendPagesAsync(text,
+                    t => source.SearchVideosAsync(new SearchRequest(query, DateTimeOffset.MinValue, t), default),
+                    p => p.Hits.Select(h => $"{h.VideoId}/{h.ChannelId}"), p => p.NextPageToken);
+            }
+        }
+
+        Assert.Equal(Pinned, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString()))));
+    }
+
+    private static async Task AppendChannelsAsync(StringBuilder text, SyntheticWorld world, FixturePublicChannelDataSource source)
+    {
+        foreach (var batch in world.Channels.Select(c => c.ChannelId).Chunk(50))
+        {
+            var facts = await source.GetChannelsAsync(batch, default);
+            text.Append(string.Join(";", facts.Value!.Select(f => string.Create(CultureInfo.InvariantCulture,
+                $"{f.ChannelId}|{f.AccountCreatedAt:O}|{f.Subscribers}|{f.VideoCount}|{f.UploadsPlaylistId}")))).Append('\n');
+        }
+    }
+
+    private static async Task AppendPagesAsync<TPage>(StringBuilder text, Func<string?, Task<Result<TPage>>> fetch,
+        Func<TPage, IEnumerable<string>> items, Func<TPage, string?> next)
+    {
+        string? token = null;
+        do
+        {
+            var page = await fetch(token);
+            if (!page.IsSuccess)
+            {
+                text.Append($"ERR:{PublicChannelErrorCodes.CodeOf(page)}").Append('\n');
+                return;
+            }
+
+            text.Append($"{string.Join(",", items(page.Value!))}#{next(page.Value!)}").Append('\n');
+            token = next(page.Value!);
+        } while (token is not null);
     }
 
     [Fact]

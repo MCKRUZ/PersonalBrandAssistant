@@ -46,4 +46,23 @@ public sealed record SyntheticWorldSpec
 
     /// <summary>Drawn log-uniformly from a separate random stream.</summary>
     public (long Min, long Max) ViewsPerVideo { get; init; } = (1, 500_000);
+
+    // Slice 3 traits. Each is drawn from its own stream, and none changes slice 2 output at its default.
+
+    /// <summary>Uploads may be scheduled up to this many days after <see cref="Anchor"/>; 0 is the slice 2 squeeze.</summary>
+    public int UploadHorizonDays { get; init; }
+
+    /// <summary>Chance a video's duration is 15 to 180 s; otherwise 181 to 1,800 s.</summary>
+    public double ShortFraction { get; init; } = 0.4;
+
+    public double MadeForKidsFraction { get; init; } = 0.05;
+
+    /// <summary>Uniform range for the growth curve's time constant.</summary>
+    public (double Min, double Max) GrowthTauDays { get; init; } = (1.0, 6.0);
+
+    /// <summary>Chance a video is removed or made private.</summary>
+    public double VideoVanishedFraction { get; init; }
+
+    /// <summary>A vanishing video goes U(0, window] days after publish, never at publish.</summary>
+    public int VideoVanishWindowDays { get; init; } = 30;
 }

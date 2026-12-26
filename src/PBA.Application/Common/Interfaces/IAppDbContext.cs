@@ -30,6 +30,13 @@ public interface IAppDbContext
     DbSet<CohortChannelSnapshot> CohortChannelSnapshots { get; }
     DbSet<QuotaLedgerEntry> QuotaLedgerEntries { get; }
     DbSet<RetentionRun> RetentionRuns { get; }
+    DbSet<CohortVideo> CohortVideos { get; }
+    DbSet<CohortVideoMetadata> CohortVideoMetadata { get; }
+    DbSet<CohortVideoFlags> CohortVideoFlags { get; }
+    DbSet<CohortVideoText> CohortVideoText { get; }
+    DbSet<CohortVideoSnapshot> CohortVideoSnapshots { get; }
+    DbSet<CohortVideoOutcome> CohortVideoOutcomes { get; }
+    DbSet<CohortChannelTracking> CohortChannelTracking { get; }
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Sets the change-tracker ORIGINAL value of a tracked entity's property — used to seed an

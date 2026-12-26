@@ -13,6 +13,8 @@ namespace PBA.Infrastructure.Services.FormatPredictor;
 /// Deletes expired Format Predictor rows, whole rows only, one statement per table and no wrapping
 /// transaction. A failing table is logged, recorded in FailedTables, and the pass continues. Every predicate
 /// is a strict "older than the cutoff" and none mentions Source: fixture rows expire exactly like live rows.
+/// A vanished video's raw rows, and a vanished channel's videos' raw rows, go at the next run whatever the
+/// approval state.
 /// <para>Downgrade guard: if the last completed run saw approval or skipped for it, and the config is now
 /// unapproved without FormatPredictor:ConfirmApprovalRevoked, the approval-dependent deletes run at the
 /// approved limits instead of the 30-day ones, so a dropped config value cannot mass-delete history. They
@@ -46,9 +48,10 @@ public sealed class RetentionSweeper(
 
         var approvedLimits = approved || guardActive;
         var tally = new RetentionTally();
-        await DeleteVanishedParentSnapshotsAsync(tally, ct);
+        await DeleteVanishedRawAsync(tally, ct);
         await DeleteExpiredStatisticsAsync(tally, approvedLimits, limits, now, ct);
         await DeleteStaleMetadataAsync(tally, limits, now, ct);
+        await DeleteStaleTextAsync(tally, limits, now, ct);
         await DeleteExpiredDerivedAsync(tally, approvedLimits, limits, now, ct);
 
         await DeleteExpiredOwnAsync(tally, limits, now, ct);
@@ -75,33 +78,71 @@ public sealed class RetentionSweeper(
         return last is not null && (last.ApprovedAtRun || last.ApprovalDependentDeletesSkipped);
     }
 
-    // Runs in guard mode: a vanished channel's statistics go at once, approved or not.
-    private Task DeleteVanishedParentSnapshotsAsync(RetentionTally tally, CancellationToken ct) =>
-        DeleteAsync<CohortChannelSnapshot>(tally, c => db.CohortChannelSnapshots
+    // Videos that are vanished, or whose channel is. Used inside other lambdas, where EF inlines it as IN (subquery).
+    private IQueryable<Guid> VanishedVideoIds() => db.CohortVideos
+        .Where(v => v.Status == VideoTrackingStatus.Vanished
+            || db.CohortChannels.Any(p => p.Id == v.CohortChannelId && p.Status == CohortStatus.Vanished))
+        .Select(v => v.Id);
+
+    // Runs in guard mode and in both approval states: raw data of something gone from public view goes at once.
+    // Key rows, outcomes and tracking rows are Derived and stay.
+    private async Task DeleteVanishedRawAsync(RetentionTally tally, CancellationToken ct)
+    {
+        await DeleteAsync<CohortChannelSnapshot>(tally, c => db.CohortChannelSnapshots
             .Where(s => db.CohortChannels.Any(p => p.Id == s.CohortChannelId && p.Status == CohortStatus.Vanished))
             .ExecuteDeleteAsync(c), ct);
+        var vanished = VanishedVideoIds();
+        await DeleteAsync<CohortVideoSnapshot>(tally, c => db.CohortVideoSnapshots
+            .Where(s => vanished.Contains(s.CohortVideoId)).ExecuteDeleteAsync(c), ct);
+        await DeleteAsync<CohortVideoMetadata>(tally, c => db.CohortVideoMetadata
+            .Where(m => vanished.Contains(m.CohortVideoId)).ExecuteDeleteAsync(c), ct);
+        await DeleteAsync<CohortVideoFlags>(tally, c => db.CohortVideoFlags
+            .Where(f => vanished.Contains(f.CohortVideoId)).ExecuteDeleteAsync(c), ct);
+        await DeleteAsync<CohortVideoText>(tally, c => db.CohortVideoText
+            .Where(t => vanished.Contains(t.CohortVideoId)).ExecuteDeleteAsync(c), ct);
+    }
 
-    // Approved statistics also need their channel re-confirmed within ConfirmationDays; a null
-    // LastConfirmedAt counts as unconfirmed, because the evaluator always sets it with the snapshot.
-    private Task DeleteExpiredStatisticsAsync(
+    // Approved statistics also need their own parent (the channel for channel snapshots, the video for video
+    // snapshots) re-confirmed within ConfirmationDays. A null LastConfirmedAt counts as unconfirmed, because
+    // every save that writes a snapshot also sets its parent's LastConfirmedAt.
+    private async Task DeleteExpiredStatisticsAsync(
         RetentionTally tally, bool approved, RetentionLimits limits, DateTimeOffset now, CancellationToken ct)
     {
         var cutoff = RetentionPolicy.CutoffFor(RetentionClass.Statistics, approved, limits, now);
         var confirmedAfter = RetentionPolicy.ConfirmationCutoff(limits, now);
-        var expired = approved
+        var expiredChannel = approved
             ? db.CohortChannelSnapshots.Where(s => s.CapturedAt < cutoff
                 || db.CohortChannels.Any(p => p.Id == s.CohortChannelId
                     && (p.LastConfirmedAt == null || p.LastConfirmedAt < confirmedAfter)))
             : db.CohortChannelSnapshots.Where(s => s.CapturedAt < cutoff);
-        return DeleteAsync<CohortChannelSnapshot>(tally, c => expired.ExecuteDeleteAsync(c), ct);
+        await DeleteAsync<CohortChannelSnapshot>(tally, c => expiredChannel.ExecuteDeleteAsync(c), ct);
+
+        var expiredVideo = approved
+            ? db.CohortVideoSnapshots.Where(s => s.CapturedAt < cutoff
+                || db.CohortVideos.Any(v => v.Id == s.CohortVideoId
+                    && (v.LastConfirmedAt == null || v.LastConfirmedAt < confirmedAfter)))
+            : db.CohortVideoSnapshots.Where(s => s.CapturedAt < cutoff);
+        await DeleteAsync<CohortVideoSnapshot>(tally, c => expiredVideo.ExecuteDeleteAsync(c), ct);
     }
 
     // Runs in guard mode: approval never lengthens the metadata clock.
-    private Task DeleteStaleMetadataAsync(RetentionTally tally, RetentionLimits limits, DateTimeOffset now, CancellationToken ct)
+    private async Task DeleteStaleMetadataAsync(RetentionTally tally, RetentionLimits limits, DateTimeOffset now, CancellationToken ct)
     {
         var cutoff = RetentionPolicy.CutoffFor(RetentionClass.Metadata, approved: false, limits, now);
-        return DeleteAsync<CohortChannelMetadata>(tally, c => db.CohortChannelMetadata
+        await DeleteAsync<CohortChannelMetadata>(tally, c => db.CohortChannelMetadata
             .Where(m => m.RefreshedAt < cutoff).ExecuteDeleteAsync(c), ct);
+        await DeleteAsync<CohortVideoMetadata>(tally, c => db.CohortVideoMetadata
+            .Where(m => m.RefreshedAt < cutoff).ExecuteDeleteAsync(c), ct);
+        await DeleteAsync<CohortVideoFlags>(tally, c => db.CohortVideoFlags
+            .Where(f => f.RefreshedAt < cutoff).ExecuteDeleteAsync(c), ct);
+    }
+
+    // Runs in guard mode: approval never lengthens the text clock.
+    private Task DeleteStaleTextAsync(RetentionTally tally, RetentionLimits limits, DateTimeOffset now, CancellationToken ct)
+    {
+        var cutoff = RetentionPolicy.CutoffFor(RetentionClass.Text, approved: false, limits, now);
+        return DeleteAsync<CohortVideoText>(tally, c => db.CohortVideoText
+            .Where(t => t.RefreshedAt < cutoff).ExecuteDeleteAsync(c), ct);
     }
 
     // Children before key rows; the database cascades any remaining children, which are not counted.
@@ -112,6 +153,10 @@ public sealed class RetentionSweeper(
         await DeleteAsync<DiscoveryHit>(tally, c => db.DiscoveryHits.Where(h => h.FoundAt < cutoff).ExecuteDeleteAsync(c), ct);
         await DeleteAsync<DiscoveryRun>(tally, c => db.DiscoveryRuns.Where(r => r.RanAt < cutoff).ExecuteDeleteAsync(c), ct);
         await DeleteAsync<EnrolmentDecision>(tally, c => db.EnrolmentDecisions.Where(d => d.DecidedAt < cutoff).ExecuteDeleteAsync(c), ct);
+        await DeleteAsync<CohortVideoOutcome>(tally, c => db.CohortVideoOutcomes.Where(o => o.SettledAt < cutoff).ExecuteDeleteAsync(c), ct);
+        await DeleteAsync<CohortVideo>(tally, c => db.CohortVideos.Where(v => v.FirstSeenAt < cutoff).ExecuteDeleteAsync(c), ct);
+        await DeleteAsync<CohortChannelTracking>(tally, c => db.CohortChannelTracking
+            .Where(t => t.StartedAt < cutoff).ExecuteDeleteAsync(c), ct);
         await DeleteAsync<CohortChannel>(tally, c => db.CohortChannels.Where(ch => ch.FirstFoundAt < cutoff).ExecuteDeleteAsync(c), ct);
     }
 

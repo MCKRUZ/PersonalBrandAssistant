@@ -15,6 +15,7 @@ public sealed class FormatPredictorOptionsValidator(
 {
     private const int PolicyDays = 30;
     private const int PolicyMonths = 36;
+    private const int GoogleBatchGetStatsPerMinute = 600;
     private const string Prefix = FormatPredictorOptions.SectionName;
 
     public ValidateOptionsResult Validate(string? name, FormatPredictorOptions options)
@@ -22,6 +23,7 @@ public sealed class FormatPredictorOptionsValidator(
         var failures = new List<string>();
         ValidateRetention(options.Retention, failures);
         ValidateQuota(options.Quota, failures);
+        ValidateTracking(options.Tracking, options.Retention, failures);
         ValidateGates(options, failures);
         ValidateQuotaZone(failures);
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
@@ -78,6 +80,97 @@ public sealed class FormatPredictorOptionsValidator(
         foreach (var (ceiling, value, limit) in ceilings.Where(c => c.Value > c.Limit))
         {
             failures.Add($"{Prefix}:Quota:{ceiling} must be <= its Google limit {limit}; was {value}.");
+        }
+
+        if (q.BatchGetStatsPerMinute is < 1 or > GoogleBatchGetStatsPerMinute)
+        {
+            failures.Add($"{Prefix}:Quota:BatchGetStatsPerMinute must be between 1 and {GoogleBatchGetStatsPerMinute} "
+                         + $"(Google's per-minute limit); was {q.BatchGetStatsPerMinute}.");
+        }
+    }
+
+    private static void ValidateTracking(
+        FormatPredictorTrackingOptions t, FormatPredictorRetentionOptions r, List<string> failures)
+    {
+        ValidateTrackingRanges(t, failures);
+        ValidateReadingDays(t, failures);
+        ValidateRecheck(t, r, failures);
+        ValidateEpochs(t, failures);
+        ValidateLevels(t, failures);
+    }
+
+    private static void ValidateTrackingRanges(FormatPredictorTrackingOptions t, List<string> failures)
+    {
+        // VanishAfterMisses 1 would let one false omission delete history; 12 hours stops two misses an hour
+        // apart across Pacific midnight from counting as two days.
+        (string Name, int Value, int Floor)[] floors =
+        [
+            (nameof(t.ObservationDays), t.ObservationDays, 1), (nameof(t.UploadsGraceDays), t.UploadsGraceDays, 0),
+            (nameof(t.EarlyReadingDay), t.EarlyReadingDay, 1), (nameof(t.ReadingDay), t.ReadingDay, 1),
+            (nameof(t.LateToleranceDays), t.LateToleranceDays, 1),
+            (nameof(t.LikelyShortMaxSeconds), t.LikelyShortMaxSeconds, 1),
+            (nameof(t.VanishAfterMisses), t.VanishAfterMisses, 2),
+            (nameof(t.MinHoursBetweenMisses), t.MinHoursBetweenMisses, 12),
+            (nameof(t.ExistenceRecheckDays), t.ExistenceRecheckDays, 1),
+        ];
+        foreach (var (name, value, floor) in floors.Where(f => f.Value < f.Floor))
+        {
+            failures.Add($"{Prefix}:Tracking:{name} must be >= {floor}; was {value}.");
+        }
+    }
+
+    private static void ValidateReadingDays(FormatPredictorTrackingOptions t, List<string> failures)
+    {
+        if (t.EarlyReadingDay + t.LateToleranceDays >= t.ReadingDay)
+        {
+            failures.Add($"{Prefix}:Tracking:ReadingDay ({t.ReadingDay}) must be above EarlyReadingDay "
+                         + $"({t.EarlyReadingDay}) plus LateToleranceDays ({t.LateToleranceDays}): the early window "
+                         + "must close before the reading day begins.");
+        }
+    }
+
+    private static void ValidateRecheck(
+        FormatPredictorTrackingOptions t, FormatPredictorRetentionOptions r, List<string> failures)
+    {
+        // Retention deletes at limit minus the margin (RetentionPolicy.DaysBack), so the sweep must refresh sooner.
+        (string Clock, int Days)[] clocks =
+        [
+            (nameof(r.ConfirmationDays), r.ConfirmationDays), (nameof(r.MetadataDays), r.MetadataDays),
+            (nameof(r.TextDays), r.TextDays),
+        ];
+        foreach (var (clock, days) in clocks.Where(c => t.ExistenceRecheckDays >= c.Days - r.SafetyMarginDays))
+        {
+            failures.Add($"{Prefix}:Tracking:ExistenceRecheckDays ({t.ExistenceRecheckDays}) must be below "
+                         + $"Retention:{clock} ({days}) minus SafetyMarginDays ({r.SafetyMarginDays}): rows would "
+                         + "expire before the sweep refreshes them.");
+        }
+    }
+
+    private static void ValidateEpochs(FormatPredictorTrackingOptions t, List<string> failures)
+    {
+        var epochs = t.ViewCountEpochsOrDefault();
+        if (epochs.Zip(epochs.Skip(1)).Any(pair => pair.First >= pair.Second))
+        {
+            failures.Add($"{Prefix}:Tracking:ViewCountEpochs must be sorted ascending with no duplicates.");
+        }
+    }
+
+    private static void ValidateLevels(FormatPredictorTrackingOptions t, List<string> failures)
+    {
+        var levels = t.LevelsOrDefault();
+        if (levels.Count != 3)
+        {
+            failures.Add($"{Prefix}:Tracking:Levels must hold exactly 3 levels; had {levels.Count}.");
+        }
+
+        if (levels.Any(level => level <= 0))
+        {
+            failures.Add($"{Prefix}:Tracking:Levels must all be above 0.");
+        }
+
+        if (levels.Zip(levels.Skip(1)).Any(pair => pair.First >= pair.Second))
+        {
+            failures.Add($"{Prefix}:Tracking:Levels must be strictly ascending.");
         }
     }
 
