@@ -14,7 +14,7 @@ public sealed class IdeaScoringOptions
     public int ThrottleMs { get; init; } = 1000;
 
     /// <summary>Cheap, fast model for per-idea scoring. Defaults independent of the drafting model.</summary>
-    public string Model { get; init; } = "google/gemini-2.5-flash";
+    public string Model { get; init; } = "google/gemini-3.1-flash-lite";
 
     /// <summary>
     /// Gates the irreversible, token-spending LLM scoring step (replaces the old BackfillEnabled). Default

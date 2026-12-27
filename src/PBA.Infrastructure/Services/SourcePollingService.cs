@@ -51,7 +51,8 @@ public class SourcePollingService(
             .Select(i => i.DeduplicationKey)
             .ToHashSetAsync(ct);
 
-        var maxFailures = options.CurrentValue.MaxConsecutiveFailures;
+        var attempted = 0;
+        var failures = new List<(IdeaSource Source, Exception Error)>();
 
         foreach (var source in sources)
         {
@@ -62,6 +63,7 @@ public class SourcePollingService(
                 continue;
             }
 
+            attempted++;
             try
             {
                 var since = source.LastSuccessAt ?? DateTimeOffset.UtcNow.AddHours(-LookbackHours);
@@ -99,25 +101,51 @@ public class SourcePollingService(
             }
             catch (Exception ex)
             {
-                source.ConsecutiveFailures++;
                 source.LastError = ex.Message;
                 source.LastPolledAt = DateTimeOffset.UtcNow;
-                if (source.ConsecutiveFailures >= maxFailures)
-                {
-                    source.IsEnabled = false;
-                    logger.LogError("Source {Name} disabled after {Count} consecutive failures",
-                        source.Name, source.ConsecutiveFailures);
-                }
-                else
-                {
-                    logger.LogWarning(ex, "Source {Name} poll failed ({Count}/{Max})",
-                        source.Name, source.ConsecutiveFailures, maxFailures);
-                }
+                failures.Add((source, ex));
             }
         }
 
+        CountFailures(failures, attempted);
         await db.SaveChangesAsync(ct);
     }
+
+    /// <summary>Counts failures toward disabling a source, unless most sources were unreachable in the same
+    /// cycle: that is an outage on our side, and a disabled source is never re-enabled automatically.</summary>
+    private void CountFailures(IReadOnlyList<(IdeaSource Source, Exception Error)> failures, int attempted)
+    {
+        var unreachable = failures.Count(f => IsUnreachable(f.Error));
+        var isOutage = unreachable * 2 > attempted;
+        if (isOutage)
+        {
+            logger.LogError("{Unreachable} of {Attempted} sources unreachable; treating it as a local network outage",
+                unreachable, attempted);
+        }
+
+        var maxFailures = options.CurrentValue.MaxConsecutiveFailures;
+        foreach (var (source, error) in failures)
+        {
+            if (isOutage && IsUnreachable(error)) continue;
+
+            source.ConsecutiveFailures++;
+            if (source.ConsecutiveFailures >= maxFailures)
+            {
+                source.IsEnabled = false;
+                logger.LogError(error, "Source {Name} disabled after {Count} consecutive failures",
+                    source.Name, source.ConsecutiveFailures);
+            }
+            else
+            {
+                logger.LogWarning(error, "Source {Name} poll failed ({Count}/{Max})",
+                    source.Name, source.ConsecutiveFailures, maxFailures);
+            }
+        }
+    }
+
+    // No status code means no HTTP response arrived (refused, DNS, TLS); a timeout surfaces as a cancellation.
+    private static bool IsUnreachable(Exception ex) =>
+        ex is HttpRequestException { StatusCode: null } or OperationCanceledException;
 
     private static string? Truncate(string? content, int maxLength) =>
         string.IsNullOrEmpty(content) || content.Length <= maxLength ? content : content[..maxLength];
