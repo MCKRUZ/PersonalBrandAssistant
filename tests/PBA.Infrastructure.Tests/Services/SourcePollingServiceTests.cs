@@ -108,4 +108,64 @@ public class SourcePollingServiceTests
         Assert.False(src.IsEnabled);
         Assert.Equal(1, src.ConsecutiveFailures);
     }
+
+    private static HttpRequestException ConnectionRefused() => new("Connection refused (host:443)");
+
+    private static IdeaSource Named(string name) => Src(IdeaSourceType.RSS, name);
+
+    /// <summary>Scraper that throws for the named sources and returns nothing new for the rest.</summary>
+    private static ISourceScraper FailingFor(Func<string, bool> fails, Func<Exception> error)
+    {
+        var m = new Mock<ISourceScraper>();
+        m.Setup(s => s.FetchAsync(It.IsAny<IdeaSource>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .Returns((IdeaSource src, DateTimeOffset _, CancellationToken _) => fails(src.Name)
+                ? Task.FromException<IReadOnlyList<ScrapedItem>>(error())
+                : Task.FromResult<IReadOnlyList<ScrapedItem>>([]));
+        return m.Object;
+    }
+
+    private static async Task<ApplicationDbContext> PollRepeatedly(ISourceScraper scraper, int cycles, params string[] names)
+    {
+        var (svc, db) = Build(new() { [IdeaSourceType.RSS] = scraper },
+            new SourcePollingOptions { MaxConsecutiveFailures = 5 });
+        db.IdeaSources.AddRange(names.Select(Named));
+        await db.SaveChangesAsync();
+        for (var i = 0; i < cycles; i++) await svc.PollAsync(CancellationToken.None);
+        return db;
+    }
+
+    public static TheoryData<string> UnreachableErrors => new() { "refused", "timeout" };
+
+    // An outage on our side makes nearly every feed unreachable at once. It says nothing about the feeds,
+    // so it must never switch them off: nothing switches them back on. (2026-12-25: 100 sources lost.)
+    // One source still "succeeds" because some scrapers return empty instead of throwing.
+    [Theory]
+    [MemberData(nameof(UnreachableErrors))]
+    public async Task PollAsync_MostSourcesUnreachable_NeverDisablesAny(string kind)
+    {
+        Func<Exception> error = kind == "refused" ? ConnectionRefused : () => new TaskCanceledException("timed out");
+        var db = await PollRepeatedly(FailingFor(n => n != "ok", error), cycles: 10, "a", "b", "c", "ok");
+
+        Assert.All(db.IdeaSources, s => Assert.True(s.IsEnabled));
+        Assert.All(db.IdeaSources, s => Assert.Equal(0, s.ConsecutiveFailures));
+        Assert.Contains(db.IdeaSources, s => s.LastError != null);
+    }
+
+    [Fact]
+    public async Task PollAsync_OneSourceUnreachableWhileOthersWork_StillDisablesIt()
+    {
+        var db = await PollRepeatedly(FailingFor(n => n == "dead", ConnectionRefused), cycles: 5, "a", "b", "dead");
+
+        Assert.Equal("dead", Assert.Single(db.IdeaSources, s => !s.IsEnabled).Name);
+    }
+
+    // An HTTP error means the site answered, so our connection works and the failure is the feed's own.
+    [Fact]
+    public async Task PollAsync_MostSourcesReturnHttpErrors_StillDisablesThem()
+    {
+        var notFound = () => (Exception)new HttpRequestException("404", null, System.Net.HttpStatusCode.NotFound);
+        var db = await PollRepeatedly(FailingFor(_ => true, notFound), cycles: 5, "a", "b");
+
+        Assert.All(db.IdeaSources, s => Assert.False(s.IsEnabled));
+    }
 }

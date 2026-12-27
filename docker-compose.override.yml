@@ -60,7 +60,7 @@ services:
       ExternalApi__ApiKey: ${EXTERNAL_API_KEY}
       # Drafting engine: OpenRouter (OpenAI-compatible). Model switchable via OPENROUTER_MODEL.
       OpenRouter__ApiKey: ${OPENROUTER_API_KEY}
-      OpenRouter__Model: ${OPENROUTER_MODEL:-google/gemini-2.5-pro}
+      OpenRouter__Model: ${OPENROUTER_MODEL:-google/gemini-3.8-flash}
       # Feed-ranking LLM scoring gate (section-12). Default false (no token spend); set
       # IDEA_SCORING_ENABLED=true in a host's .env to enable per-host. Irreversible once on.
       IdeaScoring__ScoringEnabled: ${IDEA_SCORING_ENABLED:-false}

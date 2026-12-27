@@ -10,5 +10,5 @@ public sealed class DigestOptions
     public int LookbackHours { get; init; } = 24;
 
     /// <summary>Digest copy is Matt-facing brand prose; use the quality model.</summary>
-    public string Model { get; init; } = "google/gemini-2.5-pro";
+    public string Model { get; init; } = "google/gemini-3.8-flash";
 }
