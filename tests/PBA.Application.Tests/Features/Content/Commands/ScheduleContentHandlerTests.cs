@@ -44,6 +44,28 @@ public class ScheduleContentHandlerTests
         _scheduler.Verify(s => s.SchedulePublish(content.Id, scheduledAt), Times.Once);
     }
 
+    // The restart sweep publishes on the hand-over time. A clip keeps the one from its first slot when it
+    // is unscheduled, so moving it to a later date would let the next restart post it early.
+    [Fact]
+    public async Task Handle_RescheduledClip_MovesTheHandoverToTheNewSlot()
+    {
+        await using var context = CreateContext();
+        var content = new ContentEntity
+        {
+            Title = "Clip", Body = "Body", ContentType = ContentType.SocialClip, Status = ContentStatus.Approved,
+            HandoverAt = DateTimeOffset.UtcNow.AddHours(-3)
+        };
+        context.Contents.Add(content);
+        await context.SaveChangesAsync();
+        var scheduledAt = DateTimeOffset.UtcNow.AddDays(7);
+
+        await new ScheduleContent.Handler(context, _scheduler.Object)
+            .Handle(new ScheduleContent.Command(content.Id, scheduledAt), CancellationToken.None);
+
+        var reloaded = await context.Contents.FindAsync(content.Id);
+        Assert.Equal(scheduledAt, reloaded!.HandoverAt);
+    }
+
     [Fact]
     public async Task Handle_FromIdea_ReturnsFailure()
     {

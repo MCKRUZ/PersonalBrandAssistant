@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,6 +29,11 @@ public sealed class PublishRetryHandler(
 
     private const int MaxRetries = 3;
 
+    // Posts being retried right now. A record stays Failed while its video uploads, so without this a
+    // second click would post it again. In memory because one API process does all the publishing, and a
+    // claim saved to the database would leave a clip stuck if that process stopped halfway.
+    private static readonly ConcurrentDictionary<(Guid ContentId, Platform Platform), byte> InFlight = new();
+
     public async Task RetryAsync(Guid publishRecordId, CancellationToken ct = default)
     {
         var record = await db.ContentPlatformPublishes
@@ -46,19 +52,48 @@ public sealed class PublishRetryHandler(
             return;
         }
 
+        if (record.Content is null)
+        {
+            logger.LogError("Content not found for publish record {RecordId}", publishRecordId);
+            return;
+        }
+
+        var post = (record.ContentId, record.Platform);
+        if (!InFlight.TryAdd(post, 0))
+        {
+            logger.LogInformation("{Platform} retry of content {ContentId} is already running, skipping {RecordId}",
+                record.Platform, record.ContentId, publishRecordId);
+            return;
+        }
+
+        try
+        {
+            await RetryOnceAsync(record, record.Content, ct);
+        }
+        finally
+        {
+            InFlight.TryRemove(post, out _);
+        }
+    }
+
+    private async Task RetryOnceAsync(ContentPlatformPublish record, Content content, CancellationToken ct)
+    {
         // A post that failed at its slot and went out on a later sweep has a second, published record.
         // The failed one is still there to be retried, and retrying it would post twice.
         if (await db.ContentPlatformPublishes.AnyAsync(p => p.ContentId == record.ContentId
                 && p.Platform == record.Platform && p.Status == PublishStatus.Published, ct))
         {
             logger.LogInformation("{Platform} already has content {ContentId}, skipping retry of {RecordId}",
-                record.Platform, record.ContentId, publishRecordId);
+                record.Platform, record.ContentId, record.Id);
             return;
         }
 
-        if (record.Content is null)
+        if (WaitingForItsSlot(record, content))
         {
-            logger.LogError("Content not found for publish record {RecordId}", publishRecordId);
+            record.ErrorMessage = $"Still scheduled for {content.ScheduledAt:u}. It will be posted then, so nothing was sent now.";
+            await db.SaveChangesAsync(ct);
+            logger.LogInformation("Content {ContentId} is scheduled for {ScheduledAt} on {Platform}, not retrying it early",
+                content.Id, content.ScheduledAt, record.Platform);
             return;
         }
 
@@ -73,32 +108,11 @@ public sealed class PublishRetryHandler(
 
         try
         {
-            var transformed = await transformer.TransformAsync(record.Content, record.Platform, ct);
+            var request = await BuildRequestAsync(record, content, ct);
 
-            var canonicalUrl = await db.ContentPlatformPublishes
-                .Where(p => p.ContentId == record.ContentId
-                         && p.Platform == record.Content.PrimaryPlatform
-                         && p.Status == PublishStatus.Published)
-                .Select(p => p.PublishedUrl)
-                .FirstOrDefaultAsync(ct);
-
-            // Null once the content is out, and for a clip that was posted immediately and never held.
-            // A connector that needs the video then fails instead of posting without it.
-            var held = await db.HeldMedia.FindAsync([record.ContentId], ct);
-
-            var request = new PlatformPublishRequest(
-                record.Content,
-                transformed,
-                record.Content.Tags.AsReadOnly(),
-                canonicalUrl,
-                PublishMode.Publish,
-                ReleaseTime(record),
-                held is null
-                    ? null
-                    : new MediaAttachment(held.Data, held.FileName, held.ContentType, record.Content.Title),
-                CoverFrameOffsetMs: record.Content.CoverFrameOffsetMs);
-
-            var result = await connector.PublishAsync(request, ct);
+            // From here the caller giving up must not matter. Uploading a clip outlasts the web proxy's
+            // timeout, and a post that went out but was never recorded would be posted again.
+            var result = await connector.PublishAsync(request, CancellationToken.None);
 
             if (result.Success)
             {
@@ -120,23 +134,61 @@ public sealed class PublishRetryHandler(
             HandleFailure(record, ex.Message);
         }
 
-        await db.SaveChangesAsync(ct);
+        await db.SaveChangesAsync(CancellationToken.None);
 
         // A held clip's content is still Scheduled. The publisher sees that its primary platform is out,
         // marks the content published, runs any other platforms and releases the held video. Without
         // this it would all wait for the sweep at the next restart.
         if (record.Status == PublishStatus.Published
-            && record.Platform == record.Content.PrimaryPlatform
-            && record.Content is { ContentType: ContentType.SocialClip, Status: ContentStatus.Scheduled })
+            && record.Platform == content.PrimaryPlatform
+            && content is { ContentType: ContentType.SocialClip, Status: ContentStatus.Scheduled })
             await publisher.PublishAsync(record.ContentId);
     }
+
+    private async Task<PlatformPublishRequest> BuildRequestAsync(
+        ContentPlatformPublish record, Content content, CancellationToken ct)
+    {
+        var transformed = await transformer.TransformAsync(content, record.Platform, ct);
+
+        var canonicalUrl = await db.ContentPlatformPublishes
+            .Where(p => p.ContentId == record.ContentId
+                     && p.Platform == content.PrimaryPlatform
+                     && p.Status == PublishStatus.Published)
+            .Select(p => p.PublishedUrl)
+            .FirstOrDefaultAsync(ct);
+
+        // Null once the content is out, and for a clip that was posted immediately and never held.
+        // A connector that needs the video then fails instead of posting without it.
+        var held = await db.HeldMedia.FindAsync([record.ContentId], ct);
+
+        return new PlatformPublishRequest(
+            content,
+            transformed,
+            content.Tags.AsReadOnly(),
+            canonicalUrl,
+            PublishMode.Publish,
+            ReleaseTime(record, content),
+            held is null
+                ? null
+                : new MediaAttachment(held.Data, held.FileName, held.ContentType, content.Title),
+            CoverFrameOffsetMs: content.CoverFrameOffsetMs);
+    }
+
+    /// <summary>
+    /// True for a post that failed, was rescheduled, and sits on a platform that cannot hold it: PBA posts
+    /// it at the new slot, and sending it now would make it public early.
+    /// </summary>
+    private bool WaitingForItsSlot(ContentPlatformPublish record, Content content) =>
+        content.Status == ContentStatus.Scheduled
+        && content.ScheduledAt > DateTimeOffset.UtcNow
+        && !capabilities.SupportsScheduling(record.Platform);
 
     /// <summary>
     /// The slot to send with a retry. A platform that takes a clip early and releases it itself must be
     /// told the slot, or the retry makes the clip public ahead of time. A slot already past means post now.
     /// </summary>
-    private DateTimeOffset? ReleaseTime(ContentPlatformPublish record) =>
-        record.Content!.ScheduledAt is { } slot
+    private DateTimeOffset? ReleaseTime(ContentPlatformPublish record, Content content) =>
+        content.ScheduledAt is { } slot
         && slot > DateTimeOffset.UtcNow
         && capabilities.SupportsScheduling(record.Platform)
             ? slot

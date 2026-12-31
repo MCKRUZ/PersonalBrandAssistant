@@ -36,6 +36,9 @@ public sealed class TwitterConnector(
 
     public async Task<PlatformPublishResult> PublishAsync(PlatformPublishRequest request, CancellationToken ct)
     {
+        if (request.IsVideoPost)
+            return PlatformPublishResult.VideoNotSupported(Platform);
+
         try
         {
             if (!options.CurrentValue.Enabled)
@@ -45,13 +48,6 @@ public sealed class TwitterConnector(
             if (request.Mode is PublishMode.Draft or PublishMode.Schedule)
                 return new PlatformPublishResult(false, null, null,
                     "Twitter does not support draft or scheduled posts via API.");
-
-            // Tweets go out as text only here, so a clip would post its caption without the video.
-            if (request.Media is { IsVideo: true }
-                || request.HostedMediaUrl is not null
-                || request.Content.ContentType == ContentType.SocialClip)
-                return new PlatformPublishResult(false, null, null,
-                    "Posting video to Twitter is not supported, so nothing was posted.");
 
             var credential = await GetActiveCredentialAsync(ct);
             var token = await GetValidTokenAsync(credential, ct);

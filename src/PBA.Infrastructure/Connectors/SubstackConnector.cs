@@ -31,6 +31,9 @@ public sealed class SubstackConnector(
 
     public async Task<PlatformPublishResult> PublishAsync(PlatformPublishRequest request, CancellationToken ct)
     {
+        if (request.IsVideoPost)
+            return PlatformPublishResult.VideoNotSupported(Platform);
+
         try
         {
             if (!options.CurrentValue.Enabled)

@@ -29,6 +29,9 @@ public sealed class MediumConnector(
 
     public async Task<PlatformPublishResult> PublishAsync(PlatformPublishRequest request, CancellationToken ct)
     {
+        if (request.IsVideoPost)
+            return PlatformPublishResult.VideoNotSupported(Platform);
+
         try
         {
             var token = await GetDecryptedTokenAsync(ct);

@@ -320,7 +320,7 @@ public class TwitterConnectorTests : IDisposable
     {
         SetupTweetPost();
         var content = CreateContent();
-        if (arrival != "bytes")
+        if (arrival == "retried without its video")
             content.ContentType = ContentType.SocialClip;
         var request = new PlatformPublishRequest(
             content, "Caption.", [], null, PublishMode.Publish, null,

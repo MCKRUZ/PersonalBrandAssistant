@@ -91,6 +91,49 @@ public class ScheduledPublishReconcilerTests : IDisposable
         Assert.DoesNotContain(content.Id, overdueIds);
     }
 
+    // The sweep runs on every restart. A failure can be an attempt that landed but answered late, so
+    // sweeping a failed clip would post a duplicate on the next deploy. Text posts keep the old behaviour,
+    // and a clip rescheduled since it failed is due again.
+    [Theory]
+    [InlineData(ContentType.SocialClip, -1, false)]
+    [InlineData(ContentType.SocialClip, -5, true)]
+    [InlineData(ContentType.LinkedInPost, -1, true)]
+    public async Task QueryOverdueContentAsync_LeavesAClipThatFailedAtItsSlotToAPerson(
+        ContentType type, int failedHoursAgo, bool swept)
+    {
+        var content = CreateContent(ContentStatus.Scheduled, DateTimeOffset.UtcNow.AddHours(-2));
+        content.ContentType = type;
+        _dbContext.Contents.Add(content);
+        _dbContext.ContentPlatformPublishes.Add(new ContentPlatformPublish
+        {
+            ContentId = content.Id,
+            Platform = content.PrimaryPlatform,
+            Status = PublishStatus.Failed,
+            PublishedAt = DateTimeOffset.UtcNow.AddHours(failedHoursAgo)
+        });
+        await _dbContext.SaveChangesAsync();
+
+        var overdueIds = await ScheduledPublishReconciler.QueryOverdueContentAsync(_dbContext);
+
+        Assert.Equal(swept, overdueIds.Contains(content.Id));
+    }
+
+    // The other tests use the in-memory provider, which runs any LINQ. The sweep runs at startup, so a query
+    // Postgres cannot translate would only show up on a deploy. Translation comes before the connection,
+    // so the only error here should be the missing server.
+    [Fact]
+    public async Task QueryOverdueContentAsync_TranslatesToPostgres()
+    {
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseNpgsql("Host=127.0.0.1;Port=1;Database=none;Username=none;Timeout=1", o => o.UseVector())
+            .Options;
+        await using var postgres = new ApplicationDbContext(options);
+
+        var error = await Record.ExceptionAsync(() => ScheduledPublishReconciler.QueryOverdueContentAsync(postgres));
+
+        Assert.Contains("NpgsqlException", error!.ToString());
+    }
+
     [Fact]
     public async Task ReconcileAsync_PublishesEachOverdueItem()
     {
