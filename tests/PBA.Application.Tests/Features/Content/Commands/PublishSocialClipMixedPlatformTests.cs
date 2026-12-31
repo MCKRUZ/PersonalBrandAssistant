@@ -31,6 +31,7 @@ public sealed class PublishSocialClipMixedPlatformTests : IDisposable
     private readonly List<(Platform Platform, DateTimeOffset? ReleaseAt)> _sent = [];
     private readonly List<(Guid ContentId, DateTimeOffset At)> _jobs = [];
     private readonly Mock<IUploadPacer> _pacer = new();
+    private readonly Mock<IContentScheduler> _scheduler = new();
     private readonly ServiceProvider _services;
     private readonly PlatformCapabilityReader _capabilities;
 
@@ -38,6 +39,9 @@ public sealed class PublishSocialClipMixedPlatformTests : IDisposable
     {
         _pacer.Setup(p => p.NextHandoverSlotAsync(It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(YouTubeHandover);
+        _scheduler.Setup(s => s.SchedulePublish(It.IsAny<Guid>(), It.IsAny<DateTimeOffset>()))
+            .Callback((Guid id, DateTimeOffset at) => _jobs.Add((id, at)))
+            .Returns("job");
 
         var services = new ServiceCollection();
         services.AddKeyedSingleton(Platform.YouTube, _pacer.Object);
@@ -138,49 +142,113 @@ public sealed class PublishSocialClipMixedPlatformTests : IDisposable
         Assert.Empty(_sent);
     }
 
-    // The same rule when the first platform turns the clip down.
-    [Fact]
-    public async Task WhenTheFirstPlatformFails_TheOthersAreNotBooked()
+    // The same rule when the one platform that takes the clip at once turns it down.
+    [Theory]
+    [InlineData(Platform.TikTok, Platform.Instagram)]
+    [InlineData(Platform.Instagram, Platform.TikTok)]
+    public async Task WhenTheUploadFails_NothingElseIsBooked(params Platform[] platforms)
     {
         ConnectorAnswers(Platform.TikTok, new PlatformPublishResult(false, null, null, "Buffer said no"));
 
-        var result = await SendAsync(Platform.TikTok, Platform.Instagram);
+        var result = await SendAsync(platforms);
 
         Assert.False(result.IsSuccess);
         Assert.Contains("Buffer said no", string.Join(" ", result.Errors));
         AssertNothingBooked();
     }
 
+    // An upload can outlast the proxy in front of PBA. The caller then hears nothing and re-sends, so a
+    // booking made before the upload would post twice.
+    [Fact]
+    public async Task AnUploadDuringTheRequest_HappensBeforeAnythingIsBooked()
+    {
+        int? bookedAtUpload = null;
+        _connectors[Platform.TikTok]
+            .Setup(c => c.PublishAsync(It.IsAny<PlatformPublishRequest>(), It.IsAny<CancellationToken>()))
+            .Callback(() => bookedAtUpload = _jobs.Count)
+            .ReturnsAsync(new PlatformPublishResult(true, "https://tiktok.example/1", "post-1", null));
+
+        var result = await SendAsync(Platform.Instagram, Platform.TikTok);
+
+        Assert.Equal(0, bookedAtUpload);
+        Assert.Single(_jobs);
+
+        // The answer still speaks for the platforms in the order the caller named them.
+        Assert.Null(result.Value!.PrimaryUrl);
+        Assert.Equal(
+            [new PlatformPublishOutcome(Platform.TikTok, true, "https://tiktok.example/1", null)],
+            result.Value.SecondaryOutcomes);
+    }
+
     // Once one platform has the clip, reporting the request as failed would get it sent there again.
     [Fact]
-    public async Task WhenALaterPlatformFails_TheRequestSucceedsAndNamesIt()
+    public async Task WhenASecondUploadFails_TheRequestSucceedsAndNamesIt()
     {
-        ConnectorAnswers(Platform.TikTok, new PlatformPublishResult(false, null, null, "Buffer said no"));
+        YouTubeHasRoomNow();
+        ConnectorAnswers(Platform.YouTube, new PlatformPublishResult(false, null, null, "Out of quota"));
 
-        var result = await SendAsync(Platform.Instagram, Platform.TikTok, Platform.LinkedIn);
+        var result = await SendAsync(Platform.TikTok, Platform.YouTube, Platform.Instagram);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(
             [
-                new PlatformPublishOutcome(Platform.TikTok, false, null, "Publish to TikTok failed: Buffer said no"),
-                new PlatformPublishOutcome(Platform.LinkedIn, true, null, null)
+                new PlatformPublishOutcome(Platform.YouTube, false, null, "Publish to YouTube failed: Out of quota"),
+                new PlatformPublishOutcome(Platform.Instagram, true, null, null)
             ],
             result.Value!.SecondaryOutcomes);
-        Assert.Equal(2, _jobs.Count);
+        Assert.Single(_jobs);
     }
 
     [Fact]
-    public async Task WhenALaterPlatformThrows_TheRequestSucceedsAndNamesIt()
+    public async Task WhenASecondUploadThrows_TheRequestSucceedsAndNamesIt()
     {
-        _connectors[Platform.TikTok]
+        YouTubeHasRoomNow();
+        _connectors[Platform.YouTube]
             .Setup(c => c.PublishAsync(It.IsAny<PlatformPublishRequest>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new TaskCanceledException("Buffer timed out"));
+            .ThrowsAsync(new TaskCanceledException("YouTube timed out"));
+
+        var result = await SendAsync(Platform.TikTok, Platform.YouTube);
+
+        Assert.True(result.IsSuccess);
+        var outcome = Assert.Single(result.Value!.SecondaryOutcomes);
+        Assert.Equal((false, "YouTube timed out"), (outcome.Success, outcome.Error));
+    }
+
+    // A platform reported as failed gets the clip sent again, so nothing of the failed booking may stay
+    // for the restart sweep to post.
+    [Fact]
+    public async Task WhenABookingFails_NoTraceOfItIsLeftToPostLater()
+    {
+        _scheduler.Setup(s => s.SchedulePublish(It.IsAny<Guid>(), It.IsAny<DateTimeOffset>()))
+            .Throws(new InvalidOperationException("job store is down"));
 
         var result = await SendAsync(Platform.Instagram, Platform.TikTok);
 
         Assert.True(result.IsSuccess);
-        var outcome = Assert.Single(result.Value!.SecondaryOutcomes);
-        Assert.Equal((false, "Buffer timed out"), (outcome.Success, outcome.Error));
+        Assert.False(result.Value!.PrimarySuccess);
+        Assert.Equal(Platform.TikTok, (await _db.Contents.SingleAsync()).PrimaryPlatform);
+        AssertNothingBooked();
+    }
+
+    // A near slot can pass while an earlier platform is uploading. A late clip posts now, as one that
+    // arrives late does.
+    [Fact]
+    public async Task WhenTheSlotPassesDuringAnUpload_TheHeldPlatformPostsNow()
+    {
+        var slot = DateTimeOffset.UtcNow.AddSeconds(2);
+        _connectors[Platform.TikTok]
+            .Setup(c => c.PublishAsync(It.IsAny<PlatformPublishRequest>(), It.IsAny<CancellationToken>()))
+            .Returns(async () =>
+            {
+                while (DateTimeOffset.UtcNow <= slot)
+                    await Task.Delay(50);
+                return new PlatformPublishResult(true, null, "post-1", null);
+            });
+
+        await SendAsync(slot, Platform.TikTok, Platform.Instagram);
+
+        Assert.Equal([(Platform.Instagram, null)], _sent);
+        AssertNothingBooked();
     }
 
     // With no slot there is nothing to disagree about, and one record lets the publisher pass the first
@@ -195,6 +263,10 @@ public sealed class PublishSocialClipMixedPlatformTests : IDisposable
         Assert.Empty(_jobs);
     }
 
+    private void YouTubeHasRoomNow() =>
+        _pacer.Setup(p => p.NextHandoverSlotAsync(It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(DateTimeOffset.UtcNow);
+
     private void AssertNothingBooked()
     {
         Assert.Empty(_jobs);
@@ -206,13 +278,8 @@ public sealed class PublishSocialClipMixedPlatformTests : IDisposable
 
     private Task<Result<PublishResult>> SendAsync(DateTimeOffset? slot, params Platform[] platforms)
     {
-        var scheduler = new Mock<IContentScheduler>();
-        scheduler.Setup(s => s.SchedulePublish(It.IsAny<Guid>(), It.IsAny<DateTimeOffset>()))
-            .Callback((Guid id, DateTimeOffset at) => _jobs.Add((id, at)))
-            .Returns("job");
-
         var planner = new HandoverPlanner(_capabilities, _services, TimeProvider.System);
-        var handler = new PublishSocialClip.Handler(_db, CreatePublisher(), planner, scheduler.Object);
+        var handler = new PublishSocialClip.Handler(_db, CreatePublisher(), planner, _scheduler.Object);
 
         return handler.Handle(
             new PublishSocialClip.Command("Clip", "caption",

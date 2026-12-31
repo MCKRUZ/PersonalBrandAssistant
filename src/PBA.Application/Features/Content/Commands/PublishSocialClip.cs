@@ -108,22 +108,31 @@ public static class PublishSocialClip
                 plans.Add((platform, plan));
             }
 
-            // The first platform decides whether the request failed, and for the same reason nothing
-            // else is booked or sent until it has the clip.
-            var first = await HandOverAsync(request, plans[0].Platform, plans[0].Plan, slot, ct);
+            // Uploads first, bookings after. An upload can outlast the web proxy's timeout, and a caller
+            // that hears nothing re-sends the clip: a booking already made would then post twice.
+            var ordered = plans.OrderBy(p => p.Plan.PbaHolds).ToList();
+
+            // While nothing has gone out, a failure fails the request and leaves nothing behind.
+            var first = await HandOverAsync(request, ordered[0].Platform, ordered[0].Plan, slot, ct);
             if (!first.IsSuccess)
                 return first;
 
-            var others = new List<PlatformPublishOutcome>();
-            foreach (var (platform, plan) in plans.Skip(1))
-                others.Add(await HandOverToLaterPlatformAsync(request, platform, plan, slot, ct));
+            var outcomes = new List<PlatformPublishOutcome>
+            {
+                new(ordered[0].Platform, true, first.Value!.PrimaryUrl, null)
+            };
+            foreach (var (platform, plan) in ordered.Skip(1))
+                outcomes.Add(await HandOverToLaterPlatformAsync(request, platform, plan, slot, ct));
 
-            return Result<PublishResult>.Success(first.Value! with { SecondaryOutcomes = others });
+            // The answer keeps the caller's order: its first platform is the primary one.
+            var primary = outcomes.Single(o => o.Platform == platforms[0]);
+            return Result<PublishResult>.Success(new PublishResult(
+                primary.Success, primary.Url, [.. outcomes.Where(o => o != primary)]));
         }
 
         /// <summary>
-        /// By now the first platform has the clip, so a failure here is reported beside that success.
-        /// Failing the request would have the caller send the clip to the first platform again.
+        /// By now one platform has the clip, so a failure here is reported beside that success. Failing
+        /// the request would have the caller send the clip to that platform again.
         /// </summary>
         private async Task<PlatformPublishOutcome> HandOverToLaterPlatformAsync(
             Command request, Platform platform, HandoverPlan plan, DateTimeOffset slot, CancellationToken ct)
@@ -140,9 +149,10 @@ public static class PublishSocialClip
             }
         }
 
+        // An earlier platform's upload can outlast a near slot, and a slot already past means post now.
         private Task<Result<PublishResult>> HandOverAsync(
             Command request, Platform platform, HandoverPlan plan, DateTimeOffset slot, CancellationToken ct) =>
-            plan.PbaHolds
+            plan.PbaHolds && slot > DateTimeOffset.UtcNow
                 ? HoldAsync(request, platform, slot, plan.HandoverAt!.Value, ct)
                 : PublishAsync(request, [platform], slot, ct);
 
@@ -172,20 +182,33 @@ public static class PublishSocialClip
             if (!await TryFireAsync(content, ContentTrigger.Schedule))
                 return Result<PublishResult>.Fail("Could not move the clip to Scheduled.");
 
-            db.Contents.Add(content);
-            db.HeldMedia.Add(new HeldMedia
+            var held = new HeldMedia
             {
                 ContentId = content.Id,
                 FileName = request.Media.FileName,
                 ContentType = request.Media.ContentType,
                 Data = request.Media.Data
-            });
+            };
+            db.Contents.Add(content);
+            db.HeldMedia.Add(held);
 
-            // One transaction, so there is no moment where a scheduled clip exists without the
-            // video it will need, or bytes sit held for a record that was never written.
-            await db.SaveChangesAsync(ct);
+            try
+            {
+                // One transaction, so there is no moment where a scheduled clip exists without the
+                // video it will need, or bytes sit held for a record that was never written.
+                await db.SaveChangesAsync(ct);
+                content.HangfireJobId = scheduler.SchedulePublish(content.Id, handoverAt);
+            }
+            catch
+            {
+                // The caller is about to hear that this failed. Left in place, the record would still be
+                // posted by the restart sweep, or be written by the next platform's save.
+                db.HeldMedia.Remove(held);
+                db.Contents.Remove(content);
+                await db.SaveChangesAsync(CancellationToken.None);
+                throw;
+            }
 
-            content.HangfireJobId = scheduler.SchedulePublish(content.Id, handoverAt);
             await db.SaveChangesAsync(ct);
 
             return Result<PublishResult>.Success(new PublishResult(true, null, []));
