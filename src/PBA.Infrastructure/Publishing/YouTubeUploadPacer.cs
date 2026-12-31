@@ -18,8 +18,9 @@ namespace PBA.Infrastructure.Publishing;
 ///
 /// A day is used up by the uploads already tried on it plus the clips still booked onto it. Both are
 /// read from records PBA keeps anyway rather than a spend ledger, which would be a second source of
-/// truth that drifts the first time an upload fails, is retried, or is cancelled. A clip counts once
-/// per day however often it is retried: the budget is a number of videos, far below the quota.
+/// truth that drifts the first time an upload fails, is retried, or is cancelled. Each attempt on
+/// record counts. The retry button reuses its record, so repeated retries on one day count once, which
+/// is close enough for a budget set far below the quota.
 /// </summary>
 public sealed class YouTubeUploadPacer(
     IAppDbContext db,
