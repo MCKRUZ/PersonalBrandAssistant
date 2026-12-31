@@ -110,51 +110,53 @@ public static class PublishSocialClip
 
             // Uploads first, bookings after. An upload can outlast the web proxy's timeout, and a caller
             // that hears nothing re-sends the clip: a booking already made would then post twice.
-            var ordered = plans.OrderBy(p => p.Plan.PbaHolds).ToList();
+            var steps = plans.Where(p => !p.Plan.PbaHolds).Select(p => new[] { p }).ToList();
+            if (plans.Any(p => p.Plan.PbaHolds))
+                steps.Add([.. plans.Where(p => p.Plan.PbaHolds)]);
 
             // While nothing has gone out, a failure fails the request and leaves nothing behind.
-            var first = await HandOverAsync(request, ordered[0].Platform, ordered[0].Plan, slot, ct);
+            var first = await HandOverAsync(request, steps[0], slot, ct);
             if (!first.IsSuccess)
                 return first;
 
-            var outcomes = new List<PlatformPublishOutcome>
-            {
-                new(ordered[0].Platform, true, first.Value!.PrimaryUrl, null)
-            };
-            foreach (var (platform, plan) in ordered.Skip(1))
-                outcomes.Add(await HandOverToLaterPlatformAsync(request, platform, plan, slot, ct));
+            var outcomes = Outcomes(steps[0], first);
+            foreach (var step in steps.Skip(1))
+                outcomes.AddRange(await HandOverAfterAnotherAsync(request, step, slot, ct));
 
-            // The answer keeps the caller's order: its first platform is the primary one.
-            var primary = outcomes.Single(o => o.Platform == platforms[0]);
-            return Result<PublishResult>.Success(new PublishResult(
-                primary.Success, primary.Url, [.. outcomes.Where(o => o != primary)]));
+            var inOrder = platforms.Select(platform => outcomes.Single(o => o.Platform == platform)).ToList();
+            return Result<PublishResult>.Success(
+                new PublishResult(inOrder[0].Success, inOrder[0].Url, inOrder[1..]));
         }
 
         /// <summary>
         /// By now one platform has the clip, so a failure here is reported beside that success. Failing
         /// the request would have the caller send the clip to that platform again.
         /// </summary>
-        private async Task<PlatformPublishOutcome> HandOverToLaterPlatformAsync(
-            Command request, Platform platform, HandoverPlan plan, DateTimeOffset slot, CancellationToken ct)
+        private async Task<List<PlatformPublishOutcome>> HandOverAfterAnotherAsync(
+            Command request, (Platform Platform, HandoverPlan Plan)[] step, DateTimeOffset slot, CancellationToken ct)
         {
             try
             {
-                var result = await HandOverAsync(request, platform, plan, slot, ct);
-                return new PlatformPublishOutcome(platform, result.IsSuccess, result.Value?.PrimaryUrl,
-                    result.IsSuccess ? null : string.Join(" ", result.Errors));
+                return Outcomes(step, await HandOverAsync(request, step, slot, ct));
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                return new PlatformPublishOutcome(platform, false, null, ex.Message);
+                return Outcomes(step, Result<PublishResult>.Fail(ex.Message));
             }
         }
 
+        private static List<PlatformPublishOutcome> Outcomes(
+            (Platform Platform, HandoverPlan Plan)[] step, Result<PublishResult> result) =>
+            result.IsSuccess
+                ? [new(step[0].Platform, true, result.Value!.PrimaryUrl, null), .. result.Value.SecondaryOutcomes]
+                : [.. step.Select(p => new PlatformPublishOutcome(p.Platform, false, null, string.Join(" ", result.Errors)))];
+
         // An earlier platform's upload can outlast a near slot, and a slot already past means post now.
         private Task<Result<PublishResult>> HandOverAsync(
-            Command request, Platform platform, HandoverPlan plan, DateTimeOffset slot, CancellationToken ct) =>
-            plan.PbaHolds && slot > DateTimeOffset.UtcNow
-                ? HoldAsync(request, platform, slot, plan.HandoverAt!.Value, ct)
-                : PublishAsync(request, [platform], slot, ct);
+            Command request, (Platform Platform, HandoverPlan Plan)[] step, DateTimeOffset slot, CancellationToken ct) =>
+            step[0].Plan.PbaHolds && slot > DateTimeOffset.UtcNow
+                ? HoldAsync(request, step, slot, ct)
+                : PublishAsync(request, [.. step.Select(p => p.Platform)], slot, ct);
 
         /// <summary>
         /// The bytes arrive with this request and are gone by the time the hand-over comes round, so PBA
@@ -169,28 +171,46 @@ public static class PublishSocialClip
         /// hand-over, when the reaping window only has to cover the platform reading it.
         /// </summary>
         private async Task<Result<PublishResult>> HoldAsync(
-            Command request, Platform platform, DateTimeOffset slot, DateTimeOffset handoverAt, CancellationToken ct)
+            Command request, (Platform Platform, HandoverPlan Plan)[] step, DateTimeOffset slot, CancellationToken ct)
         {
-            var content = CreateContent(request, [platform]);
-            if (!await TryFireAsync(content, ContentTrigger.StartDraft, ContentTrigger.Approve))
-                return Result<PublishResult>.Fail("Could not move the clip to Approved.");
-
-            // AFTER the transitions above, never in the initializer: entering Draft nulls ScheduledAt.
-            content.ScheduledAt = slot;
-            content.HandoverAt = handoverAt;
-
-            if (!await TryFireAsync(content, ContentTrigger.Schedule))
-                return Result<PublishResult>.Fail("Could not move the clip to Scheduled.");
-
-            var held = new HeldMedia
+            var records = new List<(ContentEntity Content, HeldMedia Media)>();
+            foreach (var (platform, plan) in step)
             {
-                ContentId = content.Id,
-                FileName = request.Media.FileName,
-                ContentType = request.Media.ContentType,
-                Data = request.Media.Data
-            };
-            db.Contents.Add(content);
-            db.HeldMedia.Add(held);
+                var content = CreateContent(request, [platform]);
+                if (!await TryFireAsync(content, ContentTrigger.StartDraft, ContentTrigger.Approve))
+                    return Result<PublishResult>.Fail("Could not move the clip to Approved.");
+
+                // AFTER the transitions above, never in the initializer: entering Draft nulls ScheduledAt.
+                content.ScheduledAt = slot;
+                content.HandoverAt = plan.HandoverAt;
+
+                if (!await TryFireAsync(content, ContentTrigger.Schedule))
+                    return Result<PublishResult>.Fail("Could not move the clip to Scheduled.");
+
+                records.Add((content, new HeldMedia
+                {
+                    ContentId = content.Id,
+                    FileName = request.Media.FileName,
+                    ContentType = request.Media.ContentType,
+                    Data = request.Media.Data
+                }));
+            }
+
+            await BookAsync(records, ct);
+
+            return Result<PublishResult>.Success(new PublishResult(true, null,
+                [.. step.Skip(1).Select(p => new PlatformPublishOutcome(p.Platform, true, null, null))]));
+        }
+
+        /// <summary>
+        /// Books every held platform or none. A caller that hears of a failure, or gives up waiting, sends
+        /// the clip again, and any booking left behind would then post it twice.
+        /// </summary>
+        private async Task BookAsync(
+            IReadOnlyList<(ContentEntity Content, HeldMedia Media)> records, CancellationToken ct)
+        {
+            db.Contents.AddRange(records.Select(r => r.Content));
+            db.HeldMedia.AddRange(records.Select(r => r.Media));
 
             try
             {
@@ -198,21 +218,19 @@ public static class PublishSocialClip
                 // video it will need, or bytes sit held for a record that was never written.
                 await db.SaveChangesAsync(ct);
 
-                content.HangfireJobId = scheduler.SchedulePublish(content.Id, handoverAt);
+                foreach (var (content, _) in records)
+                    content.HangfireJobId = scheduler.SchedulePublish(content.Id, content.HandoverAt!.Value);
+
                 await db.SaveChangesAsync(ct);
             }
             catch
             {
-                // The caller is about to hear that this failed. Left in place, the record would still be
-                // posted by its job or the restart sweep, or be written by the next platform's save. A job
-                // that finds no record does nothing.
-                db.HeldMedia.Remove(held);
-                db.Contents.Remove(content);
+                // A job already made is harmless: it finds no record and does nothing.
+                db.HeldMedia.RemoveRange(records.Select(r => r.Media));
+                db.Contents.RemoveRange(records.Select(r => r.Content));
                 await db.SaveChangesAsync(CancellationToken.None);
                 throw;
             }
-
-            return Result<PublishResult>.Success(new PublishResult(true, null, []));
         }
 
         /// <summary>

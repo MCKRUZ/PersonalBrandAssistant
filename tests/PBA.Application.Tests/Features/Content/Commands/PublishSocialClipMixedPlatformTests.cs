@@ -180,6 +180,16 @@ public sealed class PublishSocialClipMixedPlatformTests : IDisposable
             result.Value.SecondaryOutcomes);
     }
 
+    [Fact]
+    public async Task TheAnswer_NamesThePlatformsInTheOrderTheyWereAskedFor()
+    {
+        var result = await SendAsync(Platform.Instagram, Platform.LinkedIn, Platform.TikTok);
+
+        Assert.True(result.Value!.PrimarySuccess);
+        Assert.Equal([Platform.LinkedIn, Platform.TikTok], result.Value.SecondaryOutcomes.Select(o => o.Platform));
+        Assert.All(result.Value.SecondaryOutcomes, o => Assert.True(o.Success));
+    }
+
     // Once one platform has the clip, reporting the request as failed would get it sent there again.
     [Fact]
     public async Task WhenASecondUploadFails_TheRequestSucceedsAndNamesIt()
@@ -230,17 +240,25 @@ public sealed class PublishSocialClipMixedPlatformTests : IDisposable
         AssertNothingBooked();
     }
 
-    // The caller can give up at any point in a booking, and will send the clip again if it does.
-    [Fact]
-    public async Task WhenTheCallerGivesUpDuringABooking_NoTraceOfItIsLeftToPostLater()
+    // The caller can give up at any point, and will send the clip again if it does. Every booking goes,
+    // not just the one in progress.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task WhenTheCallerGivesUpDuringTheBookings_NoTraceOfThemIsLeftToPostLater(int bookingsMade)
     {
         using var caller = new CancellationTokenSource();
+        var calls = 0;
         _scheduler.Setup(s => s.SchedulePublish(It.IsAny<Guid>(), It.IsAny<DateTimeOffset>()))
-            .Callback(caller.Cancel)
+            .Callback(() =>
+            {
+                if (++calls == bookingsMade)
+                    caller.Cancel();
+            })
             .Returns("job");
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => SendAsync(Slot, [Platform.Instagram], caller.Token));
+            () => SendAsync(Slot, [Platform.Instagram, Platform.LinkedIn], caller.Token));
 
         Assert.Empty(_db.Contents);
         AssertNothingBooked();
@@ -264,6 +282,7 @@ public sealed class PublishSocialClipMixedPlatformTests : IDisposable
         await SendAsync(slot, Platform.TikTok, Platform.Instagram);
 
         Assert.Equal([(Platform.Instagram, null)], _sent);
+        Assert.Equal(2, await _db.Contents.CountAsync());
         AssertNothingBooked();
     }
 
