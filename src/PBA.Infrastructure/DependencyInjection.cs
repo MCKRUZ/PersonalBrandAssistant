@@ -283,7 +283,20 @@ public static partial class DependencyInjection
             client.DefaultRequestHeaders.Accept.Add(
                 new MediaTypeWithQualityHeaderValue("application/json"));
         })
-        .AddStandardResilienceHandler();
+        .AddStandardResilienceHandler(o =>
+        {
+            // NEVER retry, for the same reason as Buffer below: /rest/posts creates a public post and
+            // takes no dedup key. The lookups and upload steps lose their retries too, which only
+            // turns a passing fault into a failure the caller can repeat deliberately.
+            o.Retry.ShouldHandle = _ => ValueTask.FromResult(false);
+
+            // Longer than the 10s default, so a slow success is waited for instead of being reported
+            // as a failure. The video bytes do not go through this client.
+            o.AttemptTimeout.Timeout = TimeSpan.FromSeconds(60);
+            o.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(90);
+            // The handler requires SamplingDuration >= 2x AttemptTimeout.
+            o.CircuitBreaker.SamplingDuration = TimeSpan.FromMinutes(2);
+        });
 
         services.AddHttpClient<TwitterConnector>(client =>
         {

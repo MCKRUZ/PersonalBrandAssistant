@@ -20,6 +20,10 @@ public static class ScheduleContent
 
             content.ScheduledAt = request.ScheduledAt;
 
+            // A clip keeps the hand-over time of its first slot, which the restart sweep publishes on.
+            if (content.HandoverAt is not null)
+                content.HandoverAt = request.ScheduledAt;
+
             if (request.TargetPlatforms is { Count: > 0 })
                 content.TargetPlatforms = request.TargetPlatforms.ToList();
 

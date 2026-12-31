@@ -27,4 +27,14 @@ public record PlatformPublishRequest(
     MediaAttachment? Media = null,
     string? HostedMediaUrl = null,
     int? CoverFrameOffsetMs = null
-);
+)
+{
+    /// <summary>
+    /// Whether this post is a video, however it arrived. A clip whose video is missing still counts, so
+    /// a text-only platform refuses it instead of publishing the caption alone.
+    /// </summary>
+    public bool IsVideoPost =>
+        Media is { IsVideo: true }
+        || HostedMediaUrl is not null
+        || Content.ContentType == ContentType.SocialClip;
+}

@@ -36,6 +36,9 @@ public sealed partial class BlogConnector : IPlatformConnector
 
     public async Task<PlatformPublishResult> PublishAsync(PlatformPublishRequest request, CancellationToken ct)
     {
+        if (request.IsVideoPost)
+            return PlatformPublishResult.VideoNotSupported(Platform);
+
         try
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(request.Content.Title, nameof(request.Content.Title));

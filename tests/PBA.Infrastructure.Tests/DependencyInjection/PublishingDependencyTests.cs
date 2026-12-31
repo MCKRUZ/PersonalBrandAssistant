@@ -4,6 +4,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using PBA.Application.Common.Interfaces;
+using PBA.Application.Common.Models;
+using PBA.Domain.Entities;
 using PBA.Domain.Enums;
 using PBA.Infrastructure.Connectors;
 using PBA.Infrastructure.Data;
@@ -177,6 +179,34 @@ public class PublishingDependencyTests : IDisposable
 
         Assert.NotNull(client.BaseAddress);
         Assert.StartsWith(expectedBase, client.BaseAddress!.ToString());
+    }
+
+    // A platform that only takes text used to publish a clip's caption and report success. Covers every
+    // registered connector, so a new text-only one cannot bring that back.
+    [Fact]
+    public async Task PublishAsync_ClipToAPlatformWithoutVideo_IsRefused()
+    {
+        using var scope = _provider.CreateScope();
+        var clip = new PlatformPublishRequest(
+            new Content { Title = "", Body = "Caption.", ContentType = ContentType.SocialClip },
+            "Caption.", [], null, PublishMode.Publish, null,
+            Media: new MediaAttachment(new byte[8], "clip.mp4", "video/mp4"));
+
+        var textOnly = Enum.GetValues<Platform>()
+            .Select(p => scope.ServiceProvider.GetKeyedService<IPlatformConnector>(p))
+            .OfType<IPlatformConnector>()
+            .Where(c => !c.GetCapabilities().SupportedMediaTypes.Any(t => t.StartsWith("video/")))
+            .ToList();
+
+        Assert.Contains(textOnly, c => c.Platform == Platform.Twitter);
+        foreach (var connector in textOnly)
+        {
+            var result = await connector.PublishAsync(clip, CancellationToken.None);
+
+            Assert.False(result.Success);
+            Assert.Equal($"Posting video to {connector.Platform} is not supported, so nothing was posted.",
+                result.ErrorMessage);
+        }
     }
 
     public void Dispose()

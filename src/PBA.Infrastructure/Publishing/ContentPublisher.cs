@@ -32,13 +32,21 @@ public sealed class ContentPublisher(
             return;
         }
 
-        await PublishAsync(contentId, targetPlatforms: null, media: null, CancellationToken.None);
+        await PublishAsync(contentId, targetPlatforms: null, media: null, unattended: true, CancellationToken.None);
     }
 
-    public async Task<PublishResult> PublishAsync(
+    public Task<PublishResult> PublishAsync(
         Guid contentId,
         IReadOnlyList<Platform>? targetPlatforms,
         MediaAttachment? media,
+        CancellationToken ct) =>
+        PublishAsync(contentId, targetPlatforms, media, unattended: false, ct);
+
+    private async Task<PublishResult> PublishAsync(
+        Guid contentId,
+        IReadOnlyList<Platform>? targetPlatforms,
+        MediaAttachment? media,
+        bool unattended,
         CancellationToken ct)
     {
         var content = await db.Contents.FindAsync([contentId], ct);
@@ -57,8 +65,21 @@ public sealed class ContentPublisher(
         var platforms = DetermineTargetPlatforms(content, targetPlatforms);
         var primaryPlatform = content.PrimaryPlatform;
 
+        using var claim = PublishGate.TryEnter(contentId, platforms);
+        if (claim is null)
+        {
+            logger.LogWarning("Content {ContentId} is already being posted, skipping publish", contentId);
+            return new PublishResult(false, null, []);
+        }
+
         var publishedPrimary = await db.ContentPlatformPublishes
             .AnyAsync(p => p.ContentId == contentId && p.Platform == primaryPlatform && p.Status == PublishStatus.Published, ct);
+
+        if (unattended && !publishedPrimary && await ClipFailedAtThisSlotAsync(content, ct))
+        {
+            logger.LogWarning("Clip {ContentId} already failed at this slot. Not repeating it automatically", contentId);
+            return new PublishResult(false, null, []);
+        }
 
         PlatformPublishResult? primaryResult = null;
         string? primaryUrl = null;
@@ -174,6 +195,22 @@ public sealed class ContentPublisher(
             secondaryOutcomes.AsReadOnly());
     }
 
+    /// <summary>
+    /// The restart sweep and an overdue timer both retry whatever is still Scheduled. A clip's failure can
+    /// be an attempt that landed but answered late, so once one has failed only a person may try again. An
+    /// older failure, from before the clip was rescheduled, does not count.
+    /// </summary>
+    private async Task<bool> ClipFailedAtThisSlotAsync(Content content, CancellationToken ct)
+    {
+        if (content.ContentType != ContentType.SocialClip || (content.HandoverAt ?? content.ScheduledAt) is not { } due)
+            return false;
+
+        return await db.ContentPlatformPublishes.AnyAsync(p => p.ContentId == content.Id
+            && p.Platform == content.PrimaryPlatform
+            && p.Status == PublishStatus.Failed
+            && p.PublishedAt >= due, ct);
+    }
+
     private async Task<PlatformPublishResult> PublishToPlatformAsync(
         Content content,
         Platform platform,
@@ -205,7 +242,8 @@ public sealed class ContentPublisher(
         // quota, so the release time still has to travel with it or the clip goes public on upload.
         // Deciding from "was it staged?" instead conflated the two and only worked while Instagram
         // was the only platform PBA held anything for.
-        var platformWaits = capabilities.SupportsScheduling(platform);
+        // A time already gone by is dropped: YouTube refuses one, and the post is due now anyway.
+        var platformWaits = capabilities.SupportsScheduling(platform) && content.ScheduledAt > DateTimeOffset.UtcNow;
 
         var request = new PlatformPublishRequest(
             Content: content,

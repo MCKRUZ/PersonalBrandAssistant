@@ -31,6 +31,7 @@ public class PublishRetryPolicyTests : IDisposable
     private readonly ServiceProvider _provider;
     private readonly CountingHandler _buffer = new();
     private readonly CountingHandler _instagram = new();
+    private readonly CountingHandler _linkedIn = new();
     private readonly CountingHandler _retryingControl = new();
 
     public PublishRetryPolicyTests()
@@ -65,6 +66,7 @@ public class PublishRetryPolicyTests : IDisposable
         // appends to its existing configuration, so the resilience handler under test stays intact.
         services.AddHttpClient<BufferConnector>().ConfigurePrimaryHttpMessageHandler(() => _buffer);
         services.AddHttpClient<InstagramConnector>().ConfigurePrimaryHttpMessageHandler(() => _instagram);
+        services.AddHttpClient<LinkedInConnector>().ConfigurePrimaryHttpMessageHandler(() => _linkedIn);
 
         // Instrument check: a client that DOES retry, so a passing "exactly one attempt" assertion
         // above cannot be an artefact of a miswired stub. Delays are near-zero purely to keep the
@@ -115,7 +117,22 @@ public class PublishRetryPolicyTests : IDisposable
     }
 
     /// <summary>
-    /// Proves the attempt counter actually observes retries. Without this, the two tests above would
+    /// LinkedIn's /rest/posts creates a public post and takes no dedup key, so a retry after a
+    /// slow-but-successful call posts it twice.
+    /// </summary>
+    [Fact]
+    public async Task LinkedInClient_ServerError_IsAttemptedExactlyOnce()
+    {
+        var client = _provider.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(LinkedInConnector));
+
+        var response = await client.PostAsync("/rest/posts", new StringContent("{}"));
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Equal(1, _linkedIn.Attempts);
+    }
+
+    /// <summary>
+    /// Proves the attempt counter actually observes retries. Without this, the tests above would
     /// pass just as happily against a stub that was never reached.
     /// </summary>
     [Fact]

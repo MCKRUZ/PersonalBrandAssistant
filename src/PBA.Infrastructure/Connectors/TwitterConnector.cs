@@ -36,6 +36,9 @@ public sealed class TwitterConnector(
 
     public async Task<PlatformPublishResult> PublishAsync(PlatformPublishRequest request, CancellationToken ct)
     {
+        if (request.IsVideoPost)
+            return PlatformPublishResult.VideoNotSupported(Platform);
+
         try
         {
             if (!options.CurrentValue.Enabled)
@@ -144,7 +147,7 @@ public sealed class TwitterConnector(
         SupportsImages: true,
         SupportsScheduling: false,
         SupportsThreads: true,
-        SupportedMediaTypes: ["image/png", "image/jpeg", "image/gif", "video/mp4"]
+        SupportedMediaTypes: ["image/png", "image/jpeg", "image/gif"]
     );
 
     internal async Task<string?> UploadMediaAsync(
