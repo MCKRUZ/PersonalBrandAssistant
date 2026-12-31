@@ -145,6 +145,24 @@ public class ContentPublisherSecondaryOnlyTests : IDisposable
         Assert.Equal(ContentStatus.Scheduled, article.Status);
     }
 
+    // Rescheduling can swap a held clip's targets, leaving a platform that is not its primary as the only one.
+    [Theory]
+    [InlineData(true, ContentStatus.Published, 0)]
+    [InlineData(false, ContentStatus.Scheduled, 1)]
+    public async Task HeldClipWhoseOwnTargetsLeaveOutThePrimary_KeepsItsVideoUntilOneIsOut(
+        bool posts, ContentStatus status, int videosHeld)
+    {
+        var clip = await SaveHeldClipAsync();
+        clip.TargetPlatforms = [Platform.Instagram];
+        await _db.SaveChangesAsync();
+        Answers(_instagram, posts);
+
+        await CreatePublisher().PublishAsync(clip.Id);
+
+        Assert.Equal(status, clip.Status);
+        Assert.Equal(videosHeld, _db.HeldMedia.Count());
+    }
+
     private ContentPublisher CreatePublisher()
     {
         var services = new ServiceCollection();

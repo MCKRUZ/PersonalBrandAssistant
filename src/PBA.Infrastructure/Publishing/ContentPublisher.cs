@@ -118,14 +118,8 @@ public sealed class ContentPublisher(
         }
 
         var primaryOut = publishedPrimary || primaryResult is { Success: true };
-        if (IsDone(content, platforms, primaryOut))
-        {
-            var trigger = content.Status == ContentStatus.Scheduled
-                ? ContentTrigger.Publish
-                : ContentTrigger.PublishNow;
-            var machine = ContentStateMachine.Create(content);
-            await machine.FireAsync(trigger);
-        }
+        if (primaryOut)
+            await MarkPublishedAsync(content);
 
         var secondaryPlatforms = platforms
             .Where(p => p != primaryPlatform)
@@ -142,6 +136,10 @@ public sealed class ContentPublisher(
                 .ToHashSet();
 
             var leftToAPerson = unattended ? await ClipFailuresAsync(content, ct) : [];
+
+            if (leftToAPerson.Count > 0)
+                logger.LogWarning("Clip {ContentId} already failed on {Platforms}. Not repeating it there automatically",
+                    contentId, leftToAPerson);
 
             var platformsToPublish = secondaryPlatforms
                 .Where(p => !alreadyPublishedSet.Contains(p) && !leftToAPerson.Contains(p))
@@ -180,6 +178,9 @@ public sealed class ContentPublisher(
             foreach (var skipped in secondaryPlatforms.Where(p => alreadyPublishedSet.Contains(p)))
                 secondaryOutcomes.Add(new PlatformPublishOutcome(skipped, true, null, null));
         }
+
+        if (!primaryOut && IsDoneWithoutPrimary(content, platforms, secondaryOutcomes))
+            await MarkPublishedAsync(content);
 
         if (content.Status == ContentStatus.Published)
             await ReleaseHeldMediaAsync(content, [primaryPlatform, .. secondaryPlatforms], ct);
@@ -227,15 +228,26 @@ public sealed class ContentPublisher(
                 .ToListAsync(ct);
 
     /// <summary>
-    /// Published content is never posted to its primary platform again, and a held clip's video goes with
-    /// it. So a post to other platforms only must leave the content as it was, with its primary still to
-    /// come. Content whose own targets leave out the primary has none to wait for, and is done once a call
-    /// covers those targets.
+    /// Published content is never posted to its primary platform again, and a held clip loses its video.
+    /// So this may run only once the primary is out, or when there is no primary to wait for.
     /// </summary>
-    private static bool IsDone(Content content, IReadOnlyList<Platform> platforms, bool primaryOut)
+    private static Task MarkPublishedAsync(Content content) =>
+        ContentStateMachine.Create(content).FireAsync(content.Status == ContentStatus.Scheduled
+            ? ContentTrigger.Publish
+            : ContentTrigger.PublishNow);
+
+    /// <summary>
+    /// Content can be scheduled for targets that leave out its primary platform. Waiting for the primary
+    /// would then leave it scheduled for good, so it is done once a call has covered those targets and at
+    /// least one of them has the post.
+    /// </summary>
+    private static bool IsDoneWithoutPrimary(
+        Content content, IReadOnlyList<Platform> platforms, IReadOnlyList<PlatformPublishOutcome> outcomes)
     {
         var planned = DetermineTargetPlatforms(content, explicitTargets: null);
-        return primaryOut || (!planned.Contains(content.PrimaryPlatform) && planned.All(platforms.Contains));
+        return !planned.Contains(content.PrimaryPlatform)
+            && planned.All(platforms.Contains)
+            && outcomes.Any(o => o.Success && planned.Contains(o.Platform));
     }
 
     private async Task<PlatformPublishResult> PublishToPlatformAsync(
@@ -303,9 +315,8 @@ public sealed class ContentPublisher(
     }
 
     /// <summary>
-    /// Drops the pointer to the public copy while the primary platform is still to come, after a failed
-    /// publish or one to other platforms only, so the next attempt makes a fresh one from the bytes PBA
-    /// is still holding.
+    /// Drops the pointer to the public copy while the content is still to go out, so the next attempt
+    /// makes a fresh one from the bytes PBA is still holding.
     ///
     /// The public copy is on a short lifecycle rule. A retry days later would otherwise reuse a URL
     /// whose object has since been reaped — the failure would stop being "the publish failed" and
