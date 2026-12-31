@@ -114,7 +114,7 @@ public static class PublishSocialClip
             if (plans.Any(p => p.Plan.PbaHolds))
                 steps.Add([.. plans.Where(p => p.Plan.PbaHolds)]);
 
-            // While nothing has gone out, a failure fails the request and leaves nothing behind.
+            // While nothing has gone out, a failure fails the request with nothing booked.
             var first = await HandOverAsync(request, steps[0], slot, ct);
             if (!first.IsSuccess)
                 return first;
@@ -151,7 +151,8 @@ public static class PublishSocialClip
                 ? [new(step[0].Platform, true, result.Value!.PrimaryUrl, null), .. result.Value.SecondaryOutcomes]
                 : [.. step.Select(p => new PlatformPublishOutcome(p.Platform, false, null, string.Join(" ", result.Errors)))];
 
-        // An earlier platform's upload can outlast a near slot, and a slot already past means post now.
+        // An earlier platform's upload can outlast a near slot, and a slot already past means post now,
+        // on one shared record as a clip with no slot does.
         private Task<Result<PublishResult>> HandOverAsync(
             Command request, (Platform Platform, HandoverPlan Plan)[] step, DateTimeOffset slot, CancellationToken ct) =>
             step[0].Plan.PbaHolds && slot > DateTimeOffset.UtcNow
@@ -225,7 +226,7 @@ public static class PublishSocialClip
             }
             catch
             {
-                // A job already made is harmless: it finds no record and does nothing.
+                // A job already made finds no record when it comes due, and does nothing.
                 db.HeldMedia.RemoveRange(records.Select(r => r.Media));
                 db.Contents.RemoveRange(records.Select(r => r.Content));
                 await db.SaveChangesAsync(CancellationToken.None);
