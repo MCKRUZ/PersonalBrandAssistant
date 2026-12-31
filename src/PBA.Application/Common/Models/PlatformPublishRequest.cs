@@ -9,6 +9,8 @@ using PBA.Domain.Enums;
 /// clip up front — by then the original bytes are long gone, so <paramref name="Media"/> is null and
 /// this is the only handle on the video. A connector that gets this must use it rather than staging
 /// again; staging twice would leave an orphaned object and pay to store the same clip twice.
+/// A connector whose platform takes uploaded bytes (YouTube, LinkedIn) downloads it first; ignoring it
+/// publishes the post without its video.
 /// </param>
 /// <param name="CoverFrameOffsetMs">
 /// Which frame becomes the post's cover, in milliseconds from the start. Null means the connector
