@@ -117,7 +117,8 @@ public sealed class ContentPublisher(
             primaryUrl = existingRecord.PublishedUrl;
         }
 
-        if (content.Status != ContentStatus.Published)
+        var primaryOut = publishedPrimary || primaryResult is { Success: true };
+        if (IsDone(content, platforms, primaryOut))
         {
             var trigger = content.Status == ContentStatus.Scheduled
                 ? ContentTrigger.Publish
@@ -140,8 +141,10 @@ public sealed class ContentPublisher(
                 .ToListAsync(ct))
                 .ToHashSet();
 
+            var leftToAPerson = unattended ? await ClipFailuresAsync(content, ct) : [];
+
             var platformsToPublish = secondaryPlatforms
-                .Where(p => !alreadyPublishedSet.Contains(p))
+                .Where(p => !alreadyPublishedSet.Contains(p) && !leftToAPerson.Contains(p))
                 .ToList();
 
             var publishTasks = platformsToPublish.Select(async platform =>
@@ -183,14 +186,14 @@ public sealed class ContentPublisher(
         else
             await ResetStagedCopyForRetryAsync(content, ct);
 
-
         await db.SaveChangesAsync(ct);
 
-        logger.LogInformation("Published content {ContentId} to {Platform} (primary) + {SecondaryCount} secondaries",
-            contentId, primaryPlatform, secondaryOutcomes.Count);
+        logger.LogInformation(
+            "Content {ContentId} is {Status}: primary {Platform} out: {PrimaryOut}, {SecondaryCount} secondaries handled",
+            contentId, content.Status, primaryPlatform, primaryOut, secondaryOutcomes.Count);
 
         return new PublishResult(
-            primaryResult?.Success ?? publishedPrimary,
+            primaryOut,
             primaryUrl,
             secondaryOutcomes.AsReadOnly());
     }
@@ -209,6 +212,30 @@ public sealed class ContentPublisher(
             && p.Platform == content.PrimaryPlatform
             && p.Status == PublishStatus.Failed
             && p.PublishedAt >= due, ct);
+    }
+
+    /// <summary>
+    /// Platforms this clip has failed on. A person can post a held clip elsewhere ahead of its slot, and a
+    /// failure there may have landed late, so the clip's own job must not send it again.
+    /// </summary>
+    private async Task<IReadOnlyList<Platform>> ClipFailuresAsync(Content content, CancellationToken ct) =>
+        content.ContentType != ContentType.SocialClip
+            ? []
+            : await db.ContentPlatformPublishes
+                .Where(p => p.ContentId == content.Id && p.Status == PublishStatus.Failed)
+                .Select(p => p.Platform)
+                .ToListAsync(ct);
+
+    /// <summary>
+    /// Published content is never posted to its primary platform again, and a held clip's video goes with
+    /// it. So a post to other platforms only must leave the content as it was, with its primary still to
+    /// come. Content whose own targets leave out the primary has none to wait for, and is done once a call
+    /// covers those targets.
+    /// </summary>
+    private static bool IsDone(Content content, IReadOnlyList<Platform> platforms, bool primaryOut)
+    {
+        var planned = DetermineTargetPlatforms(content, explicitTargets: null);
+        return primaryOut || (!planned.Contains(content.PrimaryPlatform) && planned.All(platforms.Contains));
     }
 
     private async Task<PlatformPublishResult> PublishToPlatformAsync(
@@ -276,8 +303,9 @@ public sealed class ContentPublisher(
     }
 
     /// <summary>
-    /// Drops the pointer to the public copy after a failed publish, so a retry makes a fresh one
-    /// from the bytes PBA is still holding.
+    /// Drops the pointer to the public copy while the primary platform is still to come, after a failed
+    /// publish or one to other platforms only, so the next attempt makes a fresh one from the bytes PBA
+    /// is still holding.
     ///
     /// The public copy is on a short lifecycle rule. A retry days later would otherwise reuse a URL
     /// whose object has since been reaped — the failure would stop being "the publish failed" and

@@ -21,10 +21,14 @@ public static class PublishContent
             var result = await publisher.PublishAsync(
                 request.ContentId, request.TargetPlatforms, request.Media, cancellationToken);
 
-            if (!result.PrimarySuccess)
-                return Result<PublishResult>.Fail("Primary platform publish failed");
+            // A call that names only other platforms reports the primary as not out, because it isn't.
+            // That is no failure when one of the platforms it did name has the post.
+            if (result.PrimarySuccess || result.SecondaryOutcomes.Any(o => o.Success))
+                return result;
 
-            return result;
+            return result.SecondaryOutcomes.Count == 0
+                ? Result<PublishResult>.Fail("Primary platform publish failed")
+                : Result<PublishResult>.Fail([.. result.SecondaryOutcomes.Select(o => $"{o.Platform}: {o.Error}")]);
         }
     }
 }
