@@ -307,7 +307,32 @@ public class TwitterConnectorTests : IDisposable
         Assert.Contains("image/png", caps.SupportedMediaTypes);
         Assert.Contains("image/jpeg", caps.SupportedMediaTypes);
         Assert.Contains("image/gif", caps.SupportedMediaTypes);
-        Assert.Contains("video/mp4", caps.SupportedMediaTypes);
+        Assert.DoesNotContain("video/mp4", caps.SupportedMediaTypes); // publishing never uploads one
+    }
+
+    // Publishing sends text only. A video must be refused, or its caption goes out alone and the post
+    // is reported as a success. The three cases are the three ways a clip reaches a connector.
+    [Theory]
+    [InlineData("bytes")]
+    [InlineData("held")]
+    [InlineData("retried without its video")]
+    public async Task PublishAsync_Video_FailsWithoutTweeting(string arrival)
+    {
+        SetupTweetPost();
+        var content = CreateContent();
+        if (arrival != "bytes")
+            content.ContentType = ContentType.SocialClip;
+        var request = new PlatformPublishRequest(
+            content, "Caption.", [], null, PublishMode.Publish, null,
+            Media: arrival == "bytes" ? new MediaAttachment(new byte[8], "clip.mp4", "video/mp4") : null,
+            HostedMediaUrl: arrival == "held" ? "https://media.example.com/clip.mp4" : null);
+
+        var result = await CreateConnector().PublishAsync(request, CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Contains("video", result.ErrorMessage!, StringComparison.OrdinalIgnoreCase);
+        _httpHandler.Protected().Verify("SendAsync", Times.Never(),
+            ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>());
     }
 
     [Theory]
