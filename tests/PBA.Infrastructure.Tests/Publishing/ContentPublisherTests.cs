@@ -352,6 +352,29 @@ public class ContentPublisherTests : IDisposable
         Assert.Equal("tiktok/held.mp4", updated!.StagedMediaKey);
     }
 
+    // The link outlives the hand-over whichever platform needs it. Rescheduling a held clip can add
+    // TikTok behind a platform that is finished with the video at once.
+    [Fact]
+    public async Task PublishAsync_WhenASecondaryPlatformFetchesTheMediaAtPostTime_LeavesTheStagedClipInPlace()
+    {
+        _capabilities.Setup(c => c.FetchesHostedMediaAtPostTime(Platform.LinkedIn)).Returns(true);
+        var content = CreateScheduledContent();
+        content.TargetPlatforms = [Platform.Blog, Platform.LinkedIn];
+        content.StagedMediaUrl = "https://media.matthewkruczek.ai/ig/held.mp4";
+        content.StagedMediaKey = "ig/held.mp4";
+        _dbContext.Contents.Add(content);
+        await _dbContext.SaveChangesAsync();
+        SetupConnectorSuccess(_blogConnector);
+        SetupConnectorSuccess(_linkedInConnector);
+
+        await CreatePublisher().PublishAsync(content.Id);
+
+        _linkedInConnector.Verify(c => c.PublishAsync(
+            It.Is<PlatformPublishRequest>(r => r.HostedMediaUrl == "https://media.matthewkruczek.ai/ig/held.mp4"),
+            It.IsAny<CancellationToken>()), Times.Once);
+        _mediaHost.Verify(m => m.DeleteAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     // Storage is billed and the pointer must not outlive the object: a stale StagedMediaUrl on a
     // republish would send the platform at something that has already been reaped.
     [Fact]
