@@ -164,9 +164,10 @@ public static class ExternalEndpoints
         // the clip over to be posted later BY THE PLATFORM. For TikTok, Buffer holds and fires it,
         // so the caller does not need a machine awake at the slot — that is the whole reason this
         // field exists. Omit it to post immediately. A slot already in the past posts immediately.
-        // With several `platforms`, each gets its own record and goes out at the slot. An error response
-        // means no platform accepted the clip. In a successful one, `primarySuccess` answers for the first
-        // platform named and `secondaryOutcomes` for the rest: re-send only to those that failed.
+        // With several `platforms`, each gets its own record and goes out at the slot. A refusal, or a
+        // failure PBA reports, means no platform accepted the clip. In a successful response
+        // `primarySuccess` answers for the first platform named and `secondaryOutcomes` for the rest:
+        // re-send only to those that failed. A timeout is not an answer: check PBA before re-sending.
         // `coverFrameOffsetMs` (optional) picks the cover frame, in milliseconds from the start of
         // the clip. Omit it and the connector guesses from the video's duration, which is fine for
         // an arbitrary clip and wrong for one whose good frame was chosen by hand.

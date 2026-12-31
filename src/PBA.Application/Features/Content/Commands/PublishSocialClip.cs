@@ -197,19 +197,20 @@ public static class PublishSocialClip
                 // One transaction, so there is no moment where a scheduled clip exists without the
                 // video it will need, or bytes sit held for a record that was never written.
                 await db.SaveChangesAsync(ct);
+
                 content.HangfireJobId = scheduler.SchedulePublish(content.Id, handoverAt);
+                await db.SaveChangesAsync(ct);
             }
             catch
             {
                 // The caller is about to hear that this failed. Left in place, the record would still be
-                // posted by the restart sweep, or be written by the next platform's save.
+                // posted by its job or the restart sweep, or be written by the next platform's save. A job
+                // that finds no record does nothing.
                 db.HeldMedia.Remove(held);
                 db.Contents.Remove(content);
                 await db.SaveChangesAsync(CancellationToken.None);
                 throw;
             }
-
-            await db.SaveChangesAsync(ct);
 
             return Result<PublishResult>.Success(new PublishResult(true, null, []));
         }

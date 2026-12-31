@@ -230,6 +230,22 @@ public sealed class PublishSocialClipMixedPlatformTests : IDisposable
         AssertNothingBooked();
     }
 
+    // The caller can give up at any point in a booking, and will send the clip again if it does.
+    [Fact]
+    public async Task WhenTheCallerGivesUpDuringABooking_NoTraceOfItIsLeftToPostLater()
+    {
+        using var caller = new CancellationTokenSource();
+        _scheduler.Setup(s => s.SchedulePublish(It.IsAny<Guid>(), It.IsAny<DateTimeOffset>()))
+            .Callback(caller.Cancel)
+            .Returns("job");
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => SendAsync(Slot, [Platform.Instagram], caller.Token));
+
+        Assert.Empty(_db.Contents);
+        AssertNothingBooked();
+    }
+
     // A near slot can pass while an earlier platform is uploading. A late clip posts now, as one that
     // arrives late does.
     [Fact]
@@ -276,7 +292,10 @@ public sealed class PublishSocialClipMixedPlatformTests : IDisposable
 
     private Task<Result<PublishResult>> SendAsync(params Platform[] platforms) => SendAsync(Slot, platforms);
 
-    private Task<Result<PublishResult>> SendAsync(DateTimeOffset? slot, params Platform[] platforms)
+    private Task<Result<PublishResult>> SendAsync(DateTimeOffset? slot, params Platform[] platforms) =>
+        SendAsync(slot, platforms, CancellationToken.None);
+
+    private Task<Result<PublishResult>> SendAsync(DateTimeOffset? slot, Platform[] platforms, CancellationToken ct)
     {
         var planner = new HandoverPlanner(_capabilities, _services, TimeProvider.System);
         var handler = new PublishSocialClip.Handler(_db, CreatePublisher(), planner, _scheduler.Object);
@@ -284,7 +303,7 @@ public sealed class PublishSocialClipMixedPlatformTests : IDisposable
         return handler.Handle(
             new PublishSocialClip.Command("Clip", "caption",
                 new MediaAttachment([1, 2, 3], "clip.mp4", "video/mp4"), platforms, slot),
-            CancellationToken.None);
+            ct);
     }
 
     /// <summary>Fires the booked hand-overs that fall due before a moment, as Hangfire would.</summary>
