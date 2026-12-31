@@ -28,9 +28,6 @@ public sealed class ScheduledPublishReconciler(
     ///
     /// Only records PBA is holding are in Scheduled at all: a post the platform already owns stays
     /// Approved precisely so this sweep cannot publish it a second time.
-    ///
-    /// A clip that already failed at its hand-over is left for a person to retry. The failure can be an
-    /// attempt that landed but answered late, and this runs on every restart.
     /// </summary>
     internal static async Task<IReadOnlyList<Guid>> QueryOverdueContentAsync(IAppDbContext db)
     {
@@ -38,12 +35,7 @@ public sealed class ScheduledPublishReconciler(
         return await db.Contents
             .Where(c => c.Status == ContentStatus.Scheduled
                         && ((c.HandoverAt.HasValue && c.HandoverAt <= now)
-                            || (!c.HandoverAt.HasValue && c.ScheduledAt.HasValue && c.ScheduledAt <= now))
-                        && !(c.ContentType == ContentType.SocialClip
-                             && db.ContentPlatformPublishes.Any(p => p.ContentId == c.Id
-                                 && p.Platform == c.PrimaryPlatform
-                                 && p.Status == PublishStatus.Failed
-                                 && p.PublishedAt >= (c.HandoverAt ?? c.ScheduledAt))))
+                            || (!c.HandoverAt.HasValue && c.ScheduledAt.HasValue && c.ScheduledAt <= now)))
             .Select(c => c.Id)
             .ToListAsync();
     }

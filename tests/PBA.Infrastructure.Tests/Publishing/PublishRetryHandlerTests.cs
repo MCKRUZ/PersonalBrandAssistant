@@ -36,6 +36,7 @@ public class PublishRetryHandlerTests : IDisposable
 
         var services = new ServiceCollection();
         services.AddKeyedSingleton<IPlatformConnector>(Platform.Medium, _connector.Object);
+        services.AddKeyedSingleton<IPlatformConnector>(Platform.LinkedIn, _connector.Object);
         _serviceProvider = services.BuildServiceProvider();
 
         _transformer.Setup(t => t.TransformAsync(It.IsAny<Content>(), It.IsAny<Platform>(), It.IsAny<CancellationToken>()))
@@ -44,9 +45,18 @@ public class PublishRetryHandlerTests : IDisposable
         _handler = CreateHandler(_dbContext);
     }
 
-    private PublishRetryHandler CreateHandler(ApplicationDbContext db) => new(
+    private PublishRetryHandler CreateHandler(ApplicationDbContext db, IContentPublisher? publisher = null) => new(
         db, _serviceProvider, _transformer.Object, _jobClient.Object,
-        _capabilities.Object, _publisher.Object, NullLogger<PublishRetryHandler>.Instance);
+        _capabilities.Object, publisher ?? _publisher.Object, NullLogger<PublishRetryHandler>.Instance);
+
+    private ContentPublisher CreateRealPublisher(ApplicationDbContext db)
+    {
+        var host = new Mock<IMediaHost>();
+        host.Setup(h => h.UploadAsync(It.IsAny<byte[]>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new HostedMedia("https://media.example.com/clip.mp4", "clip.mp4"));
+        return new ContentPublisher(db, _serviceProvider, _transformer.Object, host.Object,
+            _capabilities.Object, NullLogger<ContentPublisher>.Instance);
+    }
 
     private (Content Content, ContentPlatformPublish Record) SeedFailedRecord(
         int retryCount = 0, Platform platform = Platform.Medium)
@@ -217,13 +227,14 @@ public class PublishRetryHandlerTests : IDisposable
 
     // --- Clips PBA is still holding ---
 
-    private ContentPlatformPublish SeedHeldClip(DateTimeOffset scheduledAt)
+    private ContentPlatformPublish SeedHeldClip(DateTimeOffset scheduledAt, DateTimeOffset? handoverAt = null)
     {
         var (content, record) = SeedFailedRecord();
         content.ContentType = ContentType.SocialClip;
         content.PrimaryPlatform = Platform.Medium;
         content.Status = ContentStatus.Scheduled;
         content.ScheduledAt = scheduledAt;
+        content.HandoverAt = handoverAt;
         content.CoverFrameOffsetMs = 960;
         _dbContext.HeldMedia.Add(new HeldMedia
         {
@@ -265,7 +276,7 @@ public class PublishRetryHandlerTests : IDisposable
         bool platformSchedules, int slotInHours, bool expectSlot)
     {
         var slot = DateTimeOffset.UtcNow.AddHours(slotInHours);
-        var record = SeedHeldClip(slot);
+        var record = SeedHeldClip(slot, handoverAt: DateTimeOffset.UtcNow.AddHours(-2));
         _capabilities.Setup(c => c.SupportsScheduling(Platform.Medium)).Returns(platformSchedules);
         CaptureRequest();
 
@@ -274,11 +285,15 @@ public class PublishRetryHandlerTests : IDisposable
         Assert.Equal(expectSlot ? slot : null, _sent!.ScheduledAt);
     }
 
-    // LinkedIn and Instagram cannot hold a post, so sending one now makes it public now. A clip that
-    // failed and was rescheduled keeps its old failed record, and PBA will post it at the new slot.
-    [Fact]
-    public async Task RetryAsync_RescheduledClipOnPlatformThatCannotWait_LeavesItToItsSlot()
+    // A clip that failed and was rescheduled keeps its old failed record, and PBA will send it at the new
+    // slot. Sending it now as well would make it public early where the platform cannot hold it, and
+    // could put it up twice where the platform can.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RetryAsync_RescheduledClip_LeavesItToItsSlot(bool platformSchedules)
     {
+        _capabilities.Setup(c => c.SupportsScheduling(Platform.Medium)).Returns(platformSchedules);
         var record = SeedHeldClip(DateTimeOffset.UtcNow.AddDays(7));
         CaptureRequest();
 
@@ -333,6 +348,73 @@ public class PublishRetryHandlerTests : IDisposable
         _connector.Verify(
             c => c.PublishAsync(It.IsAny<PlatformPublishRequest>(), It.IsAny<CancellationToken>()),
             Times.Once);
+    }
+
+    // The scheduled post and a retry of the same clip's older failure can meet at the slot.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RetryAsync_MeetsTheScheduledPost_PostsOnce(bool retryStartsFirst)
+    {
+        var record = SeedHeldClip(DateTimeOffset.UtcNow.AddMinutes(-1));
+        var outcome = new TaskCompletionSource<PlatformPublishResult>();
+        _connector.Setup(c => c.PublishAsync(It.IsAny<PlatformPublishRequest>(), It.IsAny<CancellationToken>()))
+            .Returns(outcome.Task);
+        await using var otherDb = new ApplicationDbContext(_dbOptions);
+        Func<Task> retry = () => _handler.RetryAsync(record.Id);
+        Func<Task> scheduled = () => CreateRealPublisher(otherDb).PublishAsync(record.ContentId);
+
+        var first = retryStartsFirst ? retry() : scheduled();
+        var second = retryStartsFirst ? scheduled() : retry();
+        outcome.SetResult(new PlatformPublishResult(true, "https://example.com/post", "post-1", null));
+        await Task.WhenAll(first, second);
+
+        _connector.Verify(
+            c => c.PublishAsync(It.IsAny<PlatformPublishRequest>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    // With the real publisher: the retry must let go of the clip before asking the publisher to finish.
+    [Fact]
+    public async Task RetryAsync_HeldClipSucceeds_ContentEndsPublishedAndVideoReleased()
+    {
+        var record = SeedHeldClip(DateTimeOffset.UtcNow.AddHours(-1));
+        CaptureRequest();
+
+        await CreateHandler(_dbContext, CreateRealPublisher(_dbContext)).RetryAsync(record.Id);
+
+        await using var fresh = new ApplicationDbContext(_dbOptions);
+        Assert.Equal(ContentStatus.Published, (await fresh.Contents.FindAsync(record.ContentId))!.Status);
+        Assert.Empty(fresh.HeldMedia);
+        _connector.Verify(
+            c => c.PublishAsync(It.IsAny<PlatformPublishRequest>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    // Two platforms of one post can fail together, and each keeps its own retry.
+    [Fact]
+    public async Task RetryAsync_TwoPlatformsOfOnePostAtOnce_BothArePosted()
+    {
+        var (content, medium) = SeedFailedRecord();
+        var linkedIn = new ContentPlatformPublish
+        {
+            ContentId = content.Id, Platform = Platform.LinkedIn, Status = PublishStatus.Failed
+        };
+        _dbContext.ContentPlatformPublishes.Add(linkedIn);
+        await _dbContext.SaveChangesAsync();
+        var outcome = new TaskCompletionSource<PlatformPublishResult>();
+        _connector.Setup(c => c.PublishAsync(It.IsAny<PlatformPublishRequest>(), It.IsAny<CancellationToken>()))
+            .Returns(outcome.Task);
+        await using var otherDb = new ApplicationDbContext(_dbOptions);
+
+        var first = _handler.RetryAsync(medium.Id);
+        var second = CreateHandler(otherDb).RetryAsync(linkedIn.Id);
+        outcome.SetResult(new PlatformPublishResult(true, "https://example.com/post", "post-1", null));
+        await Task.WhenAll(first, second);
+
+        _connector.Verify(
+            c => c.PublishAsync(It.IsAny<PlatformPublishRequest>(), It.IsAny<CancellationToken>()),
+            Times.Exactly(2));
     }
 
     // A retry that finished must not block the next one: a clip that failed twice can be tried again.

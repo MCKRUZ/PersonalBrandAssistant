@@ -97,6 +97,58 @@ public class ContentPublisherTests : IDisposable
         Assert.Equal(when, captured!.ScheduledAt);
     }
 
+    // YouTube refuses a publish time already gone by. A post whose moment has come, or was missed while
+    // PBA was down, goes out now.
+    [Fact]
+    public async Task PublishAsync_SlotAlreadyPassed_PassesNoTime()
+    {
+        var content = CreateScheduledContent();
+        _dbContext.Contents.Add(content);
+        await _dbContext.SaveChangesAsync();
+
+        PlatformPublishRequest? captured = null;
+        _blogConnector.Setup(c => c.PublishAsync(It.IsAny<PlatformPublishRequest>(), It.IsAny<CancellationToken>()))
+            .Callback((PlatformPublishRequest r, CancellationToken _) => captured = r)
+            .ReturnsAsync(new PlatformPublishResult(true, "https://example.com/post", "post-1", null));
+
+        await CreatePublisher().PublishAsync(content.Id);
+
+        Assert.Null(captured!.ScheduledAt);
+    }
+
+    // The restart sweep and an overdue timer both come through here. A failure can be an attempt that
+    // landed but answered late, so repeating a failed clip would post a duplicate. Text posts keep the old
+    // behaviour, a clip rescheduled since it failed is due again, and a clip handed over ahead of its slot
+    // counts from the hand-over.
+    [Theory]
+    [InlineData(ContentType.SocialClip, null, -2, -1, false)]
+    [InlineData(ContentType.SocialClip, null, -2, -5, true)]
+    [InlineData(ContentType.SocialClip, -2, 72, -1, false)]
+    [InlineData(ContentType.LinkedInPost, null, -2, -1, true)]
+    public async Task PublishAsync_ClipThatFailedAtItsSlot_IsLeftToAPerson(
+        ContentType type, int? handoverInHours, int slotInHours, int failedInHours, bool posts)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var content = CreateScheduledContent();
+        content.ContentType = type;
+        content.ScheduledAt = now.AddHours(slotInHours);
+        content.HandoverAt = handoverInHours is { } h ? now.AddHours(h) : null;
+        _dbContext.Contents.Add(content);
+        _dbContext.ContentPlatformPublishes.Add(new ContentPlatformPublish
+        {
+            ContentId = content.Id, Platform = Platform.Blog, Status = PublishStatus.Failed,
+            PublishedAt = now.AddHours(failedInHours)
+        });
+        await _dbContext.SaveChangesAsync();
+        SetupConnectorSuccess(_blogConnector);
+
+        await CreatePublisher().PublishAsync(content.Id);
+
+        _blogConnector.Verify(
+            c => c.PublishAsync(It.IsAny<PlatformPublishRequest>(), It.IsAny<CancellationToken>()),
+            posts ? Times.Once() : Times.Never());
+    }
+
     // A post PBA held until its slot has no bytes left — they arrived days earlier. The staged clip
     // on R2 is the only handle on the video, so failing to pass it means the connector publishes
     // nothing at the moment it finally matters.

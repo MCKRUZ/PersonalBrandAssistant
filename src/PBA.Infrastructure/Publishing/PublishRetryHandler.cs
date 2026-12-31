@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,11 +28,6 @@ public sealed class PublishRetryHandler(
 
     private const int MaxRetries = 3;
 
-    // Posts being retried right now. A record stays Failed while its video uploads, so without this a
-    // second click would post it again. In memory because one API process does all the publishing, and a
-    // claim saved to the database would leave a clip stuck if that process stopped halfway.
-    private static readonly ConcurrentDictionary<(Guid ContentId, Platform Platform), byte> InFlight = new();
-
     public async Task RetryAsync(Guid publishRecordId, CancellationToken ct = default)
     {
         var record = await db.ContentPlatformPublishes
@@ -58,22 +52,26 @@ public sealed class PublishRetryHandler(
             return;
         }
 
-        var post = (record.ContentId, record.Platform);
-        if (!InFlight.TryAdd(post, 0))
+        using (var claim = PublishGate.TryEnter(record.ContentId, record.Platform))
         {
-            logger.LogInformation("{Platform} retry of content {ContentId} is already running, skipping {RecordId}",
-                record.Platform, record.ContentId, publishRecordId);
-            return;
-        }
+            if (claim is null)
+            {
+                logger.LogInformation("Content {ContentId} is already being posted to {Platform}, skipping retry of {RecordId}",
+                    record.ContentId, record.Platform, publishRecordId);
+                return;
+            }
 
-        try
-        {
             await RetryOnceAsync(record, record.Content, ct);
         }
-        finally
-        {
-            InFlight.TryRemove(post, out _);
-        }
+
+        // A held clip's content is still Scheduled. The publisher sees that its primary platform is out,
+        // marks the content published, runs any other platforms and releases the held video. Without
+        // this it would all wait for the sweep at the next restart. The publisher makes its own claim, so
+        // this one has to be released first.
+        if (record.Status == PublishStatus.Published
+            && record.Platform == record.Content.PrimaryPlatform
+            && record.Content is { ContentType: ContentType.SocialClip, Status: ContentStatus.Scheduled })
+            await publisher.PublishAsync(record.ContentId);
     }
 
     private async Task RetryOnceAsync(ContentPlatformPublish record, Content content, CancellationToken ct)
@@ -88,9 +86,9 @@ public sealed class PublishRetryHandler(
             return;
         }
 
-        if (WaitingForItsSlot(record, content))
+        if (WaitingForItsSlot(content))
         {
-            record.ErrorMessage = $"Still scheduled for {content.ScheduledAt:u}. It will be posted then, so nothing was sent now.";
+            record.ErrorMessage = $"Still scheduled for {content.ScheduledAt:u}. PBA will send it then, so nothing was sent now.";
             await db.SaveChangesAsync(ct);
             logger.LogInformation("Content {ContentId} is scheduled for {ScheduledAt} on {Platform}, not retrying it early",
                 content.Id, content.ScheduledAt, record.Platform);
@@ -135,14 +133,6 @@ public sealed class PublishRetryHandler(
         }
 
         await db.SaveChangesAsync(CancellationToken.None);
-
-        // A held clip's content is still Scheduled. The publisher sees that its primary platform is out,
-        // marks the content published, runs any other platforms and releases the held video. Without
-        // this it would all wait for the sweep at the next restart.
-        if (record.Status == PublishStatus.Published
-            && record.Platform == content.PrimaryPlatform
-            && content is { ContentType: ContentType.SocialClip, Status: ContentStatus.Scheduled })
-            await publisher.PublishAsync(record.ContentId);
     }
 
     private async Task<PlatformPublishRequest> BuildRequestAsync(
@@ -175,13 +165,12 @@ public sealed class PublishRetryHandler(
     }
 
     /// <summary>
-    /// True for a post that failed, was rescheduled, and sits on a platform that cannot hold it: PBA posts
-    /// it at the new slot, and sending it now would make it public early.
+    /// True for a post that failed and was then rescheduled: PBA still has its own hand-over ahead, so
+    /// sending it now could put it up early, or twice.
     /// </summary>
-    private bool WaitingForItsSlot(ContentPlatformPublish record, Content content) =>
+    private static bool WaitingForItsSlot(Content content) =>
         content.Status == ContentStatus.Scheduled
-        && content.ScheduledAt > DateTimeOffset.UtcNow
-        && !capabilities.SupportsScheduling(record.Platform);
+        && (content.HandoverAt ?? content.ScheduledAt) > DateTimeOffset.UtcNow;
 
     /// <summary>
     /// The slot to send with a retry. A platform that takes a clip early and releases it itself must be
