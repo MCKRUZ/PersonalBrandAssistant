@@ -374,6 +374,25 @@ public class PublishRetryHandlerTests : IDisposable
             Times.Once);
     }
 
+    // The retry takes the place of the scheduled post, so its failure counts as the failure at this slot.
+    // Otherwise the next restart would see only the failure from before the reschedule and post again.
+    [Fact]
+    public async Task RetryAsync_FailsAfterTheSlot_IsNotRepeatedByTheNextRestart()
+    {
+        var record = SeedHeldClip(DateTimeOffset.UtcNow.AddMinutes(-1));
+        record.PublishedAt = DateTimeOffset.UtcNow.AddDays(-1);
+        await _dbContext.SaveChangesAsync();
+        CaptureRequest(success: false);
+
+        await _handler.RetryAsync(record.Id);
+        await using var otherDb = new ApplicationDbContext(_dbOptions);
+        await CreateRealPublisher(otherDb).PublishAsync(record.ContentId);
+
+        _connector.Verify(
+            c => c.PublishAsync(It.IsAny<PlatformPublishRequest>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
     // With the real publisher: the retry must let go of the clip before asking the publisher to finish.
     [Fact]
     public async Task RetryAsync_HeldClipSucceeds_ContentEndsPublishedAndVideoReleased()

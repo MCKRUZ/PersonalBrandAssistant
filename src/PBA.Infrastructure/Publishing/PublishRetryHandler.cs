@@ -188,6 +188,8 @@ public sealed class PublishRetryHandler(
         record.RetryCount++;
         record.Status = PublishStatus.Failed;
         record.ErrorMessage = errorMessage;
+        // When it was last tried, as ContentPublisher records it: a clip is not repeated once it has failed at its slot.
+        record.PublishedAt = DateTimeOffset.UtcNow;
 
         // Never repeat a clip unattended: a failure can be an attempt that landed but answered late, and
         // a duplicate public video cannot be un-published. The retry button stays available.
