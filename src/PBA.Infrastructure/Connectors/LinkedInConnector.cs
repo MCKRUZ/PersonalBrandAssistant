@@ -64,7 +64,22 @@ public sealed class LinkedInConnector(
             // referenced by URN in the post. Video and image use different LinkedIn APIs; an
             // unsupported media type is rejected rather than silently dropped.
             UploadedMedia? uploaded = null;
-            if (request.Media is { } media)
+            var attachment = request.Media;
+            if (attachment is null && request.HostedMediaUrl is { } heldUrl)
+            {
+                attachment = await DownloadHeldMediaAsync(heldUrl, ct);
+                if (attachment is null)
+                    return new PlatformPublishResult(false, null, null,
+                        "Could not read the held clip for LinkedIn, so nothing was posted. Check logs for details.");
+            }
+
+            // A clip is always a video. A retry arrives without it, and the caption alone would publish
+            // as if the post had worked.
+            if (attachment is null && request.Content.ContentType == ContentType.SocialClip)
+                return new PlatformPublishResult(false, null, null,
+                    "This post is a clip but its video did not arrive with it, so nothing was posted.");
+
+            if (attachment is { } media)
             {
                 if (media.IsVideo)
                 {
@@ -162,6 +177,33 @@ public sealed class LinkedInConnector(
         SupportsThreads: false,
         SupportedMediaTypes: ["video/mp4", "video/quicktime", "image/png", "image/jpeg", "image/gif"]
     );
+
+    /// <summary>
+    /// Reads back the clip of a post PBA held until its slot. Such a request carries only the clip's
+    /// public URL, and LinkedIn takes uploaded bytes rather than fetching a URL. Returns null when the
+    /// clip cannot be read (already logged).
+    /// </summary>
+    private async Task<MediaAttachment?> DownloadHeldMediaAsync(string url, CancellationToken ct)
+    {
+        // A bare client: the clip is not on api.linkedin.com, and its size needs more time than the
+        // resilience pipeline on that client allows.
+        using var client = httpClientFactory.CreateClient();
+        client.Timeout = TimeSpan.FromMinutes(10);
+
+        using var response = await client.GetAsync(url, ct);
+        var data = response.IsSuccessStatusCode ? await response.Content.ReadAsByteArrayAsync(ct) : [];
+        if (data.Length == 0)
+        {
+            logger.LogError("Could not read held clip {Url}: HTTP {Status}, {Bytes} bytes",
+                url, (int)response.StatusCode, data.Length);
+            return null;
+        }
+
+        return new MediaAttachment(
+            data,
+            Path.GetFileName(new Uri(url).AbsolutePath),
+            response.Content.Headers.ContentType?.MediaType ?? "application/octet-stream");
+    }
 
     // ---- Video upload (LinkedIn Videos API) -----------------------------------------------------
 

@@ -635,6 +635,142 @@ public class LinkedInConnectorTests : IDisposable
         Assert.Contains("video upload failed", result.ErrorMessage!, StringComparison.OrdinalIgnoreCase);
     }
 
+    // A scheduled post reaches the connector with no bytes on the request, only the URL of the clip
+    // PBA held. LinkedIn does not fetch by URL, so the connector has to download and upload it.
+    // Dropping it instead publishes a text-only post and reports success.
+    [Fact]
+    public async Task PublishAsync_HeldVideo_DownloadsUploadsAndAttachesIt()
+    {
+        const string heldUrl = "https://media.example.com/clips/held.mp4";
+        const string videoUrn = "urn:li:video:held";
+        var clip = Enumerable.Range(1, 10).Select(i => (byte)i).ToArray();
+        byte[]? uploaded = null;
+        string? postBody = null;
+
+        SetupHandler(async req =>
+        {
+            var url = req.RequestUri!.AbsoluteUri;
+            if (url == heldUrl)
+            {
+                Assert.Null(req.Headers.Authorization); // the LinkedIn token must not leave LinkedIn
+                var held = new ByteArrayContent(clip);
+                held.Headers.ContentType = new MediaTypeHeaderValue("video/mp4");
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = held };
+            }
+
+            var path = req.RequestUri.PathAndQuery;
+            if (path == "/v2/userinfo")
+                return Json(new { sub = "person123" });
+            if (path == "/rest/videos?action=initializeUpload")
+                return Json(new
+                {
+                    value = new
+                    {
+                        video = videoUrn,
+                        uploadInstructions = new[]
+                        {
+                            new { uploadUrl = "https://api.linkedin.com/dms-uploads/part0", firstByte = 0, lastByte = 9 }
+                        },
+                        uploadToken = ""
+                    }
+                });
+            if (req.Method == HttpMethod.Put)
+            {
+                uploaded = await req.Content!.ReadAsByteArrayAsync();
+                var put = new HttpResponseMessage(HttpStatusCode.OK);
+                put.Headers.TryAddWithoutValidation("ETag", "etag0");
+                return put;
+            }
+            if (path == "/rest/videos?action=finalizeUpload")
+                return new HttpResponseMessage(HttpStatusCode.OK);
+            if (path.StartsWith("/rest/videos/"))
+                return Json(new { status = "AVAILABLE" });
+
+            postBody = await req.Content!.ReadAsStringAsync();
+            var created = new HttpResponseMessage(HttpStatusCode.Created);
+            created.Headers.Add("x-restli-id", "urn:li:share:55555");
+            return created;
+        });
+
+        var request = new PlatformPublishRequest(
+            CreateContent("Held clip"), "Post with a held video.", [], null, PublishMode.Publish, null,
+            Media: null, HostedMediaUrl: heldUrl);
+
+        var result = await CreateConnector().PublishAsync(request, CancellationToken.None);
+
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.Equal(clip, uploaded);
+        Assert.NotNull(postBody);
+        Assert.Contains($"\"id\":\"{videoUrn}\"", postBody);
+        Assert.Contains("Held clip", postBody);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, 10)]
+    [InlineData(HttpStatusCode.OK, 0)]
+    public async Task PublishAsync_HeldVideoCannotBeRead_FailsWithoutPosting(HttpStatusCode status, int size)
+    {
+        const string heldUrl = "https://media.example.com/clips/reaped.mp4";
+        var posted = false;
+
+        SetupHandler(req =>
+        {
+            if (req.RequestUri!.AbsoluteUri == heldUrl)
+            {
+                var held = new ByteArrayContent(new byte[size]);
+                held.Headers.ContentType = new MediaTypeHeaderValue("video/mp4");
+                return Task.FromResult(new HttpResponseMessage(status) { Content = held });
+            }
+            if (req.RequestUri.PathAndQuery == "/v2/userinfo")
+                return Task.FromResult(Json(new { sub = "person123" }));
+
+            posted |= req.RequestUri.PathAndQuery == "/rest/posts";
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created));
+        });
+
+        var request = new PlatformPublishRequest(
+            CreateContent(), "Post with a held video.", [], null, PublishMode.Publish, null,
+            Media: null, HostedMediaUrl: heldUrl);
+
+        var result = await CreateConnector().PublishAsync(request, CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Contains("held", result.ErrorMessage!, StringComparison.OrdinalIgnoreCase);
+        Assert.False(posted); // a failure can be retried; a text-only post cannot be taken back
+    }
+
+    // The retry handler rebuilds a request from the record alone, with neither bytes nor a URL.
+    [Fact]
+    public async Task PublishAsync_ClipWithoutItsVideo_FailsWithoutPosting()
+    {
+        var posted = false;
+        SetupHandler(req =>
+        {
+            if (req.RequestUri!.PathAndQuery == "/v2/userinfo")
+                return Task.FromResult(Json(new { sub = "person123" }));
+
+            posted |= req.RequestUri.PathAndQuery == "/rest/posts";
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created));
+        });
+
+        var clip = CreateContent();
+        clip.ContentType = ContentType.SocialClip;
+        var request = new PlatformPublishRequest(clip, "Caption only.", [], null, PublishMode.Publish, null);
+
+        var result = await CreateConnector().PublishAsync(request, CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Contains("video", result.ErrorMessage!, StringComparison.OrdinalIgnoreCase);
+        Assert.False(posted);
+    }
+
+    private void SetupHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> respond) =>
+        _httpHandler.Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .Returns<HttpRequestMessage, CancellationToken>((req, _) => respond(req));
+
     private static HttpResponseMessage Json(object payload) => new(HttpStatusCode.OK)
     {
         Content = new StringContent(
