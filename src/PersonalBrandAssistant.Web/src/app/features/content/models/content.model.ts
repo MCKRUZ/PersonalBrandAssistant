@@ -18,6 +18,8 @@ export enum ContentType {
   RedditPost = 'RedditPost',
   YouTubeVideo = 'YouTubeVideo',
   YouTubeShort = 'YouTubeShort',
+  /** A video clip made outside PBA. PBA only publishes it. */
+  SocialClip = 'SocialClip',
 }
 
 export enum Platform {
@@ -28,6 +30,8 @@ export enum Platform {
   Twitter = 'Twitter',
   Reddit = 'Reddit',
   YouTube = 'YouTube',
+  Instagram = 'Instagram',
+  TikTok = 'TikTok',
 }
 
 export enum PublishStatus {
@@ -80,9 +84,13 @@ export interface PlatformPublish {
   platform: Platform;
   publishStatus: PublishStatus;
   publishedUrl: string | null;
+  /** When it went out, or for a failure when it was last tried. */
   publishedAt: string | null;
+  errorMessage: string | null;
   retryCount: number;
   nextRetryAt: string | null;
+  /** An attempt is under way, so a failure shown here is the one before it. */
+  isPosting: boolean;
 }
 
 export interface PlatformPublishSummary {
@@ -144,8 +152,35 @@ export interface PublishRequest {
 
 export interface PublishStatusResponse {
   contentId: string;
-  primaryPlatform: Platform;
-  platformStatuses: PlatformPublish[];
+  /** At least one platform is being posted to. It may have no row yet. */
+  isPosting: boolean;
+  /** One row per platform. */
+  platforms: PlatformPublish[];
+}
+
+/** One platform a post did not reach, waiting for a person to look at it. */
+export interface PublishFailure {
+  contentId: string;
+  title: string;
+  contentType: ContentType;
+  scheduledAt: string | null;
+  publish: PlatformPublish;
+}
+
+export enum RetryOutcome {
+  Published = 'Published',
+  Failed = 'Failed',
+  AlreadyPosting = 'AlreadyPosting',
+  AlreadyPublished = 'AlreadyPublished',
+  StillScheduled = 'StillScheduled',
+}
+
+/** What a retry did. The last three outcomes sent nothing. */
+export interface PublishRetryResult {
+  outcome: RetryOutcome;
+  message: string | null;
+  publishedUrl: string | null;
+  waitingUntil: string | null;
 }
 
 export interface PlatformConnectionStatus {

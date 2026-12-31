@@ -11,10 +11,11 @@ public static class GetContent
 {
     public record Query(Guid ContentId) : IRequest<Result<ContentDetailDto>>;
 
-    public sealed class Handler(IAppDbContext db) : IRequestHandler<Query, Result<ContentDetailDto>>
+    public sealed class Handler(IAppDbContext db, IPublishActivity activity) : IRequestHandler<Query, Result<ContentDetailDto>>
     {
         public async Task<Result<ContentDetailDto>> Handle(Query request, CancellationToken cancellationToken)
         {
+            var posting = activity.Posting();
             var content = await db.Contents
                 .AsNoTracking()
                 .Include(c => c.CrossPosts)
@@ -54,14 +55,7 @@ public static class GetContent
                 ViralityPrediction = content.ViralityPrediction,
                 SourceIdeaId = content.SourceIdeaId,
                 ParentContentId = content.ParentContentId,
-                PlatformPublishes = content.CrossPosts.Select(cp => new PlatformPublishDto
-                {
-                    Id = cp.Id,
-                    Platform = cp.Platform,
-                    PublishStatus = cp.Status,
-                    PublishedUrl = cp.PublishedUrl,
-                    PublishedAt = cp.PublishedAt
-                }).ToList(),
+                PlatformPublishes = PlatformPublishDto.CurrentPerPlatform(content.CrossPosts, posting),
                 Children = children
             });
         }

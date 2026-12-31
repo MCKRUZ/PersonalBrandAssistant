@@ -281,16 +281,18 @@ describe('ContentService', () => {
     const id = '123e4567-e89b-12d3-a456-426614174000';
     const mockResponse: PublishStatusResponse = {
       contentId: id,
-      primaryPlatform: Platform.Blog,
-      platformStatuses: [
+      isPosting: false,
+      platforms: [
         {
           id: 'pub-1',
           platform: Platform.Blog,
           publishStatus: PublishStatus.Published,
           publishedUrl: 'https://matthewkruczek.ai/post-1',
           publishedAt: '2026-05-27T12:00:00Z',
+          errorMessage: null,
           retryCount: 0,
           nextRetryAt: null,
+          isPosting: false,
         },
       ],
     };

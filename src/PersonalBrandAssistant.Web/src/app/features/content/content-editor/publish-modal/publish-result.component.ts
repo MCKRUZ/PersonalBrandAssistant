@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { Platform } from '../../models/content.model';
 
-export type ResultState = 'publishing' | 'published' | 'failed' | 'ready' | 'scheduled';
+export type ResultState = 'publishing' | 'published' | 'failed' | 'waiting' | 'unconfirmed' | 'ready' | 'scheduled';
 
 export interface ResultRow {
   platform: Platform;
@@ -15,6 +15,8 @@ export interface ResultRow {
   copyText?: string;
   /** External compose URL (manual "Open"). */
   openUrl?: string;
+  /** Why it failed, or why a retry sent nothing. */
+  message?: string;
   /** ISO datetime (scheduled). */
   scheduledAt?: string;
 }
@@ -46,6 +48,8 @@ export interface ResultRow {
                 <span class="fail">Failed</span>
                 <button type="button" class="link" (click)="retry.emit(row.platform)">Retry</button>
               }
+              @case ('waiting') { ◴ Still scheduled }
+              @case ('unconfirmed') { <span class="fail">Not confirmed</span> }
               @case ('ready') {
                 Ready to post
                 <button type="button" class="link" (click)="copy(row)">⧉ Copy text</button>
@@ -56,6 +60,14 @@ export interface ResultRow {
               @case ('scheduled') { ◴ Scheduled for {{ row.scheduledAt }} }
             }
           </span>
+          @if (row.message || row.state === 'failed') {
+            <p class="message" data-testid="result-message">
+              {{ row.message }}
+              @if (row.state === 'failed') {
+                <span>Check {{ row.label }} before you retry, in case it posted anyway.</span>
+              }
+            </p>
+          }
         </div>
       }
     </div>
@@ -64,7 +76,7 @@ export interface ResultRow {
   styles: [`
     .result-list { display: flex; flex-direction: column; gap: 8px; }
     .result-row {
-      display: flex; align-items: center; gap: 10px;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
       padding: 12px; border: 1px solid var(--surface-border); border-radius: var(--r-inner);
       background: var(--surface-inset); color: var(--text-primary); font-size: 13.5px;
     }
@@ -75,6 +87,7 @@ export interface ResultRow {
     }
     .label { font-weight: 500; }
     .state { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+    .message { flex-basis: 100%; margin: 0; font-size: 12.5px; color: var(--text-secondary); overflow-wrap: anywhere; }
     .ok { color: var(--status-published); }
     .fail { color: var(--voice-low); }
     .link {

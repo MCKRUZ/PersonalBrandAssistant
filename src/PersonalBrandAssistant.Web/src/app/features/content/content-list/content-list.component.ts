@@ -16,6 +16,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { ContentStore } from '../stores/content.store';
 import { ContentType } from '../models/content.model';
 import { PipelineBarComponent } from './pipeline-bar/pipeline-bar.component';
+import { FailedPostsComponent } from './failed-posts/failed-posts.component';
 import { ContentBoardComponent } from './content-board/content-board.component';
 import { ContentGridComponent } from './content-grid/content-grid.component';
 import { ContentListTableComponent } from './content-list-table/content-list-table.component';
@@ -62,6 +63,7 @@ const IDEA_SUGGESTIONS: IdeaSuggestion[] = [
     ButtonModule,
     InputTextModule,
     PipelineBarComponent,
+    FailedPostsComponent,
     ContentBoardComponent,
     ContentGridComponent,
     ContentListTableComponent,
@@ -125,6 +127,7 @@ const IDEA_SUGGESTIONS: IdeaSuggestion[] = [
       </header>
 
       <app-pipeline-bar />
+      <app-failed-posts />
 
       <div class="views">
         @if (store.allContents().length === 0 && !store.loading()) {
@@ -140,7 +143,7 @@ const IDEA_SUGGESTIONS: IdeaSuggestion[] = [
               <app-content-grid [contents]="store.filtered()" (openCard)="onOpen($event)" />
             }
             @case ('table') {
-              <app-content-list-table [contents]="store.filtered()" (openRow)="onOpen($event)" />
+              <app-content-list-table [contents]="store.filtered()" [failedOn]="store.failedOn()" (openRow)="onOpen($event)" />
             }
           }
         }
@@ -236,6 +239,11 @@ const IDEA_SUGGESTIONS: IdeaSuggestion[] = [
       min-height: 0;
       overflow: auto;
     }
+    /* The header and the failed posts can fill a phone screen, so there the whole page scrolls. */
+    @media (max-width: 640px) {
+      .studio { overflow-y: auto; }
+      .views { flex: none; }
+    }
   `],
 })
 export class ContentListComponent implements OnInit {
@@ -262,6 +270,7 @@ export class ContentListComponent implements OnInit {
 
   ngOnInit(): void {
     this.store.loadAll();
+    this.store.loadFailures();
   }
 
   onSearchInput(): void {

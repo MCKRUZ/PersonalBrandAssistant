@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { SHOWS_OWN_ERRORS } from '../../../core/interceptors/error.interceptor';
 import {
   ContentDetail,
   Content,
@@ -16,9 +17,14 @@ import {
 import type {
   PublishRequest,
   PublishStatusResponse,
+  PublishRetryResult,
+  PublishFailure,
   PlatformConnectionStatus,
 } from '../models/content.model';
 import { PagedResult } from '../../../models/pagination.model';
+
+/** The screens that follow a post say themselves what went wrong, and what is still going on. */
+const quiet = () => ({ context: new HttpContext().set(SHOWS_OWN_ERRORS, true) });
 
 @Injectable({ providedIn: 'root' })
 export class ContentService {
@@ -106,11 +112,15 @@ export class ContentService {
   }
 
   getPublishStatus(id: string): Observable<PublishStatusResponse> {
-    return this.http.get<PublishStatusResponse>(`${this.baseUrl}/${id}/publish-status`);
+    return this.http.get<PublishStatusResponse>(`${this.baseUrl}/${id}/publish-status`, quiet());
   }
 
-  retryPlatform(id: string, platform: Platform): Observable<void> {
-    return this.http.post<void>(`${this.baseUrl}/${id}/retry/${platform}`, {});
+  getPublishFailures(): Observable<PublishFailure[]> {
+    return this.http.get<PublishFailure[]>(`${this.baseUrl}/publish-failures`, quiet());
+  }
+
+  retryPlatform(id: string, platform: Platform): Observable<PublishRetryResult> {
+    return this.http.post<PublishRetryResult>(`${this.baseUrl}/${id}/retry/${platform}`, {}, quiet());
   }
 
   getPlatforms(): Observable<PlatformConnectionStatus[]> {

@@ -1,9 +1,13 @@
-import { HttpInterceptorFn } from '@angular/common/http';
+import { HttpContextToken, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { MessageService } from 'primeng/api';
 import { catchError, throwError } from 'rxjs';
 
+/** Set on a request whose screen says itself what went wrong. */
+export const SHOWS_OWN_ERRORS = new HttpContextToken<boolean>(() => false);
+
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
+  if (req.context.get(SHOWS_OWN_ERRORS)) return next(req);
   const messageService = inject(MessageService);
 
   return next(req).pipe(
@@ -21,6 +25,9 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         detail = 'Resource not found';
       } else if (status === 409) {
         detail = 'Conflict — data was modified by another request';
+      } else if (status === 502 || status === 504) {
+        // The web server stopped waiting. Publishing a video outlasts it, and trying again would post twice.
+        detail = 'The server did not answer in time. It may still be working, so check before you do it again';
       } else if (status >= 500) {
         detail = 'Server error — please try again';
       }

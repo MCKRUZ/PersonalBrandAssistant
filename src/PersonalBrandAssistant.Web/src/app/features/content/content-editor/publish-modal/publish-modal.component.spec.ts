@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { EMPTY, of } from 'rxjs';
 import { PublishModalComponent } from './publish-modal.component';
-import { ContentService } from '../../services/content.service';
+import { PublishProgressService } from '../../services/publish-progress.service';
 import {
   ContentStatus,
   ContentType,
@@ -47,7 +47,7 @@ const allConnected: PlatformConnectionStatus[] = PUBLISHABLE_PLATFORMS.map((plat
 
 describe('PublishModalComponent', () => {
   let fixture: ComponentFixture<PublishModalComponent>;
-  let svc: jasmine.SpyObj<ContentService>;
+  let svc: jasmine.SpyObj<PublishProgressService>;
 
   function setup(mode: 'publish' | 'schedule' = 'publish', content = detail()): void {
     fixture.componentRef.setInput('visible', true);
@@ -58,13 +58,13 @@ describe('PublishModalComponent', () => {
   }
 
   beforeEach(async () => {
-    svc = jasmine.createSpyObj('ContentService', ['getPublishStatus', 'retryPlatform']);
-    svc.getPublishStatus.and.returnValue(of({ contentId: 'c1', primaryPlatform: Platform.Blog, platformStatuses: [] }));
-    svc.retryPlatform.and.returnValue(of(void 0));
+    svc = jasmine.createSpyObj('PublishProgressService', ['watch', 'retry', 'publish']);
+    svc.watch.and.returnValue(EMPTY);
+    svc.publish.and.returnValue(of(new Map()));
 
     await TestBed.configureTestingModule({
       imports: [PublishModalComponent],
-      providers: [{ provide: ContentService, useValue: svc }],
+      providers: [{ provide: PublishProgressService, useValue: svc }],
     }).compileComponents();
     fixture = TestBed.createComponent(PublishModalComponent);
   });
@@ -109,19 +109,14 @@ describe('PublishModalComponent', () => {
     expect(cancelSpy).toHaveBeenCalled();
   });
 
-  it('now-mode confirm emits the selected platforms and swaps in the result view', () => {
+  it('now-mode confirm publishes to the selected platforms and swaps in the result view', () => {
     setup('publish');
     fixture.componentInstance.toggle(Platform.LinkedIn);
-    const confirmSpy = jasmine.createSpy('confirm');
-    fixture.componentInstance.confirm.subscribe(confirmSpy);
 
     fixture.componentInstance.onConfirm();
     fixture.detectChanges();
 
-    expect(confirmSpy).toHaveBeenCalledWith(jasmine.objectContaining({
-      platforms: jasmine.arrayContaining([Platform.Blog, Platform.LinkedIn]),
-    }));
-    expect(confirmSpy.calls.mostRecent().args[0].scheduledAt).toBeUndefined();
+    expect(svc.publish.calls.mostRecent().args[1]).toEqual([Platform.Blog, Platform.LinkedIn]);
     expect(fixture.nativeElement.querySelector('app-publish-result')).toBeTruthy();
   });
 
@@ -136,9 +131,10 @@ describe('PublishModalComponent', () => {
     fixture.detectChanges();
     expect(confirmBtn.disabled).toBeFalse();
 
-    const confirmSpy = jasmine.createSpy('confirm');
-    fixture.componentInstance.confirm.subscribe(confirmSpy);
+    const scheduled = jasmine.createSpy('schedule');
+    fixture.componentInstance.schedule.subscribe(scheduled);
     fixture.componentInstance.onConfirm();
-    expect(confirmSpy.calls.mostRecent().args[0].scheduledAt).toBeTruthy();
+    expect(scheduled).toHaveBeenCalledOnceWith(new Date('2026-07-01T09:00').toISOString());
+    expect(svc.publish).not.toHaveBeenCalled();
   });
 });

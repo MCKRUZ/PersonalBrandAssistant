@@ -10,7 +10,7 @@ public static class GetPublishStatus
 {
     public record Query(Guid ContentId) : IRequest<Result<PublishStatusDto>>;
 
-    internal sealed class Handler(IAppDbContext db) : IRequestHandler<Query, Result<PublishStatusDto>>
+    internal sealed class Handler(IAppDbContext db, IPublishActivity activity) : IRequestHandler<Query, Result<PublishStatusDto>>
     {
         public async Task<Result<PublishStatusDto>> Handle(Query request, CancellationToken cancellationToken)
         {
@@ -18,25 +18,17 @@ public static class GetPublishStatus
             if (!contentExists)
                 return Result<PublishStatusDto>.NotFound($"Content {request.ContentId} not found");
 
+            var posting = activity.Posting();
             var publishes = await db.ContentPlatformPublishes
+                .AsNoTracking()
                 .Where(p => p.ContentId == request.ContentId)
-                .Select(p => new PlatformPublishDto
-                {
-                    Id = p.Id,
-                    Platform = p.Platform,
-                    PublishStatus = p.Status,
-                    PublishedUrl = p.PublishedUrl,
-                    PublishedAt = p.PublishedAt,
-                    ErrorMessage = p.ErrorMessage,
-                    RetryCount = p.RetryCount,
-                    NextRetryAt = p.NextRetryAt
-                })
                 .ToListAsync(cancellationToken);
 
             return new PublishStatusDto
             {
                 ContentId = request.ContentId,
-                Platforms = publishes
+                IsPosting = posting.Any(p => p.ContentId == request.ContentId),
+                Platforms = PlatformPublishDto.CurrentPerPlatform(publishes, posting)
             };
         }
     }
