@@ -180,6 +180,7 @@ public sealed class EarlyPostFailureTests : IDisposable
         var slot = RunSlotJobAsync(id);
         instagram.SetResult(Result(true));
         await first;
+        await Task.Delay(TimeSpan.FromSeconds(1.5)); // long enough for the slot to try again
         Sent(Platform.YouTube, times: 0);
         linkedIn.SetResult(Result(true));
         await Task.WhenAll(second, slot);
