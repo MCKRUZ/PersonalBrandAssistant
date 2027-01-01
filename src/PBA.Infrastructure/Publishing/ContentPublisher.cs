@@ -117,14 +117,9 @@ public sealed class ContentPublisher(
             primaryUrl = existingRecord.PublishedUrl;
         }
 
-        if (content.Status != ContentStatus.Published)
-        {
-            var trigger = content.Status == ContentStatus.Scheduled
-                ? ContentTrigger.Publish
-                : ContentTrigger.PublishNow;
-            var machine = ContentStateMachine.Create(content);
-            await machine.FireAsync(trigger);
-        }
+        var primaryOut = publishedPrimary || primaryResult is { Success: true };
+        if (primaryOut)
+            await MarkPublishedAsync(content);
 
         var secondaryPlatforms = platforms
             .Where(p => p != primaryPlatform)
@@ -140,8 +135,14 @@ public sealed class ContentPublisher(
                 .ToListAsync(ct))
                 .ToHashSet();
 
+            var leftToAPerson = unattended ? await ClipFailuresAsync(content, ct) : [];
+
+            if (leftToAPerson.Count > 0)
+                logger.LogWarning("Clip {ContentId} already failed on {Platforms}. Not repeating it there automatically",
+                    contentId, leftToAPerson);
+
             var platformsToPublish = secondaryPlatforms
-                .Where(p => !alreadyPublishedSet.Contains(p))
+                .Where(p => !alreadyPublishedSet.Contains(p) && !leftToAPerson.Contains(p))
                 .ToList();
 
             var publishTasks = platformsToPublish.Select(async platform =>
@@ -178,19 +179,22 @@ public sealed class ContentPublisher(
                 secondaryOutcomes.Add(new PlatformPublishOutcome(skipped, true, null, null));
         }
 
+        if (!primaryOut && IsDoneWithoutPrimary(content, platforms, secondaryOutcomes))
+            await MarkPublishedAsync(content);
+
         if (content.Status == ContentStatus.Published)
             await ReleaseHeldMediaAsync(content, [primaryPlatform, .. secondaryPlatforms], ct);
         else
             await ResetStagedCopyForRetryAsync(content, ct);
 
-
         await db.SaveChangesAsync(ct);
 
-        logger.LogInformation("Published content {ContentId} to {Platform} (primary) + {SecondaryCount} secondaries",
-            contentId, primaryPlatform, secondaryOutcomes.Count);
+        logger.LogInformation(
+            "Content {ContentId} is {Status}: primary {Platform} out: {PrimaryOut}, {SecondaryCount} secondaries handled",
+            contentId, content.Status, primaryPlatform, primaryOut, secondaryOutcomes.Count);
 
         return new PublishResult(
-            primaryResult?.Success ?? publishedPrimary,
+            primaryOut,
             primaryUrl,
             secondaryOutcomes.AsReadOnly());
     }
@@ -209,6 +213,41 @@ public sealed class ContentPublisher(
             && p.Platform == content.PrimaryPlatform
             && p.Status == PublishStatus.Failed
             && p.PublishedAt >= due, ct);
+    }
+
+    /// <summary>
+    /// Platforms this clip has failed on. A person can post a held clip elsewhere ahead of its slot, and a
+    /// failure there may have landed late, so the clip's own job must not send it again.
+    /// </summary>
+    private async Task<IReadOnlyList<Platform>> ClipFailuresAsync(Content content, CancellationToken ct) =>
+        content.ContentType != ContentType.SocialClip
+            ? []
+            : await db.ContentPlatformPublishes
+                .Where(p => p.ContentId == content.Id && p.Status == PublishStatus.Failed)
+                .Select(p => p.Platform)
+                .ToListAsync(ct);
+
+    /// <summary>
+    /// Published content is never posted to its primary platform again, and a held clip loses its video.
+    /// So this may run only once the primary is out, or when there is no primary to wait for.
+    /// </summary>
+    private static Task MarkPublishedAsync(Content content) =>
+        ContentStateMachine.Create(content).FireAsync(content.Status == ContentStatus.Scheduled
+            ? ContentTrigger.Publish
+            : ContentTrigger.PublishNow);
+
+    /// <summary>
+    /// Content can be scheduled for targets that leave out its primary platform. Waiting for the primary
+    /// would then leave it scheduled for good, so it is done once a call has covered those targets and at
+    /// least one of them has the post.
+    /// </summary>
+    private static bool IsDoneWithoutPrimary(
+        Content content, IReadOnlyList<Platform> platforms, IReadOnlyList<PlatformPublishOutcome> outcomes)
+    {
+        var planned = DetermineTargetPlatforms(content, explicitTargets: null);
+        return !planned.Contains(content.PrimaryPlatform)
+            && planned.All(platforms.Contains)
+            && outcomes.Any(o => o.Success && planned.Contains(o.Platform));
     }
 
     private async Task<PlatformPublishResult> PublishToPlatformAsync(
@@ -276,8 +315,8 @@ public sealed class ContentPublisher(
     }
 
     /// <summary>
-    /// Drops the pointer to the public copy after a failed publish, so a retry makes a fresh one
-    /// from the bytes PBA is still holding.
+    /// Drops the pointer to the public copy while the content is still to go out, so the next attempt
+    /// makes a fresh one from the bytes PBA is still holding.
     ///
     /// The public copy is on a short lifecycle rule. A retry days later would otherwise reuse a URL
     /// whose object has since been reaped — the failure would stop being "the publish failed" and
