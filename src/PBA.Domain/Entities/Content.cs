@@ -78,12 +78,25 @@ public class Content
     public List<Content> Children { get; set; } = [];
     public List<ContentPlatformPublish> CrossPosts { get; set; } = [];
 
+    /// <summary>The platforms PBA sends this to when a call names none.</summary>
+    public IReadOnlyList<Platform> PlannedPlatforms() =>
+        TargetPlatforms is { Count: > 0 } ? TargetPlatforms.AsReadOnly() : [PrimaryPlatform];
+
+    /// <summary>The slot is when PBA's own job runs, which for some platforms is days before the post shows.</summary>
+    public bool SlotIsAhead(DateTimeOffset now) => (HandoverAt ?? ScheduledAt) > now;
+
     /// <summary>
-    /// True while PBA still has its own hand-over of this post ahead. After a failure that means the post
-    /// was rescheduled: nobody has to act, and sending it now could put it up early, or twice.
+    /// For a platform this has failed on: true while PBA's own hand-over is still ahead and will send it
+    /// there again. Then nobody has to act, and sending it now could put it up early, or twice.
+    ///
+    /// A clip posted early to a second platform is not sent there again at its slot, because the failure may
+    /// have landed late. Neither is anything posted by name to a platform outside its plan.
     /// </summary>
-    public bool IsWaitingForItsSlot(DateTimeOffset now) =>
-        Status == ContentStatus.Scheduled && (HandoverAt ?? ScheduledAt) > now;
+    public bool WillBeSentAgainAtItsSlot(Platform failedOn, DateTimeOffset now) =>
+        Status == ContentStatus.Scheduled
+        && SlotIsAhead(now)
+        && PlannedPlatforms().Contains(failedOn)
+        && (ContentType != ContentType.SocialClip || failedOn == PrimaryPlatform);
 
     /// <summary>
     /// False once a post is back in Draft, where unpublishing and restoring send it. An old failure must
