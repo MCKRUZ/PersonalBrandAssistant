@@ -2055,6 +2055,9 @@ namespace PBA.Infrastructure.Data.Migrations
                     b.Property<Vector>("Embedding")
                         .HasColumnType("vector(1536)");
 
+                    b.Property<DateTimeOffset?>("HeardAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid?>("IdeaSourceId")
                         .HasColumnType("uuid");
 
@@ -2132,6 +2135,49 @@ namespace PBA.Infrastructure.Data.Migrations
                     b.HasIndex("ScoredProfileVersion");
 
                     b.ToTable("Ideas");
+                });
+
+            modelBuilder.Entity("PBA.Domain.Entities.IdeaSighting", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("IdeaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("IdeaSourceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("PublishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ReporterKey")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)");
+
+                    b.Property<string>("ReporterName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset>("SeenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Url")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IdeaSourceId");
+
+                    b.HasIndex("SeenAt");
+
+                    b.HasIndex("IdeaId", "ReporterKey")
+                        .IsUnique();
+
+                    b.ToTable("IdeaSightings");
                 });
 
             modelBuilder.Entity("PBA.Domain.Entities.IdeaSource", b =>
@@ -2618,6 +2664,24 @@ namespace PBA.Infrastructure.Data.Migrations
                     b.Navigation("IdeaSource");
                 });
 
+            modelBuilder.Entity("PBA.Domain.Entities.IdeaSighting", b =>
+                {
+                    b.HasOne("PBA.Domain.Entities.Idea", "Idea")
+                        .WithMany("Sightings")
+                        .HasForeignKey("IdeaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("PBA.Domain.Entities.IdeaSource", "IdeaSource")
+                        .WithMany()
+                        .HasForeignKey("IdeaSourceId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Idea");
+
+                    b.Navigation("IdeaSource");
+                });
+
             modelBuilder.Entity("PBA.Domain.Entities.SavedIdea", b =>
                 {
                     b.HasOne("PBA.Domain.Entities.Idea", "Idea")
@@ -2649,6 +2713,8 @@ namespace PBA.Infrastructure.Data.Migrations
             modelBuilder.Entity("PBA.Domain.Entities.Idea", b =>
                 {
                     b.Navigation("SavedDetails");
+
+                    b.Navigation("Sightings");
                 });
 
             modelBuilder.Entity("PBA.Domain.Entities.IdeaSource", b =>

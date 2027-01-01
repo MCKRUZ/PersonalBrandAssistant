@@ -39,11 +39,19 @@ public static class GetIdea
                 }
             }
 
+            var sightings = await db.IdeaSightings
+                .AsNoTracking()
+                .Where(s => s.IdeaId == idea.Id || s.Idea!.DuplicateOfId == idea.Id)
+                .OrderBy(s => s.SeenAt)
+                .Select(s => new IdeaSightingDto(s.ReporterName, s.Url, s.PublishedAt, s.SeenAt))
+                .ToListAsync(cancellationToken);
+
             var dto = new IdeaDetailDto
             {
                 Id = idea.Id,
                 Title = idea.Title,
                 SourceName = idea.SourceName,
+                Origin = StoryOrigin.FromUrl(idea.Url),
                 Category = idea.Category,
                 Summary = idea.Summary,
                 ThumbnailUrl = idea.ThumbnailUrl,
@@ -51,6 +59,8 @@ public static class GetIdea
                 Tags = idea.Tags,
                 DetectedAt = idea.DetectedAt,
                 HasSavedDetails = idea.SavedDetails is not null,
+                HeardAt = idea.HeardAt,
+                Sightings = sightings,
                 Description = idea.Description,
                 Url = idea.Url,
                 AIConnections = connections,

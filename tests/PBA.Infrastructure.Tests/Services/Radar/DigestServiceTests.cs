@@ -227,4 +227,124 @@ public class DigestServiceTests
         dispatcher.Verify(d => d.DispatchAsync(It.IsAny<DeliveryNotification>(), It.IsAny<CancellationToken>()), Times.Once);
         Assert.Single(db.FeedItems.Where(f => f.Type == FeedItemType.SystemNotification));
     }
+
+    // A story often reaches a feed a day or more after it was published. It is still news to the reader.
+    [Fact]
+    public async Task GenerateDigestAsync_StoryArrivedLongAfterPublication_IsIncluded()
+    {
+        var (svc, db, writer, _) = Build(new DigestOptions());
+        var late = Scored(9);
+        late.DetectedAt = DateTimeOffset.UtcNow.AddHours(-40);
+        db.Ideas.Add(late);
+        await db.SaveChangesAsync();
+        SetupWriter(writer);
+
+        await svc.GenerateDigestAsync(DateTimeOffset.UtcNow, CancellationToken.None);
+
+        Assert.Equal(late.Id, Assert.Single(db.DigestItems).IdeaId);
+    }
+
+    [Fact]
+    public async Task GenerateDigestAsync_StoryInYesterdaysBrief_IsNotRepeated()
+    {
+        var (svc, db, writer, _) = Build(new DigestOptions());
+        var now = DateTimeOffset.UtcNow;
+        var told = Scored(9);
+        told.ScoredAt = now.AddHours(-23);
+        db.Ideas.Add(told);
+        db.Digests.Add(PastBrief(now.AddHours(-22), DigestKind.Main, told));
+        var fresh = Scored(7);
+        db.Ideas.Add(fresh);
+        await db.SaveChangesAsync();
+        SetupWriter(writer);
+
+        await svc.GenerateDigestAsync(now.AddDays(1).AddHours(-1), CancellationToken.None);
+
+        var today = db.Digests.Include(d => d.Items).OrderByDescending(d => d.CreatedAt).First();
+        Assert.Equal(fresh.Id, Assert.Single(today.Items).IdeaId);
+    }
+
+    private static Digest PastBrief(DateTimeOffset createdAt, DigestKind kind, params Idea[] ideas) => new()
+    {
+        Date = DateOnly.FromDateTime(createdAt.UtcDateTime), Kind = kind, Title = "Past", Intro = "Past",
+        ItemCount = ideas.Length, CreatedAt = createdAt,
+        Items = ideas.Select((idea, i) => new DigestItem
+        {
+            IdeaId = idea.Id, Rank = i + 1, Score = idea.Score ?? 0, WhyItMatters = "why"
+        }).ToList()
+    };
+
+    // Adding a feed brings in its whole back catalogue at once; none of that is today's news.
+    [Fact]
+    public async Task GenerateDigestAsync_OldStoriesFromANewlyAddedFeed_AreLeftOut()
+    {
+        var (svc, db, writer, _) = Build(new DigestOptions());
+        var archive = Scored(10);
+        archive.DetectedAt = DateTimeOffset.UtcNow.AddDays(-8);
+        db.Ideas.Add(archive);
+        await db.SaveChangesAsync();
+        SetupWriter(writer);
+
+        await svc.GenerateDigestAsync(DateTimeOffset.UtcNow, CancellationToken.None);
+
+        Assert.Empty(db.Digests);
+    }
+
+    [Fact]
+    public async Task GenerateDigestAsync_HeardStory_IsLeftOut()
+    {
+        var (svc, db, writer, _) = Build(new DigestOptions());
+        var heard = Scored(10);
+        heard.HeardAt = DateTimeOffset.UtcNow;
+        var unheard = Scored(6);
+        db.Ideas.AddRange(heard, unheard);
+        await db.SaveChangesAsync();
+        SetupWriter(writer);
+
+        await svc.GenerateDigestAsync(DateTimeOffset.UtcNow, CancellationToken.None);
+
+        Assert.Equal(unheard.Id, Assert.Single(db.DigestItems).IdeaId);
+    }
+
+    // After three days without briefs, everything scored in those days is still owed to the reader.
+    [Fact]
+    public async Task GenerateDigestAsync_BriefsWereMissedForDays_CoversTheWholeGap()
+    {
+        var (svc, db, writer, _) = Build(new DigestOptions());
+        var now = DateTimeOffset.UtcNow;
+        var briefed = Scored(8);
+        db.Ideas.Add(briefed);
+        db.Digests.Add(PastBrief(now.AddDays(-4), DigestKind.Main, briefed));
+        var duringGap = Scored(8);
+        duringGap.DetectedAt = duringGap.ScoredAt!.Value.AddDays(-3);
+        duringGap.ScoredAt = now.AddDays(-3);
+        var beforeLastBrief = Scored(9);
+        beforeLastBrief.ScoredAt = now.AddDays(-5);
+        db.Ideas.AddRange(duringGap, beforeLastBrief);
+        await db.SaveChangesAsync();
+        SetupWriter(writer);
+
+        await svc.GenerateDigestAsync(now, CancellationToken.None);
+
+        var today = db.Digests.Include(d => d.Items).OrderByDescending(d => d.CreatedAt).First();
+        Assert.Equal(duringGap.Id, Assert.Single(today.Items).IdeaId);
+    }
+
+    [Fact]
+    public async Task GenerateDigestAsync_StoryOnlyInTheMainBrief_CanStillLeadTheMicrosoftBrief()
+    {
+        var (svc, db, writer, _) = Build(new DigestOptions());
+        var now = DateTimeOffset.UtcNow;
+        var story = MicrosoftScored(9);
+        db.Ideas.Add(story);
+        db.Digests.Add(PastBrief(now.AddDays(-1), DigestKind.Main, story));
+        await db.SaveChangesAsync();
+        SetupWriter(writer);
+
+        await svc.GenerateDigestAsync(now, CancellationToken.None);
+
+        var today = Assert.Single(db.Digests.Include(d => d.Items), d => d.CreatedAt == now);
+        Assert.Equal(DigestKind.Microsoft, today.Kind);
+        Assert.Equal(story.Id, Assert.Single(today.Items).IdeaId);
+    }
 }

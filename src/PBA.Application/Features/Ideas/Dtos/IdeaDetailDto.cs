@@ -7,6 +7,7 @@ public record IdeaDetailDto
     public Guid Id { get; init; }
     public string Title { get; init; } = string.Empty;
     public string SourceName { get; init; } = string.Empty;
+    public string? Origin { get; init; }
     public string? Category { get; init; }
     public string? Summary { get; init; }
     public string? ThumbnailUrl { get; init; }
@@ -14,12 +15,19 @@ public record IdeaDetailDto
     public IReadOnlyList<string> Tags { get; init; } = [];
     public DateTimeOffset DetectedAt { get; init; }
     public bool HasSavedDetails { get; init; }
+    public DateTimeOffset? HeardAt { get; init; }
+
+    /// <summary>Everywhere this story turned up, earliest first, including under its copies.</summary>
+    public IReadOnlyList<IdeaSightingDto> Sightings { get; init; } = [];
     public string? Description { get; init; }
     public string? Url { get; init; }
     public IReadOnlyList<IdeaConnectionDto>? AIConnections { get; init; }
     public SavedIdeaDetailDto? SavedDetails { get; init; }
     public IdeaSourceInfoDto? SourceInfo { get; init; }
 }
+
+public record IdeaSightingDto(
+    string ReporterName, string? Url, DateTimeOffset PublishedAt, DateTimeOffset SeenAt);
 
 public record SavedIdeaDetailDto
 {

@@ -13,6 +13,7 @@ public class ApplicationDbContext : DbContext, IAppDbContext
     public DbSet<ContentPlatformPublish> ContentPlatformPublishes => Set<ContentPlatformPublish>();
     public DbSet<IdeaSource> IdeaSources => Set<IdeaSource>();
     public DbSet<Idea> Ideas => Set<Idea>();
+    public DbSet<IdeaSighting> IdeaSightings => Set<IdeaSighting>();
     public DbSet<SavedIdea> SavedIdeas => Set<SavedIdea>();
     public DbSet<FeedItem> FeedItems => Set<FeedItem>();
     public DbSet<Digest> Digests => Set<Digest>();

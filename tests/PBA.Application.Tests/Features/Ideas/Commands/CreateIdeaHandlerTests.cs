@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using PBA.Application.Common;
 using PBA.Application.Features.Ideas.Commands;
 using PBA.Domain.Entities;
 using PBA.Domain.Enums;
@@ -54,9 +55,9 @@ public class CreateIdeaHandlerTests
         Assert.NotEmpty(idea.DeduplicationKey);
 
         // Same URL with different utm params should produce the same key
-        var key1 = CreateIdea.GenerateDeduplicationKey(
+        var key1 = DeduplicationKeyGenerator.Generate(
             "https://Example.COM/article?utm_source=twitter&valid=1", "Test");
-        var key2 = CreateIdea.GenerateDeduplicationKey(
+        var key2 = DeduplicationKeyGenerator.Generate(
             "https://example.com/article?utm_medium=email&valid=1", "Test");
         Assert.Equal(key1, key2);
     }
@@ -75,7 +76,7 @@ public class CreateIdeaHandlerTests
         var idea = await db.Ideas.FindAsync(result.Value);
         Assert.NotNull(idea);
 
-        var expectedKey = CreateIdea.GenerateDeduplicationKey(null, "My Great Idea");
+        var expectedKey = DeduplicationKeyGenerator.Generate(null, "My Great Idea");
         Assert.Equal(expectedKey, idea.DeduplicationKey);
     }
 
@@ -85,7 +86,7 @@ public class CreateIdeaHandlerTests
         using var db = CreateContext();
         var handler = new CreateIdea.Handler(db);
 
-        var key = CreateIdea.GenerateDeduplicationKey(null, "Duplicate Idea");
+        var key = DeduplicationKeyGenerator.Generate(null, "Duplicate Idea");
         db.Ideas.Add(new Idea { Title = "Duplicate Idea", DeduplicationKey = key, SourceName = "test-source" });
         await db.SaveChangesAsync();
 

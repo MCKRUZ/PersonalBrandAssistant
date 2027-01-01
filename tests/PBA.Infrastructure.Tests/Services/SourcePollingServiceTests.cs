@@ -168,4 +168,19 @@ public class SourcePollingServiceTests
 
         Assert.All(db.IdeaSources, s => Assert.False(s.IsEnabled));
     }
+
+    [Fact]
+    public async Task PollAsync_TwoFeedsCarryOneStoryOnEveryPoll_RecordsOneSightingEach()
+    {
+        var item = new ScrapedItem("Story", "d", "https://ex/shared", null, DateTimeOffset.UtcNow);
+        var (svc, db) = Build(new() { [IdeaSourceType.RSS] = StubScraper(item) });
+        db.IdeaSources.AddRange(Src(IdeaSourceType.RSS, "A"), Src(IdeaSourceType.RSS, "B"));
+        await db.SaveChangesAsync();
+
+        await svc.PollAsync(CancellationToken.None);
+        await svc.PollAsync(CancellationToken.None);
+
+        Assert.Single(db.Ideas);
+        Assert.Equal(["A", "B"], db.IdeaSightings.Select(s => s.ReporterName).Order());
+    }
 }

@@ -3,8 +3,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using PBA.Application.Common.Interfaces;
 using PBA.Domain.Common;
-using PBA.Domain.Entities;
-using PBA.Domain.Enums;
 
 namespace PBA.Application.Features.Ideas.Commands;
 
@@ -32,32 +30,13 @@ public static class RefreshIdeaSources
                     var entries = await feedReader.ReadFeedAsync(
                         source.FeedUrl!, cancellationToken);
 
-                    foreach (var entry in entries)
-                    {
-                        var dedupKey = CreateIdea.GenerateDeduplicationKey(entry.Url, entry.Title);
-
-                        var exists = await db.Ideas.AnyAsync(
-                            i => i.DeduplicationKey == dedupKey, cancellationToken);
-
-                        if (exists)
-                            continue;
-
-                        db.Ideas.Add(new Idea
-                        {
-                            Title = entry.Title,
-                            Description = entry.Description,
-                            Url = entry.Url,
-                            SourceName = source.Name,
-                            IdeaSourceId = source.Id,
-                            ThumbnailUrl = entry.ThumbnailUrl,
-                            Category = entry.Category ?? source.Category,
-                            Status = IdeaStatus.New,
-                            DetectedAt = entry.PublishedAt,
-                            DeduplicationKey = dedupKey
-                        });
-
-                        newIdeaCount++;
-                    }
+                    var stories = entries
+                        .Select(e => new ReportedStory(e.Title, e.Description, e.Url, e.ThumbnailUrl,
+                            e.Category ?? source.Category, e.PublishedAt))
+                        .ToList();
+                    var added = await StoryRecorder.RecordAsync(
+                        db, StoryReporter.FromFeed(source), stories, DateTimeOffset.UtcNow, cancellationToken);
+                    newIdeaCount += added.Count;
 
                     source.LastPolledAt = DateTimeOffset.UtcNow;
                     source.LastSuccessAt = DateTimeOffset.UtcNow;

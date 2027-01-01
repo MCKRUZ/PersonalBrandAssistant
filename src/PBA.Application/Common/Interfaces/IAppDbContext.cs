@@ -12,6 +12,7 @@ public interface IAppDbContext
     DbSet<BrandProfile> BrandProfiles { get; }
     DbSet<BrandRankingProfile> BrandRankingProfiles { get; }
     DbSet<Idea> Ideas { get; }
+    DbSet<IdeaSighting> IdeaSightings { get; }
     DbSet<SavedIdea> SavedIdeas { get; }
     DbSet<IdeaSource> IdeaSources { get; }
     DbSet<FeedItem> FeedItems { get; }

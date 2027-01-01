@@ -97,22 +97,24 @@ public class IdeaDedupServiceTests
     }
 
     [Fact]
-    public async Task DedupBatchAsync_AlreadyDedupedOrClustered_AreNotReGrouped()
+    public async Task DedupBatchAsync_EarlierStoriesAndCopies_AreNotReGroupedWithEachOther()
     {
         var (svc, db) = Build(Opts(), Ranking());
-        var primary = Embedded(new float[] { 1, 0 }, score: 9);
+        var earlier = DateTimeOffset.UtcNow.AddHours(-1);
         var alreadyDup = Embedded(new float[] { 1, 0 });
         alreadyDup.DuplicateOfId = Guid.NewGuid();
-        var alreadyClustered = Embedded(new float[] { 1, 0 });
-        alreadyClustered.ClusteredAt = DateTimeOffset.UtcNow.AddHours(-1);
-        db.Ideas.AddRange(primary, alreadyDup, alreadyClustered);
+        var firstStory = Embedded(new float[] { 1, 0 });
+        var secondStory = Embedded(new float[] { 1, 0 });
+        firstStory.ClusteredAt = secondStory.ClusteredAt = earlier;
+        db.Ideas.AddRange(alreadyDup, firstStory, secondStory, Embedded(new float[] { 0, 1 }));
         await db.SaveChangesAsync();
+        var originalTarget = alreadyDup.DuplicateOfId;
 
         await svc.DedupBatchAsync(CancellationToken.None);
 
-        // Only `primary` is a candidate; < 2 candidates -> nothing changes.
-        Assert.NotEqual(primary.Id, db.Ideas.Single(i => i.Id == alreadyDup.Id).DuplicateOfId);
-        Assert.Null(db.Ideas.Single(i => i.Id == primary.Id).ClusteredAt);
+        Assert.Equal(originalTarget, db.Ideas.Single(i => i.Id == alreadyDup.Id).DuplicateOfId);
+        Assert.Null(db.Ideas.Single(i => i.Id == firstStory.Id).DuplicateOfId);
+        Assert.Null(db.Ideas.Single(i => i.Id == secondStory.Id).DuplicateOfId);
     }
 
     [Fact]
@@ -130,5 +132,81 @@ public class IdeaDedupServiceTests
         // out-of-window excluded -> only one candidate -> no grouping
         Assert.Null(db.Ideas.Single(i => i.Id == inWindow.Id).DuplicateOfId);
         Assert.Null(db.Ideas.Single(i => i.Id == outOfWindow.Id).DuplicateOfId);
+    }
+
+    // Copies of one story rarely arrive in the same sweep: a newsletter repeats yesterday's headline.
+    [Fact]
+    public async Task DedupBatchAsync_CopyArrivesInALaterSweep_JoinsTheProcessedStory()
+    {
+        var (svc, db) = Build(Opts(), Ranking());
+        var original = Embedded(new float[] { 1, 0 }, score: 8);
+        db.Ideas.AddRange(original, Embedded(new float[] { 0, 1 }));
+        await db.SaveChangesAsync();
+        await svc.DedupBatchAsync(CancellationToken.None);
+        Assert.NotNull(db.Ideas.Single(i => i.Id == original.Id).ClusteredAt);
+
+        var copy = Embedded(new float[] { 1, 0 }, score: 5);
+        db.Ideas.Add(copy);
+        await db.SaveChangesAsync();
+        await svc.DedupBatchAsync(CancellationToken.None);
+
+        Assert.Equal(original.Id, db.Ideas.Single(i => i.Id == copy.Id).DuplicateOfId);
+        Assert.Null(db.Ideas.Single(i => i.Id == original.Id).DuplicateOfId);
+    }
+
+    // Otherwise a strong new write-up would be hidden behind a weak first mention.
+    [Fact]
+    public async Task DedupBatchAsync_LaterCopyScoresHigher_TakesOverTheStoryAndItsCopies()
+    {
+        var (svc, db) = Build(Opts(), Ranking());
+        var (weak, weakCopy) = await ProcessedPairAsync(svc, db);
+
+        var strong = Embedded(new float[] { 1, 0 }, score: 9);
+        db.Ideas.Add(strong);
+        await db.SaveChangesAsync();
+        await svc.DedupBatchAsync(CancellationToken.None);
+
+        Assert.Null(db.Ideas.Single(i => i.Id == strong.Id).DuplicateOfId);
+        Assert.Equal(strong.Id, db.Ideas.Single(i => i.Id == weak.Id).DuplicateOfId);
+        Assert.Equal(strong.Id, db.Ideas.Single(i => i.Id == weakCopy.Id).DuplicateOfId);
+    }
+
+    [Theory]
+    [InlineData("heard")]
+    [InlineData("briefed")]
+    [InlineData("alerted")]
+    [InlineData("saved")]
+    public async Task DedupBatchAsync_ReaderAlreadyKnowsTheStory_LaterCopyNeverReplacesIt(string how)
+    {
+        var (svc, db) = Build(Opts(), Ranking());
+        var (known, _) = await ProcessedPairAsync(svc, db);
+        switch (how)
+        {
+            case "heard": known.HeardAt = DateTimeOffset.UtcNow; break;
+            case "alerted": known.AlertedAt = DateTimeOffset.UtcNow; break;
+            case "saved": known.Status = IdeaStatus.Saved; break;
+            default:
+                db.DigestItems.Add(new DigestItem { IdeaId = known.Id, DigestId = Guid.NewGuid(), WhyItMatters = "w" });
+                break;
+        }
+        var strong = Embedded(new float[] { 1, 0 }, score: 9);
+        db.Ideas.Add(strong);
+        await db.SaveChangesAsync();
+
+        await svc.DedupBatchAsync(CancellationToken.None);
+
+        Assert.Equal(known.Id, db.Ideas.Single(i => i.Id == strong.Id).DuplicateOfId);
+        Assert.Null(db.Ideas.Single(i => i.Id == known.Id).DuplicateOfId);
+    }
+
+    private static async Task<(Idea Primary, Idea Copy)> ProcessedPairAsync(IdeaDedupService svc, ApplicationDbContext db)
+    {
+        var primary = Embedded(new float[] { 1, 0 }, score: 5);
+        var copy = Embedded(new float[] { 1, 0 }, score: 3);
+        db.Ideas.AddRange(primary, copy);
+        await db.SaveChangesAsync();
+        await svc.DedupBatchAsync(CancellationToken.None);
+        Assert.Equal(primary.Id, copy.DuplicateOfId);
+        return (primary, copy);
     }
 }

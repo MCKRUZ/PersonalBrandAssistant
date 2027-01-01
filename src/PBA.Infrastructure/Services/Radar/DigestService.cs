@@ -19,6 +19,10 @@ public sealed class DigestService(
     ILogger<DigestService> logger) : BackgroundService
 {
     private readonly DigestOptions _options = options.Value;
+
+    // A scoring sweep stamps its start time but saves minutes later, so a brief made in between misses its stories.
+    private static readonly TimeSpan ScoringOverlap = TimeSpan.FromHours(1);
+
     private readonly TimeOnly _runAt = TimeOnly.ParseExact(options.Value.RunAtLocalTime, "HH:mm", CultureInfo.InvariantCulture);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -54,6 +58,19 @@ public sealed class DigestService(
             await GenerateForKindAsync(scope, db, date, now, kind, ct);
     }
 
+    /// <summary>Picks up where the last brief of this kind stopped, so a late run or a scoring outage leaves no
+    /// gap. Goes by when a story was scored, because many arrive long after they were published.</summary>
+    private async Task<DateTimeOffset> BriefStartAsync(
+        ApplicationDbContext db, DateTimeOffset now, DigestKind kind, CancellationToken ct)
+    {
+        var usualStart = now.AddHours(-_options.LookbackHours);
+        var lastBrief = await db.Digests
+            .Where(d => d.Kind == kind)
+            .MaxAsync(d => (DateTimeOffset?)d.CreatedAt, ct);
+
+        return lastBrief is { } last && last - ScoringOverlap < usualStart ? last - ScoringOverlap : usualStart;
+    }
+
     private async Task GenerateForKindAsync(
         IServiceScope scope, ApplicationDbContext db, DateOnly date, DateTimeOffset now, DigestKind kind, CancellationToken ct)
     {
@@ -61,9 +78,14 @@ public sealed class DigestService(
         if (await db.Digests.AnyAsync(d => d.Date == date && d.Kind == kind, ct))
             return;
 
-        var since = now.AddHours(-_options.LookbackHours);
+        var since = await BriefStartAsync(db, now, kind, ct);
+        var oldestPublished = now.AddDays(-_options.MaxStoryAgeDays);
         var query = db.Ideas
-            .Where(i => i.ScoredAt != null && i.Score != null && i.DuplicateOfId == null && i.DetectedAt >= since);
+            .Where(i => i.Score != null && i.DuplicateOfId == null
+                && i.ScoredAt >= since
+                && i.DetectedAt >= oldestPublished
+                && i.HeardAt == null
+                && !db.DigestItems.Any(d => d.IdeaId == i.Id && d.Digest!.Kind == kind));
 
         // "Pure Microsoft" = items from a Microsoft-owned source (flag, not topical category).
         if (kind == DigestKind.Microsoft)
@@ -71,6 +93,8 @@ public sealed class DigestService(
 
         var top = await query
             .OrderByDescending(i => i.Score)
+            .ThenByDescending(i => i.DetectedAt)
+            .ThenBy(i => i.Id)
             .Take(_options.TopN)
             .ToListAsync(ct);
 

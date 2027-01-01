@@ -25,6 +25,9 @@ public class Idea
     public DateTimeOffset? ClusteredAt { get; set; }
     public DateTimeOffset? AlertedAt { get; set; }
 
+    /// <summary>When the reader heard this story. Set on the story's primary idea, never on a copy.</summary>
+    public DateTimeOffset? HeardAt { get; set; }
+
     // Brand-anchored ranking (feed-ranking redesign) -----------------------------------------
     public float[]? Embedding { get; set; }                          // vector(1536), null until embedded
     public DateTimeOffset? EmbeddedAt { get; set; }
@@ -37,4 +40,5 @@ public class Idea
 
     public IdeaSource? IdeaSource { get; set; }
     public SavedIdea? SavedDetails { get; set; }
+    public List<IdeaSighting> Sightings { get; set; } = [];
 }
