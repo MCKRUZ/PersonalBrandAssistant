@@ -9,6 +9,9 @@ public record IdeaDto
     public string? Description { get; init; }
     public string? Url { get; init; }
     public string SourceName { get; init; } = string.Empty;
+
+    /// <summary>The site the link leads to, e.g. the publisher behind a newsletter's item.</summary>
+    public string? Origin { get; init; }
     public string? Category { get; init; }
     public string? Summary { get; init; }
     public string? ThumbnailUrl { get; init; }
@@ -16,6 +19,7 @@ public record IdeaDto
     public IReadOnlyList<string> Tags { get; init; } = [];
     public DateTimeOffset DetectedAt { get; init; }
     public bool HasSavedDetails { get; init; }
+    public DateTimeOffset? HeardAt { get; init; }
     public int? Score { get; init; }
     public string? ScoreReason { get; init; }
     public bool IsDuplicate { get; init; }

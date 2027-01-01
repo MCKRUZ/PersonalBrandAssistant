@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -219,4 +220,54 @@ public class ExternalEndpointsTests : IClassFixture<TestWebApplicationFactory>
     }
 
     private sealed record CreatedIdeaResponse(Guid Id);
+
+    [Fact]
+    public async Task CreateIdea_WithSource_KeepsTheSendersNameAndEverySighting()
+    {
+        var client = AuthorizedHost(ValidKey);
+        var url = $"https://www.example.com/{Guid.NewGuid()}";
+        Task<HttpResponseMessage> SendAsync(string? source) => client.PostAsJsonAsync("/api/external/ideas",
+            new { title = "Sent story", url, source, publishedAt = "2026-01-05T08:00:00-05:00" });
+
+        var created = await SendAsync("collector-one");
+        var repeat = await SendAsync("collector-two");
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, repeat.StatusCode);
+        var id = (await created.Content.ReadFromJsonAsync<CreatedIdeaResponse>())!.Id;
+        var idea = await client.GetFromJsonAsync<JsonElement>($"/api/ideas/{id}");
+        Assert.Equal("collector-one", idea.GetProperty("sourceName").GetString());
+        Assert.Equal("example.com", idea.GetProperty("origin").GetString());
+        Assert.Equal(["collector-one", "collector-two"],
+            idea.GetProperty("sightings").EnumerateArray().Select(s => s.GetProperty("reporterName").GetString()));
+    }
+
+    [Fact]
+    public async Task MarkHeard_NoApiKey_Returns401()
+    {
+        var response = await AuthorizedHost(keyHeader: null)
+            .PostAsJsonAsync("/api/external/ideas/heard", new { ideaIds = new[] { Guid.NewGuid() } });
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task MarkHeard_ValidKey_MarksTheStory()
+    {
+        var client = AuthorizedHost(ValidKey);
+        var created = await client.PostAsJsonAsync("/api/external/ideas", new { title = "Heard " + Guid.NewGuid() });
+        var id = (await created.Content.ReadFromJsonAsync<CreatedIdeaResponse>())!.Id;
+
+        var response = await client.PostAsJsonAsync("/api/external/ideas/heard", new { ideaIds = new[] { id } });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var idea = await client.GetFromJsonAsync<JsonElement>($"/api/ideas/{id}");
+        Assert.Equal(JsonValueKind.String, idea.GetProperty("heardAt").ValueKind);
+    }
+
+    [Fact]
+    public async Task MarkHeard_EmptyBody_Returns400()
+    {
+        var response = await AuthorizedHost(ValidKey).PostAsJsonAsync("/api/external/ideas/heard", new { });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
 }

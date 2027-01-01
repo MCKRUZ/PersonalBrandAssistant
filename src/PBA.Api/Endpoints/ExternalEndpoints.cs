@@ -21,7 +21,7 @@ namespace PBA.Api.Endpoints;
 /// Read-mostly API surface for trusted server-to-server consumers (project-avatar).
 /// Every route is guarded by <see cref="ApiKeyEndpointFilter"/>. Reads reuse the same
 /// MediatR queries as the internal UI endpoints; writes are bounded — inject an idea into
-/// the Idea Bank, and trigger publication of an already-approved content item to its
+/// the Idea Bank, mark ideas as heard, and trigger publication of an already-approved content item to its
 /// target platform(s). Feed-mutation actions are intentionally not exposed here.
 /// </summary>
 public static class ExternalEndpoints
@@ -112,13 +112,19 @@ public static class ExternalEndpoints
                 Description = body.Description,
                 Url = body.Url,
                 Category = body.Category,
-                Tags = body.Tags ?? []
+                Tags = body.Tags ?? [],
+                SourceName = body.Source,
+                PublishedAt = body.PublishedAt
             };
             var result = await sender.Send(command, ct);
             return result.IsSuccess
                 ? Results.Created($"/api/external/ideas/{result.Value}", new { id = result.Value })
                 : result.ToApiResult();
         });
+
+        // Record that the reader has heard these stories, so no later brief repeats them.
+        group.MapPost("/ideas/heard", async (MarkIdeasHeardRequest body, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new MarkIdeasHeard.Command(body.IdeaIds ?? []), ct)).ToApiResult());
 
         // Trigger publication of an already-approved content item to its target platform(s)
         // (e.g. LinkedIn). Reuses the same MediatR command as the internal UI publish route;
@@ -311,4 +317,13 @@ public record CreateExternalIdeaRequest
     public string? Url { get; init; }
     public string? Category { get; init; }
     public IReadOnlyList<string>? Tags { get; init; }
+
+    /// <summary>Name of the project sending the story; recorded as "Manual" when left out.</summary>
+    public string? Source { get; init; }
+    public DateTimeOffset? PublishedAt { get; init; }
+}
+
+public record MarkIdeasHeardRequest
+{
+    public IReadOnlyList<Guid>? IdeaIds { get; init; }
 }

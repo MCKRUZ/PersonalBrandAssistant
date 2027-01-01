@@ -27,6 +27,10 @@ public class HighScoreAlertServiceTests
         var provider = new Mock<IServiceProvider>();
         provider.Setup(p => p.GetService(typeof(ApplicationDbContext))).Returns(db);
         provider.Setup(p => p.GetService(typeof(IDeliveryDispatcher))).Returns(dispatcher.Object);
+        provider.Setup(p => p.GetService(typeof(StoryMerger))).Returns(new StoryMerger(
+            db, Options.Create(new ClusteringOptions()),
+            Mock.Of<IOptionsMonitor<RankingOptions>>(m => m.CurrentValue == new RankingOptions()),
+            NullLogger<StoryMerger>.Instance));
 
         var scope = new Mock<IServiceScope>();
         scope.Setup(s => s.ServiceProvider).Returns(provider.Object);
@@ -161,5 +165,69 @@ public class HighScoreAlertServiceTests
 
         dispatcher.Verify(d => d.DispatchAsync(It.IsAny<DeliveryNotification>(), It.IsAny<CancellationToken>()), Times.Never);
         Assert.Null(db.Ideas.Single().AlertedAt);
+    }
+
+    [Fact]
+    public async Task SweepAsync_StoryAlreadyHeard_IsNotAlerted()
+    {
+        var (svc, db, _) = Build(Default);
+        var heard = Idea(10);
+        heard.HeardAt = DateTimeOffset.UtcNow;
+        db.Ideas.Add(heard);
+        await db.SaveChangesAsync();
+
+        await svc.SweepAsync(DateTimeOffset.UtcNow, CancellationToken.None);
+
+        Assert.Null(heard.AlertedAt);
+    }
+
+    // Merging gives a story's primary the alert time of its copy; that is still one alert sent.
+    [Fact]
+    public async Task SweepAsync_AlertedStoryWithAlertedCopy_UsesOneOfTheDailyAlerts()
+    {
+        var (svc, db, _) = Build(new AlertDeliveryOptions { Enabled = true, ScoreThreshold = 9, MaxPerDay = 2 });
+        var now = DateTimeOffset.UtcNow;
+        var story = Idea(9, alertedAt: now);
+        var next = Idea(9);
+        db.Ideas.AddRange(story, Idea(9, alertedAt: now, dupOf: story.Id), next);
+        await db.SaveChangesAsync();
+
+        await svc.SweepAsync(now, CancellationToken.None);
+
+        Assert.NotNull(next.AlertedAt);
+    }
+
+    // Alerts run more often than the regular merge, so a fresh copy is usually still unmerged at this point.
+    [Fact]
+    public async Task SweepAsync_UnmergedCopyOfAHeardStory_IsNotAlerted()
+    {
+        var (svc, db, dispatcher) = Build(Default);
+        var heard = Idea(8);
+        heard.HeardAt = heard.ClusteredAt = DateTimeOffset.UtcNow.AddHours(-3);
+        var copy = Idea(9);
+        heard.Embedding = copy.Embedding = [1, 0];
+        db.Ideas.AddRange(heard, copy);
+        await db.SaveChangesAsync();
+
+        await svc.SweepAsync(DateTimeOffset.UtcNow, CancellationToken.None);
+
+        dispatcher.Verify(d => d.DispatchAsync(
+            It.IsAny<DeliveryNotification>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task SweepAsync_TwoUnmergedCopies_SendOneAlert()
+    {
+        var (svc, db, dispatcher) = Build(Default);
+        var first = Idea(9);
+        var second = Idea(9);
+        first.Embedding = second.Embedding = [1, 0];
+        db.Ideas.AddRange(first, second);
+        await db.SaveChangesAsync();
+
+        await svc.SweepAsync(DateTimeOffset.UtcNow, CancellationToken.None);
+
+        dispatcher.Verify(d => d.DispatchAsync(
+            It.IsAny<DeliveryNotification>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 }

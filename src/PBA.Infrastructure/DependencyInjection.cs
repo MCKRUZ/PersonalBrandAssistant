@@ -105,6 +105,7 @@ public static partial class DependencyInjection
         services.AddFormatPredictorDependencies(configuration);
 
         services.AddHostedService<PBA.Infrastructure.Services.Radar.IdeaScoringService>();
+        services.AddScoped<PBA.Infrastructure.Services.Radar.StoryMerger>();
         services.AddHostedService<PBA.Infrastructure.Services.Radar.IdeaDedupService>();
         services.AddHostedService<PBA.Infrastructure.Services.Radar.DigestService>();
         services.AddHostedService<PBA.Infrastructure.Services.Analytics.ChannelMetricPollingService>();

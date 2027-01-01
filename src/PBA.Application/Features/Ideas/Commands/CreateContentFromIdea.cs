@@ -32,7 +32,7 @@ public static class CreateContentFromIdea
             };
 
             db.Contents.Add(content);
-            idea.Status = IdeaStatus.Used;
+            (await db.FindStoryAsync(idea, cancellationToken)).Status = IdeaStatus.Used;
             await db.SaveChangesAsync(cancellationToken);
 
             return Result<Guid>.Success(content.Id);

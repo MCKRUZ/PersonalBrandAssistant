@@ -1,5 +1,6 @@
 using MediatR;
 using PBA.Application.Common.Interfaces;
+using PBA.Application.Features.Ideas;
 using PBA.Domain.Common;
 using PBA.Domain.Enums;
 using ContentEntity = PBA.Domain.Entities.Content;
@@ -34,7 +35,7 @@ public static class CreateContent
 
                 body = idea.Description ?? string.Empty;
                 sourceIdeaId = idea.Id;
-                idea.Status = IdeaStatus.Used;
+                (await db.FindStoryAsync(idea, cancellationToken)).Status = IdeaStatus.Used;
             }
 
             var content = new ContentEntity

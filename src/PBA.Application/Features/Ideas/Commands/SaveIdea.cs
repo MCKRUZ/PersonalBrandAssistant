@@ -20,9 +20,10 @@ public static class SaveIdea
     {
         public async Task<Result> Handle(Command request, CancellationToken cancellationToken)
         {
+            var storyId = await db.FindStoryIdAsync(request.IdeaId, cancellationToken);
             var idea = await db.Ideas
                 .Include(i => i.SavedDetails)
-                .FirstOrDefaultAsync(i => i.Id == request.IdeaId, cancellationToken);
+                .FirstOrDefaultAsync(i => i.Id == storyId, cancellationToken);
 
             if (idea is null)
                 return Result.NotFound($"Idea {request.IdeaId} not found");

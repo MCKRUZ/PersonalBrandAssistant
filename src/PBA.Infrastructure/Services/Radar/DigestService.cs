@@ -19,6 +19,10 @@ public sealed class DigestService(
     ILogger<DigestService> logger) : BackgroundService
 {
     private readonly DigestOptions _options = options.Value;
+
+    // A scoring sweep stamps its start time but saves minutes later, so a brief made in between misses its stories.
+    private static readonly TimeSpan ScoringOverlap = TimeSpan.FromHours(1);
+
     private readonly TimeOnly _runAt = TimeOnly.ParseExact(options.Value.RunAtLocalTime, "HH:mm", CultureInfo.InvariantCulture);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -48,10 +52,27 @@ public sealed class DigestService(
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var date = DateOnly.FromDateTime(now.UtcDateTime);
 
+        // The regular merge runs on its own clock; a copy it has not reached yet would be briefed as a new story.
+        await scope.ServiceProvider.GetRequiredService<StoryMerger>().MergePendingAsync(ct);
+
         // Generate both briefs for the day. Microsoft only delivers in-app (no email/Discord push) and
         // is skipped when no Microsoft-source items exist yet.
         foreach (var kind in new[] { DigestKind.Main, DigestKind.Microsoft })
             await GenerateForKindAsync(scope, db, date, now, kind, ct);
+    }
+
+    /// <summary>Picks up where the last brief of this kind stopped, so a late run or a scoring outage leaves no
+    /// gap. Goes by when a story was scored, because many arrive long after they were published. A newly scored
+    /// copy counts too: fresh coverage is a reason to reconsider a story an earlier brief had no room for.</summary>
+    private async Task<DateTimeOffset> BriefStartAsync(
+        ApplicationDbContext db, DateTimeOffset now, DigestKind kind, CancellationToken ct)
+    {
+        var usualStart = now.AddHours(-_options.LookbackHours);
+        var lastBrief = await db.Digests
+            .Where(d => d.Kind == kind)
+            .MaxAsync(d => (DateTimeOffset?)d.CreatedAt, ct);
+
+        return lastBrief is { } last && last - ScoringOverlap < usualStart ? last - ScoringOverlap : usualStart;
     }
 
     private async Task GenerateForKindAsync(
@@ -61,16 +82,26 @@ public sealed class DigestService(
         if (await db.Digests.AnyAsync(d => d.Date == date && d.Kind == kind, ct))
             return;
 
-        var since = now.AddHours(-_options.LookbackHours);
+        var since = await BriefStartAsync(db, now, kind, ct);
+        var oldestPublished = now.AddDays(-_options.MaxStoryAgeDays);
         var query = db.Ideas
-            .Where(i => i.ScoredAt != null && i.Score != null && i.DuplicateOfId == null && i.DetectedAt >= since);
+            .Where(i => i.Score != null && i.DuplicateOfId == null
+                && (i.ScoredAt >= since || db.Ideas.Any(c => c.DuplicateOfId == i.Id && c.ScoredAt >= since))
+                && i.DetectedAt >= oldestPublished
+                && i.HeardAt == null
+                && i.Status != IdeaStatus.Dismissed
+                && !db.DigestItems.Any(d =>
+                    (d.IdeaId == i.Id || d.Idea!.DuplicateOfId == i.Id) && d.Digest!.Kind == kind));
 
-        // "Pure Microsoft" = items from a Microsoft-owned source (flag, not topical category).
+        // "Pure Microsoft" = a Microsoft-owned source carried the story or a copy of it (flag, not topical category).
         if (kind == DigestKind.Microsoft)
-            query = query.Where(i => i.IdeaSource != null && i.IdeaSource.IsMicrosoftSource);
+            query = query.Where(i => i.IdeaSource!.IsMicrosoftSource
+                || db.Ideas.Any(c => c.DuplicateOfId == i.Id && c.IdeaSource!.IsMicrosoftSource));
 
         var top = await query
             .OrderByDescending(i => i.Score)
+            .ThenByDescending(i => i.DetectedAt)
+            .ThenBy(i => i.Id)
             .Take(_options.TopN)
             .ToListAsync(ct);
 

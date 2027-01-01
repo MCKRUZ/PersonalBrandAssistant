@@ -107,6 +107,7 @@ public static class ListIdeas
                     Tags = i.Tags,
                     DetectedAt = i.DetectedAt,
                     HasSavedDetails = i.SavedDetails != null,
+                    HeardAt = i.HeardAt,
                     Score = i.Score,
                     ScoreReason = i.ScoreReason,
                     IsDuplicate = i.DuplicateOfId != null,
@@ -144,6 +145,7 @@ public static class ListIdeas
                 Description = r.Description,
                 Url = r.Url,
                 SourceName = r.SourceName,
+                Origin = StoryOrigin.FromUrl(r.Url),
                 Category = r.Category,
                 Summary = r.Summary,
                 ThumbnailUrl = r.ThumbnailUrl,
@@ -151,6 +153,7 @@ public static class ListIdeas
                 Tags = r.Tags,
                 DetectedAt = r.DetectedAt,
                 HasSavedDetails = r.HasSavedDetails,
+                HeardAt = r.HeardAt,
                 Score = r.Score,
                 ScoreReason = r.ScoreReason,
                 IsDuplicate = r.IsDuplicate,
@@ -266,6 +269,7 @@ public static class ListIdeas
         public IReadOnlyList<string> Tags { get; init; } = [];
         public DateTimeOffset DetectedAt { get; init; }
         public bool HasSavedDetails { get; init; }
+        public DateTimeOffset? HeardAt { get; init; }
         public int? Score { get; init; }
         public string? ScoreReason { get; init; }
         public bool IsDuplicate { get; init; }

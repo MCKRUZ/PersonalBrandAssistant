@@ -1,10 +1,6 @@
 using MediatR;
-using Microsoft.EntityFrameworkCore;
-using PBA.Application.Common;
 using PBA.Application.Common.Interfaces;
 using PBA.Domain.Common;
-using PBA.Domain.Entities;
-using PBA.Domain.Enums;
 
 namespace PBA.Application.Features.Ideas.Commands;
 
@@ -17,40 +13,33 @@ public static class CreateIdea
         public string? Url { get; init; }
         public string? Category { get; init; }
         public IReadOnlyList<string> Tags { get; init; } = [];
+
+        /// <summary>Who is sending the story; "Manual" when left out.</summary>
+        public string? SourceName { get; init; }
+
+        /// <summary>When the story was published; now when left out.</summary>
+        public DateTimeOffset? PublishedAt { get; init; }
     }
 
     internal sealed class Handler(IAppDbContext db) : IRequestHandler<Command, Result<Guid>>
     {
         public async Task<Result<Guid>> Handle(Command request, CancellationToken cancellationToken)
         {
-            var deduplicationKey = DeduplicationKeyGenerator.Generate(request.Url, request.Title);
-
-            var exists = await db.Ideas.AnyAsync(
-                i => i.DeduplicationKey == deduplicationKey, cancellationToken);
-
-            if (exists)
-                return Result<Guid>.Conflict("An idea with the same URL or title already exists");
-
-            var idea = new Idea
+            var now = DateTimeOffset.UtcNow;
+            var story = new ReportedStory(
+                request.Title, request.Description, request.Url, null, request.Category, request.PublishedAt ?? now)
             {
-                Title = request.Title,
-                Description = request.Description,
-                Url = request.Url,
-                Category = request.Category,
-                Tags = request.Tags.ToList(),
-                SourceName = "Manual",
-                Status = IdeaStatus.New,
-                DetectedAt = DateTimeOffset.UtcNow,
-                DeduplicationKey = deduplicationKey
+                Tags = request.Tags
             };
 
-            db.Ideas.Add(idea);
+            var added = await StoryRecorder.RecordAsync(
+                db, StoryReporter.FromSender(request.SourceName), [story], now, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
 
-            return Result<Guid>.Success(idea.Id);
+            // A repeat is refused as a new idea, but the sighting just saved is kept.
+            return added.Count == 0
+                ? Result<Guid>.Conflict("An idea with the same URL or title already exists")
+                : Result<Guid>.Success(added[0].Id);
         }
     }
-
-    internal static string GenerateDeduplicationKey(string? url, string title)
-        => DeduplicationKeyGenerator.Generate(url, title);
 }
