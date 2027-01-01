@@ -32,9 +32,9 @@ public static class ListPublishFailures
 
             var now = DateTimeOffset.UtcNow;
             var failures = contents
-                .Where(c => c.MayBePosted() && !c.IsWaitingForItsSlot(now))
+                .Where(c => c.MayBePosted())
                 .SelectMany(c => PlatformPublishDto.CurrentPerPlatform(c.CrossPosts, posting)
-                    .Where(p => p.PublishStatus == PublishStatus.Failed)
+                    .Where(p => p.PublishStatus == PublishStatus.Failed && !c.WillBeSentAgainAtItsSlot(p.Platform, now))
                     .Select(p => new PublishFailureDto
                     {
                         ContentId = c.Id,

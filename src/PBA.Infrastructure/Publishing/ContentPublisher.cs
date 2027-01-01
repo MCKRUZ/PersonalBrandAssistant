@@ -62,7 +62,7 @@ public sealed class ContentPublisher(
             return new PublishResult(false, null, []);
         }
 
-        var platforms = DetermineTargetPlatforms(content, targetPlatforms);
+        var platforms = targetPlatforms is { Count: > 0 } ? targetPlatforms : content.PlannedPlatforms();
         var primaryPlatform = content.PrimaryPlatform;
 
         using var claim = PublishGate.TryEnter(contentId, platforms);
@@ -244,7 +244,7 @@ public sealed class ContentPublisher(
     private static bool IsDoneWithoutPrimary(
         Content content, IReadOnlyList<Platform> platforms, IReadOnlyList<PlatformPublishOutcome> outcomes)
     {
-        var planned = DetermineTargetPlatforms(content, explicitTargets: null);
+        var planned = content.PlannedPlatforms();
         return !planned.Contains(content.PrimaryPlatform)
             && planned.All(platforms.Contains)
             && outcomes.Any(o => o.Success && planned.Contains(o.Platform));
@@ -384,16 +384,5 @@ public sealed class ContentPublisher(
 
         content.StagedMediaKey = null;
         content.StagedMediaUrl = null;
-    }
-
-    private static IReadOnlyList<Platform> DetermineTargetPlatforms(Content content, IReadOnlyList<Platform>? explicitTargets)
-    {
-        if (explicitTargets is { Count: > 0 })
-            return explicitTargets;
-
-        if (content.TargetPlatforms is { Count: > 0 })
-            return content.TargetPlatforms.AsReadOnly();
-
-        return [content.PrimaryPlatform];
     }
 }
