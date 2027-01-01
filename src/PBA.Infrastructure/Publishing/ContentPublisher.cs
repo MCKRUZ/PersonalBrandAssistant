@@ -179,7 +179,7 @@ public sealed class ContentPublisher(
         }
 
         if (content.Status == ContentStatus.Published)
-            await ReleaseHeldMediaAsync(content, primaryPlatform, ct);
+            await ReleaseHeldMediaAsync(content, [primaryPlatform, .. secondaryPlatforms], ct);
         else
             await ResetStagedCopyForRetryAsync(content, ct);
 
@@ -305,7 +305,7 @@ public sealed class ContentPublisher(
     /// The HELD bytes are always dropped now — the public copy exists and is what gets read, and a
     /// held clip is tens of megabytes sitting in the database for no further purpose.
     ///
-    /// The PUBLIC copy is only removed for a platform that has already consumed it. Instagram and
+    /// The PUBLIC copy is only removed once every platform has already consumed it. Instagram and
     /// YouTube take the video during the hand-over, so by this line they are finished with the URL.
     /// Buffer is not: it stores the link and follows it when the post fires, up to a week later, so
     /// deleting here would hand it a URL that 404s on the day. Its copy is left to the bucket's
@@ -313,18 +313,20 @@ public sealed class ContentPublisher(
     ///
     /// Cleanup failure must never fail a live publish.
     /// </summary>
-    private async Task ReleaseHeldMediaAsync(Content content, Platform primaryPlatform, CancellationToken ct)
+    private async Task ReleaseHeldMediaAsync(
+        Content content, IReadOnlyList<Platform> platforms, CancellationToken ct)
     {
         var held = await db.HeldMedia.FindAsync([content.Id], ct);
         if (held is not null)
             db.HeldMedia.Remove(held);
 
-        if (capabilities.FetchesHostedMediaAtPostTime(primaryPlatform))
+        var fetchesLater = platforms.Where(capabilities.FetchesHostedMediaAtPostTime).ToList();
+        if (fetchesLater.Count > 0)
         {
             logger.LogInformation(
-                "Leaving staged clip {Key} for content {ContentId} in place: {Platform} fetches it " +
+                "Leaving staged clip {Key} for content {ContentId} in place: {Platforms} fetches it " +
                 "when the post fires, and the lifecycle rule will reap it after",
-                content.StagedMediaKey, content.Id, primaryPlatform);
+                content.StagedMediaKey, content.Id, fetchesLater);
             return;
         }
 
