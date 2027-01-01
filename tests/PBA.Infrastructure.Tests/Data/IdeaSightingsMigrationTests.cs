@@ -149,8 +149,7 @@ public class IdeaSightingsMigrationTests
             db.Ideas.Add(copy);
             await db.SaveChangesAsync();
         }
-        await DedupAsync(newDb);
-        await BriefAsync(newDb, now);
+        await BriefAsync(newDb, now); // merges the copy itself: no sweep has run since it arrived
 
         await using var check = newDb();
         Assert.Equal(late.Id, (await check.DigestItems.SingleAsync()).IdeaId);
@@ -161,9 +160,7 @@ public class IdeaSightingsMigrationTests
     private static async Task DedupAsync(Func<ApplicationDbContext> newDb)
     {
         await using var db = newDb();
-        var ranking = Mock.Of<IOptionsMonitor<RankingOptions>>(m => m.CurrentValue == new RankingOptions());
-        await new IdeaDedupService(Scopes(db), Options.Create(new ClusteringOptions()), ranking,
-            NullLogger<IdeaDedupService>.Instance).DedupBatchAsync(default);
+        await Merger(db).MergePendingAsync(default);
     }
 
     private static async Task BriefAsync(Func<ApplicationDbContext> newDb, DateTimeOffset now)
@@ -176,11 +173,17 @@ public class IdeaSightingsMigrationTests
             Options.Create(new DigestOptions()), NullLogger<DigestService>.Instance).GenerateDigestAsync(now, default);
     }
 
+    private static StoryMerger Merger(ApplicationDbContext db) => new(
+        db, Options.Create(new ClusteringOptions()),
+        Mock.Of<IOptionsMonitor<RankingOptions>>(m => m.CurrentValue == new RankingOptions()),
+        NullLogger<StoryMerger>.Instance);
+
     private static IServiceScopeFactory Scopes(
-        ApplicationDbContext db, IDigestWriter? writer = null, IDeliveryDispatcher? dispatcher = null)
+        ApplicationDbContext db, IDigestWriter writer, IDeliveryDispatcher dispatcher)
     {
         var provider = new Mock<IServiceProvider>();
         provider.Setup(p => p.GetService(typeof(ApplicationDbContext))).Returns(db);
+        provider.Setup(p => p.GetService(typeof(StoryMerger))).Returns(Merger(db));
         provider.Setup(p => p.GetService(typeof(IDigestWriter))).Returns(writer);
         provider.Setup(p => p.GetService(typeof(IDeliveryDispatcher))).Returns(dispatcher);
         var scope = Mock.Of<IServiceScope>(s => s.ServiceProvider == provider.Object);

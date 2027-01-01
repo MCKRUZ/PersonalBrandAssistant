@@ -55,7 +55,7 @@ public sealed class HighScoreAlertService(
         if (remaining <= 0) return;
 
         var candidates = await db.Ideas
-            .Where(i => i.Score >= _options.ScoreThreshold && i.AlertedAt == null && i.DuplicateOfId == null)
+            .Where(i => i.Score >= _options.ScoreThreshold && i.AlertedAt == null && i.HeardAt == null && i.DuplicateOfId == null)
             .OrderByDescending(i => i.Score)
             .ThenByDescending(i => i.ScoredAt)
             .Take(remaining)

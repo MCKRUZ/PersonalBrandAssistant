@@ -21,14 +21,15 @@ public class IdeaDedupServiceTests
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
 
         var sp = new Mock<IServiceProvider>();
-        sp.Setup(p => p.GetService(typeof(ApplicationDbContext))).Returns(db);
+        var monitor = Mock.Of<IOptionsMonitor<RankingOptions>>(m => m.CurrentValue == ranking);
+        sp.Setup(p => p.GetService(typeof(StoryMerger))).Returns(
+            new StoryMerger(db, Options.Create(options), monitor, NullLogger<StoryMerger>.Instance));
         var scope = new Mock<IServiceScope>();
         scope.Setup(s => s.ServiceProvider).Returns(sp.Object);
         var scopeFactory = new Mock<IServiceScopeFactory>();
         scopeFactory.Setup(f => f.CreateScope()).Returns(scope.Object);
 
-        var monitor = Mock.Of<IOptionsMonitor<RankingOptions>>(m => m.CurrentValue == ranking);
-        var svc = new IdeaDedupService(scopeFactory.Object, Options.Create(options), monitor,
+        var svc = new IdeaDedupService(scopeFactory.Object, Options.Create(options),
             NullLogger<IdeaDedupService>.Instance);
         return (svc, db);
     }
@@ -77,7 +78,7 @@ public class IdeaDedupServiceTests
     }
 
     [Fact]
-    public async Task DedupBatchAsync_AnyInWindowUnembedded_IsGatedAndSetsNoDuplicate()
+    public async Task DedupBatchAsync_IdeaNotEmbeddedYet_WaitsWithoutHoldingUpTheOthers()
     {
         var (svc, db) = Build(Opts(), Ranking());
         var a = Embedded(new float[] { 1, 0 });
@@ -92,8 +93,15 @@ public class IdeaDedupServiceTests
 
         await svc.DedupBatchAsync(CancellationToken.None);
 
-        Assert.All(db.Ideas, i => Assert.Null(i.DuplicateOfId)); // R-H1: gated, no grouping
-        Assert.All(db.Ideas, i => Assert.Null(i.ClusteredAt));
+        Assert.Single(db.Ideas, i => i.DuplicateOfId != null);
+        Assert.Null(unembedded.ClusteredAt);
+
+        // Once embedded, it takes its place in the story, as the primary when it is the best copy.
+        unembedded.Embedding = [1, 0];
+        unembedded.Score = 9;
+        await db.SaveChangesAsync();
+        await svc.DedupBatchAsync(CancellationToken.None);
+        Assert.Equal(unembedded.Id, Assert.Single(db.Ideas, i => i.DuplicateOfId == null).Id);
     }
 
     [Fact]
@@ -171,32 +179,58 @@ public class IdeaDedupServiceTests
         Assert.Equal(strong.Id, db.Ideas.Single(i => i.Id == weakCopy.Id).DuplicateOfId);
     }
 
+    // The primary can change, but what the reader already knows must stay with the story, whichever copy carries it.
     [Theory]
-    [InlineData("heard")]
-    [InlineData("briefed")]
-    [InlineData("alerted")]
-    [InlineData("saved")]
-    public async Task DedupBatchAsync_ReaderAlreadyKnowsTheStory_LaterCopyNeverReplacesIt(string how)
+    [InlineData(9)]
+    [InlineData(2)]
+    public async Task DedupBatchAsync_StoryAlreadyHeardAndAlerted_StaysSoWhicheverCopyRepresentsIt(int laterScore)
     {
         var (svc, db) = Build(Opts(), Ranking());
         var (known, _) = await ProcessedPairAsync(svc, db);
-        switch (how)
-        {
-            case "heard": known.HeardAt = DateTimeOffset.UtcNow; break;
-            case "alerted": known.AlertedAt = DateTimeOffset.UtcNow; break;
-            case "saved": known.Status = IdeaStatus.Saved; break;
-            default:
-                db.DigestItems.Add(new DigestItem { IdeaId = known.Id, DigestId = Guid.NewGuid(), WhyItMatters = "w" });
-                break;
-        }
+        var knownSince = DateTimeOffset.UtcNow.AddHours(-3);
+        known.HeardAt = known.AlertedAt = knownSince;
+        var later = Embedded(new float[] { 1, 0 }, score: laterScore);
+        db.Ideas.Add(later);
+        await db.SaveChangesAsync();
+
+        await svc.DedupBatchAsync(CancellationToken.None);
+
+        var story = Assert.Single(db.Ideas, i => i.DuplicateOfId == null);
+        Assert.Equal(knownSince, story.HeardAt);
+        Assert.Equal(knownSince, story.AlertedAt);
+    }
+
+    // Alerts go out every few minutes, so top-scored copies are usually alerted before they are compared.
+    [Fact]
+    public async Task DedupBatchAsync_CopiesAlertedBeforeTheSweep_AreStillMerged()
+    {
+        var (svc, db) = Build(Opts(), Ranking());
+        var first = Embedded(new float[] { 1, 0 }, score: 9);
+        var second = Embedded(new float[] { 1, 0 }, score: 9);
+        first.AlertedAt = second.AlertedAt = DateTimeOffset.UtcNow;
+        db.Ideas.AddRange(first, second);
+        await db.SaveChangesAsync();
+
+        await svc.DedupBatchAsync(CancellationToken.None);
+
+        Assert.Single(db.Ideas, i => i.DuplicateOfId == null);
+    }
+
+    // Copies are hidden from the Idea Bank, so a saved idea must never become one.
+    [Fact]
+    public async Task DedupBatchAsync_SavedIdea_StaysVisibleEvenWhenACopyScoresHigher()
+    {
+        var (svc, db) = Build(Opts(), Ranking());
+        var (saved, _) = await ProcessedPairAsync(svc, db);
+        saved.Status = IdeaStatus.Saved;
         var strong = Embedded(new float[] { 1, 0 }, score: 9);
         db.Ideas.Add(strong);
         await db.SaveChangesAsync();
 
         await svc.DedupBatchAsync(CancellationToken.None);
 
-        Assert.Equal(known.Id, db.Ideas.Single(i => i.Id == strong.Id).DuplicateOfId);
-        Assert.Null(db.Ideas.Single(i => i.Id == known.Id).DuplicateOfId);
+        Assert.Equal(saved.Id, db.Ideas.Single(i => i.Id == strong.Id).DuplicateOfId);
+        Assert.Null(db.Ideas.Single(i => i.Id == saved.Id).DuplicateOfId);
     }
 
     private static async Task<(Idea Primary, Idea Copy)> ProcessedPairAsync(IdeaDedupService svc, ApplicationDbContext db)

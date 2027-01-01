@@ -29,6 +29,10 @@ public class DigestServiceTests
 
         var serviceProvider = new Mock<IServiceProvider>();
         serviceProvider.Setup(p => p.GetService(typeof(ApplicationDbContext))).Returns(db);
+        serviceProvider.Setup(p => p.GetService(typeof(StoryMerger))).Returns(new StoryMerger(
+            db, Options.Create(new ClusteringOptions()),
+            Mock.Of<IOptionsMonitor<RankingOptions>>(m => m.CurrentValue == new RankingOptions()),
+            NullLogger<StoryMerger>.Instance));
         serviceProvider.Setup(p => p.GetService(typeof(IDigestWriter))).Returns(writer.Object);
         serviceProvider.Setup(p => p.GetService(typeof(IDeliveryDispatcher))).Returns(dispatcher.Object);
 
@@ -262,6 +266,46 @@ public class DigestServiceTests
 
         var today = db.Digests.Include(d => d.Items).OrderByDescending(d => d.CreatedAt).First();
         Assert.Equal(fresh.Id, Assert.Single(today.Items).IdeaId);
+    }
+
+    [Theory]
+    [InlineData("heard")]
+    [InlineData("briefed")]
+    public async Task GenerateDigestAsync_CopyOfAKnownStoryNotYetCompared_IsNotBriefedAsNew(string how)
+    {
+        var (svc, db, writer, _) = Build(new DigestOptions());
+        var now = DateTimeOffset.UtcNow;
+        var known = Scored(7);
+        known.Embedding = [1, 0];
+        known.ClusteredAt = now.AddHours(-20);
+        if (how == "heard") known.HeardAt = now.AddHours(-20);
+        else db.Digests.Add(PastBrief(now.AddDays(-1), DigestKind.Main, known));
+        var copy = Scored(9);
+        copy.Embedding = [1, 0];
+        db.Ideas.AddRange(known, copy);
+        await db.SaveChangesAsync();
+        SetupWriter(writer);
+
+        await svc.GenerateDigestAsync(now, CancellationToken.None);
+
+        Assert.DoesNotContain(db.DigestItems, i => i.IdeaId == copy.Id);
+    }
+
+    [Fact]
+    public async Task GenerateDigestAsync_MicrosoftStoryRepresentedByAnotherFeedsCopy_StaysInTheMicrosoftBrief()
+    {
+        var (svc, db, writer, _) = Build(new DigestOptions());
+        var primary = Scored(9);
+        var microsoftCopy = MicrosoftScored(5);
+        microsoftCopy.DuplicateOfId = primary.Id;
+        db.Ideas.AddRange(primary, microsoftCopy);
+        await db.SaveChangesAsync();
+        SetupWriter(writer);
+
+        await svc.GenerateDigestAsync(DateTimeOffset.UtcNow, CancellationToken.None);
+
+        var brief = Assert.Single(db.Digests.Include(d => d.Items), d => d.Kind == DigestKind.Microsoft);
+        Assert.Equal(primary.Id, Assert.Single(brief.Items).IdeaId);
     }
 
     private static Digest PastBrief(DateTimeOffset createdAt, DigestKind kind, params Idea[] ideas) => new()

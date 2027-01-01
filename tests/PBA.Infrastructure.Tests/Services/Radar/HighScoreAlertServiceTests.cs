@@ -162,4 +162,18 @@ public class HighScoreAlertServiceTests
         dispatcher.Verify(d => d.DispatchAsync(It.IsAny<DeliveryNotification>(), It.IsAny<CancellationToken>()), Times.Never);
         Assert.Null(db.Ideas.Single().AlertedAt);
     }
+
+    [Fact]
+    public async Task SweepAsync_StoryAlreadyHeard_IsNotAlerted()
+    {
+        var (svc, db, _) = Build(Default);
+        var heard = Idea(10);
+        heard.HeardAt = DateTimeOffset.UtcNow;
+        db.Ideas.Add(heard);
+        await db.SaveChangesAsync();
+
+        await svc.SweepAsync(DateTimeOffset.UtcNow, CancellationToken.None);
+
+        Assert.Null(heard.AlertedAt);
+    }
 }

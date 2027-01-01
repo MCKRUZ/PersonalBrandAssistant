@@ -52,6 +52,9 @@ public sealed class DigestService(
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var date = DateOnly.FromDateTime(now.UtcDateTime);
 
+        // The regular merge runs on its own clock; a copy it has not reached yet would be briefed as a new story.
+        await scope.ServiceProvider.GetRequiredService<StoryMerger>().MergePendingAsync(ct);
+
         // Generate both briefs for the day. Microsoft only delivers in-app (no email/Discord push) and
         // is skipped when no Microsoft-source items exist yet.
         foreach (var kind in new[] { DigestKind.Main, DigestKind.Microsoft })
@@ -85,11 +88,13 @@ public sealed class DigestService(
                 && i.ScoredAt >= since
                 && i.DetectedAt >= oldestPublished
                 && i.HeardAt == null
-                && !db.DigestItems.Any(d => d.IdeaId == i.Id && d.Digest!.Kind == kind));
+                && !db.DigestItems.Any(d =>
+                    (d.IdeaId == i.Id || d.Idea!.DuplicateOfId == i.Id) && d.Digest!.Kind == kind));
 
-        // "Pure Microsoft" = items from a Microsoft-owned source (flag, not topical category).
+        // "Pure Microsoft" = a Microsoft-owned source carried the story or a copy of it (flag, not topical category).
         if (kind == DigestKind.Microsoft)
-            query = query.Where(i => i.IdeaSource != null && i.IdeaSource.IsMicrosoftSource);
+            query = query.Where(i => i.IdeaSource!.IsMicrosoftSource
+                || db.Ideas.Any(c => c.DuplicateOfId == i.Id && c.IdeaSource!.IsMicrosoftSource));
 
         var top = await query
             .OrderByDescending(i => i.Score)
