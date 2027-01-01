@@ -133,6 +133,12 @@ public static class ContentEndpoints
             return result.ToApiResult();
         });
 
+        group.MapGet("/publish-failures", async (ISender sender, CancellationToken ct) =>
+        {
+            var result = await sender.Send(new ListPublishFailures.Query(), ct);
+            return result.ToApiResult();
+        });
+
         group.MapPost("/{id:guid}/retry/{platform}", async (Guid id, string platform, ISender sender, CancellationToken ct) =>
         {
             if (!Enum.TryParse<Platform>(platform, ignoreCase: true, out var targetPlatform))

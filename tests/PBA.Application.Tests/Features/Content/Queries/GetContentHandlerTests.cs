@@ -40,7 +40,7 @@ public class GetContentHandlerTests
         });
         await context.SaveChangesAsync();
 
-        var handler = new GetContent.Handler(context);
+        var handler = new GetContent.Handler(context, new FakePublishActivity());
         var result = await handler.Handle(new GetContent.Query(content.Id), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
@@ -67,7 +67,7 @@ public class GetContentHandlerTests
         });
         await context.SaveChangesAsync();
 
-        var handler = new GetContent.Handler(context);
+        var handler = new GetContent.Handler(context, new FakePublishActivity());
         var result = await handler.Handle(new GetContent.Query(parent.Id), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
@@ -79,7 +79,7 @@ public class GetContentHandlerTests
     {
         await using var context = CreateContext();
 
-        var handler = new GetContent.Handler(context);
+        var handler = new GetContent.Handler(context, new FakePublishActivity());
         var result = await handler.Handle(new GetContent.Query(Guid.NewGuid()), CancellationToken.None);
 
         Assert.False(result.IsSuccess);
@@ -105,7 +105,7 @@ public class GetContentHandlerTests
         });
         await context.SaveChangesAsync();
 
-        var handler = new GetContent.Handler(context);
+        var handler = new GetContent.Handler(context, new FakePublishActivity());
         var result = await handler.Handle(new GetContent.Query(parent.Id), CancellationToken.None);
 
         Assert.True(result.IsSuccess);

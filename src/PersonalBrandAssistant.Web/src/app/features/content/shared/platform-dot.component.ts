@@ -9,6 +9,8 @@ const PLATFORM_VISUAL: Record<Platform, { color: string; code: string }> = {
   [Platform.Twitter]: { color: '#1d9bf0', code: 'Tw' },
   [Platform.Reddit]: { color: '#ff4500', code: 'Re' },
   [Platform.YouTube]: { color: '#ff0000', code: 'Yt' },
+  [Platform.Instagram]: { color: '#e1306c', code: 'Ig' },
+  [Platform.TikTok]: { color: '#25f4ee', code: 'Tt' },
 };
 
 @Component({

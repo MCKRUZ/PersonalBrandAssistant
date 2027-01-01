@@ -373,6 +373,7 @@ public static class DependencyInjection
 
         // Retry handler
         services.AddScoped<IPublishRetryHandler, PublishRetryHandler>();
+        services.AddSingleton<IPublishActivity, PublishActivity>();
 
         // Pure static-site index weaver (no IO; safe as a singleton)
         services.AddSingleton<IBlogIndexUpdater, BlogIndexUpdater>();

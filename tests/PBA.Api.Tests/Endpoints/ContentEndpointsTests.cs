@@ -2,14 +2,20 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.Extensions.DependencyInjection;
+using Moq;
+using PBA.Application.Common.Models;
 using PBA.Application.Features.Content.Dtos;
+using PBA.Domain.Entities;
 using PBA.Domain.Enums;
+using PBA.Infrastructure.Data;
 using Xunit;
 
 namespace PBA.Api.Tests.Endpoints;
 
 public class ContentEndpointsTests : IClassFixture<TestWebApplicationFactory>
 {
+    private readonly TestWebApplicationFactory _factory;
     private readonly HttpClient _client;
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -19,6 +25,7 @@ public class ContentEndpointsTests : IClassFixture<TestWebApplicationFactory>
 
     public ContentEndpointsTests(TestWebApplicationFactory factory)
     {
+        _factory = factory;
         _client = factory.CreateClient();
     }
 
@@ -354,8 +361,49 @@ public class ContentEndpointsTests : IClassFixture<TestWebApplicationFactory>
         var response = await _client.GetAsync($"/api/content/{id}/publish-status");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var body = await response.Content.ReadAsStringAsync();
-        Assert.Contains("platforms", body, StringComparison.OrdinalIgnoreCase);
+
+        // The web page reads these names. They were once different on each side, and the publish window
+        // sat on "Publishing..." forever.
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var row = Assert.Single(body.GetProperty("platforms").EnumerateArray());
+        Assert.Equal("Blog", row.GetProperty("platform").GetString());
+        Assert.Equal("Published", row.GetProperty("publishStatus").GetString());
+        Assert.Equal("https://blog.test/published-post", row.GetProperty("publishedUrl").GetString());
+        Assert.Equal(JsonValueKind.Null, row.GetProperty("errorMessage").ValueKind);
+        Assert.Equal(0, row.GetProperty("retryCount").GetInt32());
+        Assert.False(row.GetProperty("isPosting").GetBoolean());
+        Assert.False(body.GetProperty("isPosting").GetBoolean());
+    }
+
+    [Fact]
+    public async Task PublishFailures_And_Retry_AnswerWithTheNamesTheWebPageReads()
+    {
+        var id = await CreateTestContent("Failed clip", platform: Platform.TikTok);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            (await db.Contents.FindAsync(id))!.Status = ContentStatus.Approved;
+            db.ContentPlatformPublishes.Add(new ContentPlatformPublish
+            {
+                ContentId = id, Platform = Platform.TikTok, Status = PublishStatus.Failed,
+                ErrorMessage = "TikTok said no", PublishedAt = DateTimeOffset.UtcNow
+            });
+            await db.SaveChangesAsync();
+        }
+        _factory.RetryHandlerMock
+            .Setup(r => r.RetryAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PublishRetryResult(RetryOutcome.AlreadyPosting));
+
+        var failures = await _client.GetFromJsonAsync<JsonElement>("/api/content/publish-failures");
+        var retry = await _client.PostAsync($"/api/content/{id}/retry/TikTok", null);
+
+        var failure = failures.EnumerateArray().Single(f => f.GetProperty("contentId").GetGuid() == id);
+        Assert.Equal("Failed clip", failure.GetProperty("title").GetString());
+        Assert.Equal("TikTok said no", failure.GetProperty("publish").GetProperty("errorMessage").GetString());
+        Assert.False(failure.GetProperty("publish").GetProperty("isPosting").GetBoolean());
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+        var answer = await retry.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("AlreadyPosting", answer.GetProperty("outcome").GetString());
     }
 
     [Fact]

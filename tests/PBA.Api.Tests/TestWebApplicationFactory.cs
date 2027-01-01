@@ -16,6 +16,7 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
 
     // Exposed so endpoint tests can verify what the OAuth endpoints pass to the service (e.g. the purpose).
     public Mock<IOAuthService> OAuthServiceMock { get; } = new();
+    public Mock<IPublishRetryHandler> RetryHandlerMock { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -80,7 +81,7 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
             encryptorMock.Setup(x => x.Decrypt(It.IsAny<string>())).Returns<string>(s => s.Replace("enc:", ""));
             services.AddSingleton(encryptorMock.Object);
 
-            services.AddSingleton(new Mock<IPublishRetryHandler>().Object);
+            services.AddSingleton(RetryHandlerMock.Object);
 
             // Nothing in an integration test should reach a real bucket. Media hosting is stubbed
             // rather than left out: ContentPublisher takes it to release a staged clip after a held

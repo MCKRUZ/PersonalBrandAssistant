@@ -161,11 +161,13 @@ describe('ContentEditorComponent', () => {
     expect(fixture.nativeElement.querySelector('app-manuscript-surface')).toBeTruthy();
   });
 
-  it('keeps the publish modal open after confirm (so its result view can show)', () => {
+  it('keeps the publish modal open after publishing or scheduling (so its result view can show)', () => {
     setup();
-    contentService.publish.and.returnValue(of(void 0));
+    contentService.schedule.and.returnValue(of(void 0));
     component.publishModalVisible.set(true);
-    component.onPublishConfirm({ platforms: [], scheduledAt: undefined });
+    component.onPublishSent();
+    component.onScheduleConfirm('2026-07-01T09:00:00.000Z');
+    expect(contentService.schedule).toHaveBeenCalledWith(jasmine.any(String), { scheduledAt: '2026-07-01T09:00:00.000Z' });
     expect(component.publishModalVisible()).toBeTrue();
   });
 

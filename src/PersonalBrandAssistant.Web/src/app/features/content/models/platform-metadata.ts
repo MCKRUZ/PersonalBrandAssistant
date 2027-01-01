@@ -53,7 +53,13 @@ export const PLATFORM_META: Record<Platform, PlatformMeta> = {
   // Non-publishable platforms — present for type completeness; not shown in the publish modal.
   [Platform.Reddit]: { code: 'Re', label: 'Reddit', delivery: 'manual', charLimit: 40000, fmt: 'Manual post' },
   [Platform.YouTube]: { code: 'Yt', label: 'YouTube', delivery: 'manual', charLimit: null, fmt: 'Manual upload' },
+  [Platform.Instagram]: { code: 'Ig', label: 'Instagram', delivery: 'auto', charLimit: 2200, fmt: 'Clips only' },
+  [Platform.TikTok]: { code: 'Tt', label: 'TikTok', delivery: 'auto', charLimit: 2200, fmt: 'Clips only' },
 };
+
+export function failedOnLabel(platforms: readonly Platform[]): string {
+  return `Failed on ${platforms.map((p) => PLATFORM_META[p].label).join(', ')}`;
+}
 
 export interface DeliveryBadge {
   text: string;
