@@ -64,6 +64,7 @@ const STATUS_ORDER: ContentStatus[] = [
                 cdkDrag
                 [cdkDragData]="card"
                 [content]="card"
+                [failedOn]="store.failedOn().get(card.id) ?? []"
                 variant="board"
                 (click)="openCard.emit(card.id)" />
             }

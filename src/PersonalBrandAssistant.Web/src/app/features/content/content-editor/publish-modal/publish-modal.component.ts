@@ -1,5 +1,6 @@
 import {
   Component,
+  DestroyRef,
   HostListener,
   OnDestroy,
   computed,
@@ -10,9 +11,10 @@ import {
   signal,
 } from '@angular/core';
 import { A11yModule } from '@angular/cdk/a11y';
-import { Platform, PublishStatus } from '../../models/content.model';
+import { Platform } from '../../models/content.model';
 import type { ContentDetail, PlatformConnectionStatus } from '../../models/content.model';
-import { ContentService } from '../../services/content.service';
+import { Observable, Subscription } from 'rxjs';
+import { PublishProgress, PublishProgressService } from '../../services/publish-progress.service';
 import { PLATFORM_META, PUBLISHABLE_PLATFORMS, deliveryBadge } from '../../models/platform-metadata';
 import { PlatformDotComponent } from '../../shared/platform-dot.component';
 import { DeliveryBadgeComponent } from './delivery-badge.component';
@@ -25,8 +27,6 @@ import { SubstackPreviewComponent } from './previews/substack-preview.component'
 import { LinkedinPreviewComponent } from './previews/linkedin-preview.component';
 import { TwitterPreviewComponent } from './previews/twitter-preview.component';
 
-const POLL_MS = 2000;
-const POLL_CAP_MS = 30000;
 const OPEN_URLS: Partial<Record<Platform, string>> = {
   [Platform.Medium]: 'https://medium.com/new-story',
 };
@@ -49,14 +49,18 @@ const OPEN_URLS: Partial<Record<Platform, string>> = {
   styleUrl: './publish-modal.component.scss',
 })
 export class PublishModalComponent implements OnDestroy {
-  private readonly contentService = inject(ContentService);
+  private readonly publishProgress = inject(PublishProgressService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly visible = input.required<boolean>();
   readonly content = input.required<ContentDetail>();
   readonly connectedPlatforms = input.required<PlatformConnectionStatus[]>();
   readonly mode = input<'publish' | 'schedule'>('publish');
 
-  readonly confirm = output<{ platforms: Platform[]; scheduledAt?: string }>();
+  /** The time picked in schedule mode. The page does the scheduling. */
+  readonly schedule = output<string>();
+  /** PBA has answered the publish request, so the content may have changed. */
+  readonly sent = output<void>();
   readonly cancel = output<void>();
 
   readonly publishable = PUBLISHABLE_PLATFORMS;
@@ -67,8 +71,7 @@ export class PublishModalComponent implements OnDestroy {
   readonly scheduledAt = signal('');
   readonly result = signal<ResultRow[] | null>(null);
 
-  private pollTimer: ReturnType<typeof setInterval> | null = null;
-  private pollStarted = 0;
+  private following = new Subscription();
 
   constructor() {
     effect(() => {
@@ -76,16 +79,14 @@ export class PublishModalComponent implements OnDestroy {
         this.selected.set([]);
         this.scheduledAt.set('');
         this.result.set(null);
-        this.stopPolling();
-      } else {
-        // Stop any in-flight status polling when the modal is hidden (component is not destroyed).
-        this.stopPolling();
       }
+      // Hiding the modal does not destroy it, so stop following the last post either way.
+      this.stopFollowing();
     });
   }
 
   ngOnDestroy(): void {
-    this.stopPolling();
+    this.stopFollowing();
   }
 
   @HostListener('document:keydown.escape')
@@ -166,15 +167,25 @@ export class PublishModalComponent implements OnDestroy {
   );
 
   onConfirm(): void {
-    const payload: { platforms: Platform[]; scheduledAt?: string } = {
-      platforms: this.selectedPlatforms(),
-    };
-    const scheduled = this.mode() === 'schedule' && this.scheduledAt();
-    if (scheduled) payload.scheduledAt = new Date(this.scheduledAt()).toISOString();
-    this.confirm.emit(payload);
+    const scheduled = this.mode() === 'schedule' && !!this.scheduledAt();
+    this.result.set(this.buildRows(scheduled));
+    if (scheduled) this.schedule.emit(new Date(this.scheduledAt()).toISOString());
+    else this.publishNow();
+  }
 
-    this.result.set(this.buildRows(!!scheduled));
-    if (!scheduled && this.result()!.some((r) => r.state === 'publishing')) this.startPolling();
+  private publishNow(): void {
+    const { id, platformPublishes } = this.content();
+    const publishing = this.publishProgress
+      .publish(id, this.selectedPlatforms(), platformPublishes)
+      .subscribe({
+        next: (before) => {
+          for (const { platform } of this.result()?.filter((r) => r.state === 'publishing') ?? [])
+            this.follow(platform, this.publishProgress.watch(id, platform, before.get(platform) ?? null));
+        },
+        complete: () => this.sent.emit(),
+      });
+    // Stops listening only. The publish itself runs on.
+    this.destroyRef.onDestroy(() => publishing.unsubscribe());
   }
 
   onCancel(): void {
@@ -182,11 +193,7 @@ export class PublishModalComponent implements OnDestroy {
   }
 
   retry(p: Platform): void {
-    this.contentService.retryPlatform(this.content().id, p).subscribe();
-    this.result.set(
-      this.result()!.map((r) => (r.platform === p ? { ...r, state: 'publishing' } : r))
-    );
-    this.startPolling();
+    this.follow(p, this.publishProgress.retry(this.content().id, p));
   }
 
   private buildRows(scheduled: boolean): ResultRow[] {
@@ -205,37 +212,18 @@ export class PublishModalComponent implements OnDestroy {
     });
   }
 
-  private startPolling(): void {
-    this.stopPolling();
-    this.pollStarted = Date.now();
-    this.pollTimer = setInterval(() => this.poll(), POLL_MS);
+  private follow(platform: Platform, progress: Observable<PublishProgress>): void {
+    this.following.add(
+      progress.subscribe(({ state, url, message }) =>
+        this.result.update(
+          (rows) => rows?.map((r) => (r.platform === platform ? { ...r, state, url, message } : r)) ?? null
+        )
+      )
+    );
   }
 
-  private stopPolling(): void {
-    if (this.pollTimer) {
-      clearInterval(this.pollTimer);
-      this.pollTimer = null;
-    }
-  }
-
-  private poll(): void {
-    this.contentService.getPublishStatus(this.content().id).subscribe({
-      next: (res) => {
-        const byPlatform = new Map(res.platformStatuses.map((s) => [s.platform, s]));
-        const rows = this.result()!.map((r) => {
-          if (r.mode !== 'auto' || r.state === 'published' || r.state === 'failed') return r;
-          const s = byPlatform.get(r.platform);
-          if (!s) return r;
-          if (s.publishStatus === PublishStatus.Published)
-            return { ...r, state: 'published' as const, url: s.publishedUrl ?? undefined };
-          if (s.publishStatus === PublishStatus.Failed) return { ...r, state: 'failed' as const };
-          return r;
-        });
-        this.result.set(rows);
-        const settled = rows.every((r) => r.mode !== 'auto' || r.state === 'published' || r.state === 'failed');
-        if (settled || Date.now() - this.pollStarted > POLL_CAP_MS) this.stopPolling();
-      },
-      error: () => this.stopPolling(),
-    });
+  private stopFollowing(): void {
+    this.following.unsubscribe();
+    this.following = new Subscription();
   }
 }

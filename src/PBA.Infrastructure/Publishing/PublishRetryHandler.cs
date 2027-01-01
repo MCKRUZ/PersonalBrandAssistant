@@ -28,7 +28,7 @@ public sealed class PublishRetryHandler(
 
     private const int MaxRetries = 3;
 
-    public async Task RetryAsync(Guid publishRecordId, CancellationToken ct = default)
+    public async Task<PublishRetryResult> RetryAsync(Guid publishRecordId, CancellationToken ct = default)
     {
         var record = await db.ContentPlatformPublishes
             .Include(p => p.Content)
@@ -37,31 +37,32 @@ public sealed class PublishRetryHandler(
         if (record is null)
         {
             logger.LogWarning("Publish record {RecordId} not found for retry", publishRecordId);
-            return;
+            return new PublishRetryResult(RetryOutcome.Failed, "PBA no longer has a record of this post.");
         }
 
         if (record.Status == PublishStatus.Published)
         {
             logger.LogInformation("Publish record {RecordId} already published, skipping retry", publishRecordId);
-            return;
+            return new PublishRetryResult(RetryOutcome.AlreadyPublished, PublishedUrl: record.PublishedUrl);
         }
 
         if (record.Content is null)
         {
             logger.LogError("Content not found for publish record {RecordId}", publishRecordId);
-            return;
+            return new PublishRetryResult(RetryOutcome.Failed, "PBA no longer has the content of this post.");
         }
 
+        PublishRetryResult outcome;
         using (var claim = PublishGate.TryEnter(record.ContentId, record.Platform))
         {
             if (claim is null)
             {
                 logger.LogInformation("Content {ContentId} is already being posted to {Platform}, skipping retry of {RecordId}",
                     record.ContentId, record.Platform, publishRecordId);
-                return;
+                return new PublishRetryResult(RetryOutcome.AlreadyPosting);
             }
 
-            await RetryOnceAsync(record, record.Content, ct);
+            outcome = await RetryOnceAsync(record, record.Content, ct);
         }
 
         // A held clip's content is still Scheduled. The publisher sees that its primary platform is out,
@@ -72,27 +73,39 @@ public sealed class PublishRetryHandler(
             && record.Platform == record.Content.PrimaryPlatform
             && record.Content is { ContentType: ContentType.SocialClip, Status: ContentStatus.Scheduled })
             await publisher.PublishAsync(record.ContentId);
+
+        return outcome;
     }
 
-    private async Task RetryOnceAsync(ContentPlatformPublish record, Content content, CancellationToken ct)
+    private async Task<PublishRetryResult> RetryOnceAsync(
+        ContentPlatformPublish record, Content content, CancellationToken ct)
     {
         // A post that failed at its slot and went out on a later sweep has a second, published record.
         // The failed one is still there to be retried, and retrying it would post twice.
-        if (await db.ContentPlatformPublishes.AnyAsync(p => p.ContentId == record.ContentId
-                && p.Platform == record.Platform && p.Status == PublishStatus.Published, ct))
+        var published = await db.ContentPlatformPublishes.FirstOrDefaultAsync(p => p.ContentId == record.ContentId
+            && p.Platform == record.Platform && p.Status == PublishStatus.Published, ct);
+        if (published is not null)
         {
             logger.LogInformation("{Platform} already has content {ContentId}, skipping retry of {RecordId}",
                 record.Platform, record.ContentId, record.Id);
-            return;
+            return new PublishRetryResult(RetryOutcome.AlreadyPublished, PublishedUrl: published.PublishedUrl);
         }
 
-        if (WaitingForItsSlot(content))
+        if (!content.MayBePosted())
+        {
+            logger.LogWarning("Content {ContentId} is {Status}, not retrying it on {Platform}",
+                content.Id, content.Status, record.Platform);
+            return new PublishRetryResult(RetryOutcome.Failed,
+                $"This post is in {content.Status}, so nothing was sent. Approve it before you post it.");
+        }
+
+        if (content.IsWaitingForItsSlot(DateTimeOffset.UtcNow))
         {
             record.ErrorMessage = $"Still scheduled for {content.ScheduledAt:u}. PBA will send it then, so nothing was sent now.";
             await db.SaveChangesAsync(ct);
             logger.LogInformation("Content {ContentId} is scheduled for {ScheduledAt} on {Platform}, not retrying it early",
                 content.Id, content.ScheduledAt, record.Platform);
-            return;
+            return new PublishRetryResult(RetryOutcome.StillScheduled, record.ErrorMessage, WaitingUntil: content.ScheduledAt);
         }
 
         var connector = serviceProvider.GetKeyedService<IPlatformConnector>(record.Platform);
@@ -101,7 +114,7 @@ public sealed class PublishRetryHandler(
             record.ErrorMessage = $"No connector registered for {record.Platform}";
             await db.SaveChangesAsync(ct);
             logger.LogError("No connector registered for platform {Platform}", record.Platform);
-            return;
+            return new PublishRetryResult(RetryOutcome.Failed, record.ErrorMessage);
         }
 
         try
@@ -133,6 +146,9 @@ public sealed class PublishRetryHandler(
         }
 
         await db.SaveChangesAsync(CancellationToken.None);
+        return record.Status == PublishStatus.Published
+            ? new PublishRetryResult(RetryOutcome.Published, PublishedUrl: record.PublishedUrl)
+            : new PublishRetryResult(RetryOutcome.Failed, record.ErrorMessage);
     }
 
     private async Task<PlatformPublishRequest> BuildRequestAsync(
@@ -163,14 +179,6 @@ public sealed class PublishRetryHandler(
                 : new MediaAttachment(held.Data, held.FileName, held.ContentType, content.Title),
             CoverFrameOffsetMs: content.CoverFrameOffsetMs);
     }
-
-    /// <summary>
-    /// True for a post that failed and was then rescheduled: PBA still has its own hand-over ahead, so
-    /// sending it now could put it up early, or twice.
-    /// </summary>
-    private static bool WaitingForItsSlot(Content content) =>
-        content.Status == ContentStatus.Scheduled
-        && (content.HandoverAt ?? content.ScheduledAt) > DateTimeOffset.UtcNow;
 
     /// <summary>
     /// The slot to send with a retry. A platform that takes a clip early and releases it itself must be

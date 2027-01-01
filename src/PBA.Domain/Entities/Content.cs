@@ -77,4 +77,18 @@ public class Content
     public Content? ParentContent { get; set; }
     public List<Content> Children { get; set; } = [];
     public List<ContentPlatformPublish> CrossPosts { get; set; } = [];
+
+    /// <summary>
+    /// True while PBA still has its own hand-over of this post ahead. After a failure that means the post
+    /// was rescheduled: nobody has to act, and sending it now could put it up early, or twice.
+    /// </summary>
+    public bool IsWaitingForItsSlot(DateTimeOffset now) =>
+        Status == ContentStatus.Scheduled && (HandoverAt ?? ScheduledAt) > now;
+
+    /// <summary>
+    /// False once a post is back in Draft, where unpublishing and restoring send it. An old failure must
+    /// not put the draft up. Published counts, because a second platform can fail after the first is out.
+    /// </summary>
+    public bool MayBePosted() =>
+        Status is ContentStatus.Approved or ContentStatus.Scheduled or ContentStatus.Published;
 }

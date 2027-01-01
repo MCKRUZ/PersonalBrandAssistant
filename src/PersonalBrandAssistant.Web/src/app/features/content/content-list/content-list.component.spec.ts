@@ -41,8 +41,9 @@ describe('ContentListComponent', () => {
   let svc: jasmine.SpyObj<ContentService>;
 
   beforeEach(() => {
-    svc = jasmine.createSpyObj('ContentService', ['list', 'get', 'delete']);
+    svc = jasmine.createSpyObj('ContentService', ['list', 'get', 'delete', 'getPublishFailures']);
     svc.list.and.returnValue(of(page([])));
+    svc.getPublishFailures.and.returnValue(of([]));
     svc.delete.and.returnValue(of(void 0));
     svc.get.and.returnValue(of({ ...makeContent(), body: 'body' } as ContentDetail));
 

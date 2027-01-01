@@ -3,6 +3,7 @@ import { DatePipe } from '@angular/common';
 import { ButtonModule } from 'primeng/button';
 import { TagModule } from 'primeng/tag';
 import { Content, Platform } from '../../models/content.model';
+import { failedOnLabel } from '../../models/platform-metadata';
 import {
   formatContentType,
   voiceScoreClass,
@@ -20,7 +21,7 @@ import { PlatformDotComponent } from '../../shared/platform-dot.component';
   imports: [DatePipe, ButtonModule, TagModule, VoiceScoreRingComponent, PlatformDotComponent],
   template: `
     @if (variant() === 'board') {
-      <div class="board-card" data-testid="content-card">
+      <div class="board-card" [class.failed]="failedOn().length > 0" data-testid="content-card">
         <div class="board-head">
           <span class="type">
             <span class="glyph">{{ glyph() }}</span>
@@ -38,6 +39,9 @@ import { PlatformDotComponent } from '../../shared/platform-dot.component';
               <span class="tag-chip more">+{{ content().tags.length - 3 }}</span>
             }
           </div>
+        }
+        @if (failedOn().length > 0) {
+          <p class="failed-on" data-testid="failed-on">{{ failedLabel() }}</p>
         }
         <div class="board-foot">
           <div class="platforms">
@@ -136,6 +140,8 @@ import { PlatformDotComponent } from '../../shared/platform-dot.component';
         border-color: var(--surface-disabled);
         box-shadow: 0 6px 20px -10px rgba(0, 0, 0, 0.6);
       }
+      .board-card.failed { border-color: color-mix(in srgb, var(--voice-low) 50%, transparent); }
+      .failed-on { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--voice-low); }
       .board-head {
         display: flex;
         align-items: center;
@@ -306,6 +312,8 @@ import { PlatformDotComponent } from '../../shared/platform-dot.component';
 export class ContentCardComponent {
   readonly content = input.required<Content>();
   readonly variant = input<'list' | 'board'>('list');
+  /** Platforms this post failed on and still has not reached. */
+  readonly failedOn = input<Platform[]>([]);
   readonly edit = output<string>();
   readonly onDelete = output<string>();
   readonly duplicate = output<string>();
@@ -316,6 +324,7 @@ export class ContentCardComponent {
   readonly formatType = formatContentType;
   readonly voiceClass = voiceScoreClass;
 
+  readonly failedLabel = computed(() => failedOnLabel(this.failedOn()));
   readonly glyph = computed(() => TYPE_GLYPH[this.content().contentType]);
   readonly typeLabel = computed(() => formatContentType(this.content().contentType));
   /** Scheduled cards show the future scheduledAt; otherwise the updatedAt. */

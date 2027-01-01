@@ -25,6 +25,7 @@ export const TYPE_GLYPH: Record<ContentType, string> = {
   [ContentType.RedditPost]: '▷',
   [ContentType.YouTubeVideo]: '▶',
   [ContentType.YouTubeShort]: '▹',
+  [ContentType.SocialClip]: '▸',
 };
 
 /** numeric voice score -> band color css var. >=80 high, >=60 mid, else low; null -> neutral. */
@@ -99,6 +100,8 @@ export function platformIconClass(platform: string): string {
     Substack: 'pi pi-envelope',
     Reddit: 'pi pi-comments',
     YouTube: 'pi pi-youtube',
+    Instagram: 'pi pi-instagram',
+    TikTok: 'pi pi-tiktok',
   };
   return icons[platform] ?? 'pi pi-globe';
 }

@@ -36,6 +36,8 @@ internal static class PublishGate
         return new Claim(claimed);
     }
 
+    public static IReadOnlySet<(Guid ContentId, Platform Platform)> Posting() => InFlight.Keys.ToHashSet();
+
     private sealed class Claim(IReadOnlyList<(Guid, Platform)> posts) : IDisposable
     {
         public void Dispose()

@@ -66,6 +66,7 @@ public class PublishRetryHandlerTests : IDisposable
             Title = "Test Post",
             Body = "Test body",
             PrimaryPlatform = Platform.Blog,
+            Status = ContentStatus.Published,
             Tags = ["AI"]
         };
         _dbContext.Contents.Add(content);
@@ -99,7 +100,10 @@ public class PublishRetryHandlerTests : IDisposable
         _dbContext.ContentPlatformPublishes.Add(record);
         await _dbContext.SaveChangesAsync();
 
-        await _handler.RetryAsync(record.Id);
+        var result = await _handler.RetryAsync(record.Id);
+
+        Assert.Equal(RetryOutcome.AlreadyPublished, result.Outcome);
+        Assert.Equal("https://example.com/post", result.PublishedUrl);
 
         _connector.Verify(
             c => c.PublishAsync(It.IsAny<PlatformPublishRequest>(), It.IsAny<CancellationToken>()),
@@ -113,7 +117,9 @@ public class PublishRetryHandlerTests : IDisposable
         _connector.Setup(c => c.PublishAsync(It.IsAny<PlatformPublishRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PlatformPublishResult(true, "https://medium.com/p/123", "post-123", null));
 
-        await _handler.RetryAsync(record.Id);
+        var result = await _handler.RetryAsync(record.Id);
+
+        Assert.Equal(new PublishRetryResult(RetryOutcome.Published, PublishedUrl: "https://medium.com/p/123"), result);
 
         var updated = await _dbContext.ContentPlatformPublishes.FindAsync(record.Id);
         Assert.Equal(PublishStatus.Published, updated!.Status);
@@ -130,7 +136,9 @@ public class PublishRetryHandlerTests : IDisposable
         _connector.Setup(c => c.PublishAsync(It.IsAny<PlatformPublishRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PlatformPublishResult(false, null, null, "API error"));
 
-        await _handler.RetryAsync(record.Id);
+        var result = await _handler.RetryAsync(record.Id);
+
+        Assert.Equal(new PublishRetryResult(RetryOutcome.Failed, "API error"), result);
 
         var updated = await _dbContext.ContentPlatformPublishes.FindAsync(record.Id);
         Assert.Equal(1, updated!.RetryCount);
@@ -297,7 +305,10 @@ public class PublishRetryHandlerTests : IDisposable
         var record = SeedHeldClip(DateTimeOffset.UtcNow.AddDays(7));
         CaptureRequest();
 
-        await _handler.RetryAsync(record.Id);
+        var result = await _handler.RetryAsync(record.Id);
+
+        Assert.Equal(RetryOutcome.StillScheduled, result.Outcome);
+        Assert.True(result.WaitingUntil > DateTimeOffset.UtcNow);
 
         Assert.Null(_sent);
         var updated = await _dbContext.ContentPlatformPublishes.FindAsync(record.Id);
@@ -342,8 +353,14 @@ public class PublishRetryHandlerTests : IDisposable
 
         var first = _handler.RetryAsync(record.Id);
         var second = CreateHandler(otherDb).RetryAsync(record.Id);
+        var postingDuring = new PublishActivity().Posting();
         outcome.SetResult(new PlatformPublishResult(true, "https://example.com/post", "post-1", null));
         await Task.WhenAll(first, second);
+
+        Assert.Contains((record.ContentId, record.Platform), postingDuring);
+        Assert.DoesNotContain((record.ContentId, record.Platform), new PublishActivity().Posting());
+        Assert.Equal(RetryOutcome.Published, (await first).Outcome);
+        Assert.Equal(RetryOutcome.AlreadyPosting, (await second).Outcome);
 
         _connector.Verify(
             c => c.PublishAsync(It.IsAny<PlatformPublishRequest>(), It.IsAny<CancellationToken>()),
@@ -501,9 +518,33 @@ public class PublishRetryHandlerTests : IDisposable
         await _dbContext.SaveChangesAsync();
         CaptureRequest();
 
-        await _handler.RetryAsync(record.Id);
+        var result = await _handler.RetryAsync(record.Id);
+
+        Assert.Equal(RetryOutcome.AlreadyPublished, result.Outcome);
 
         Assert.Null(_sent);
+    }
+
+    // Unpublishing or restoring a post sends it back to Draft. Neither the button nor an automatic retry
+    // that was already queued may put that draft up.
+    [Theory]
+    [InlineData(ContentStatus.Idea)]
+    [InlineData(ContentStatus.Draft)]
+    [InlineData(ContentStatus.Review)]
+    [InlineData(ContentStatus.Archived)]
+    public async Task RetryAsync_PostThatIsNotApproved_SendsNothing(ContentStatus status)
+    {
+        var (content, record) = SeedFailedRecord();
+        content.Status = status;
+        await _dbContext.SaveChangesAsync();
+        CaptureRequest();
+
+        var result = await _handler.RetryAsync(record.Id);
+
+        Assert.Null(_sent);
+        Assert.Equal(RetryOutcome.Failed, result.Outcome);
+        Assert.Contains("nothing was sent", result.Message);
+        Assert.Equal(PublishStatus.Failed, record.Status);
     }
 
     public void Dispose() => _dbContext.Dispose();

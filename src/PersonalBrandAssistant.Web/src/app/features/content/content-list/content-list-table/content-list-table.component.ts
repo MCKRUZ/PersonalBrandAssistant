@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
-import { Content } from '../../models/content.model';
+import { Content, Platform } from '../../models/content.model';
+import { failedOnLabel } from '../../models/platform-metadata';
 import { formatContentType, TYPE_GLYPH, relativeTime } from '../content-display.utils';
 import { StatusTagComponent } from '../../shared/status-tag.component';
 import { VoiceScoreRingComponent } from '../../shared/voice-score-ring.component';
@@ -36,6 +37,9 @@ import { PlatformDotComponent } from '../../shared/platform-dot.component';
           </span>
           <span class="col-title">
             <span class="title-text">{{ content.title }}</span>
+            @if (failedOn().get(content.id); as platforms) {
+              <span class="failed-on" data-testid="failed-on">{{ failedLabel(platforms) }}</span>
+            }
             @if (content.tags.length > 0) {
               <span class="tag-line">{{ tagLine(content) }}</span>
             }
@@ -109,6 +113,7 @@ import { PlatformDotComponent } from '../../shared/platform-dot.component';
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .failed-on { font-size: 12px; font-weight: 600; color: var(--voice-low); }
     .tag-line {
       font-family: var(--font-mono);
       font-size: 11px;
@@ -148,10 +153,13 @@ import { PlatformDotComponent } from '../../shared/platform-dot.component';
 })
 export class ContentListTableComponent {
   readonly contents = input.required<Content[]>();
+  /** Platforms each post failed on, by content id. */
+  readonly failedOn = input<ReadonlyMap<string, Platform[]>>(new Map());
   /** Row click -> orchestrator opens the detail drawer with this id. */
   readonly openRow = output<string>();
 
   readonly formatType = formatContentType;
+  readonly failedLabel = failedOnLabel;
 
   glyph(content: Content): string {
     return TYPE_GLYPH[content.contentType];

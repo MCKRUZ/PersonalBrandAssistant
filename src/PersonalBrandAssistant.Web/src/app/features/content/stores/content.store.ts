@@ -1,10 +1,11 @@
 import { computed, inject } from '@angular/core';
 import { signalStore, withState, withComputed, withMethods, patchState } from '@ngrx/signals';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
-import { pipe, switchMap, tap } from 'rxjs';
+import { Observable, pipe, switchMap, tap } from 'rxjs';
 import { tapResponse } from '@ngrx/operators';
 import { ContentService } from '../services/content.service';
-import { Content, ContentFilterState, ContentStatus } from '../models/content.model';
+import { PublishProgress, PublishProgressService } from '../services/publish-progress.service';
+import { Content, ContentFilterState, ContentStatus, Platform, PublishFailure } from '../models/content.model';
 import { LEGAL_TRANSITIONS } from '../content-list/content-display.utils';
 
 // Upper bound for the single load-all fetch (the redesign renders the full pipeline client-side).
@@ -20,6 +21,9 @@ const ALL_STATUSES: ContentStatus[] = [
   ContentStatus.Archived,
 ];
 
+/** A failed post, and how its retry is going once someone has asked for one. */
+export type FailedPost = PublishFailure & { progress?: PublishProgress };
+
 type ContentStoreState = {
   // Load-all source of truth (Content Studio redesign).
   allContents: Content[];
@@ -27,6 +31,10 @@ type ContentStoreState = {
   search: string;
   filters: Partial<ContentFilterState>;
   viewMode: 'board' | 'grid' | 'table';
+
+  failures: FailedPost[];
+  /** The check for failed posts did not work, so an empty list proves nothing. */
+  failuresUnknown: boolean;
 
   loading: boolean;
   error: string | null;
@@ -38,9 +46,20 @@ const initialState: ContentStoreState = {
   search: '',
   filters: {},
   viewMode: 'board',
+  failures: [],
+  failuresUnknown: false,
   loading: false,
   error: null,
 };
+
+/** The same platform of the same post. A later attempt at it can have a record of its own. */
+function samePost(a: PublishFailure, b: PublishFailure): boolean {
+  return a.contentId === b.contentId && a.publish.platform === b.publish.platform;
+}
+
+function sameAttempt(a: PublishFailure, b: PublishFailure): boolean {
+  return a.publish.id === b.publish.id && a.publish.retryCount === b.publish.retryCount;
+}
 
 function emptyCounts(): Record<ContentStatus, number> {
   return ALL_STATUSES.reduce(
@@ -53,6 +72,10 @@ export const ContentStore = signalStore(
   { providedIn: 'root' },
   withState(initialState),
   withComputed((state) => ({
+    // Still needs someone: not posted since, and not waiting for a new slot.
+    openFailures: computed(() =>
+      state.failures().filter((f) => f.progress?.state !== 'published' && f.progress?.state !== 'waiting')
+    ),
     counts: computed(() => {
       const counts = emptyCounts();
       for (const c of state.allContents()) counts[c.status]++;
@@ -81,6 +104,13 @@ export const ContentStore = signalStore(
     }),
   })),
   withComputed((state) => ({
+    /** Platforms each post failed on, by content id. */
+    failedOn: computed(() => {
+      const byContent = new Map<string, Platform[]>();
+      for (const f of state.openFailures())
+        byContent.set(f.contentId, [...(byContent.get(f.contentId) ?? []), f.publish.platform]);
+      return byContent;
+    }),
     // board columns, grouped from the filtered set
     byStatus: computed(() => {
       const groups = ALL_STATUSES.reduce(
@@ -93,6 +123,7 @@ export const ContentStore = signalStore(
   })),
   withMethods((store) => {
     const contentService = inject(ContentService);
+    const publishProgress = inject(PublishProgressService);
 
     // The redesign's single fetch: pull the whole pipeline, render/filter client-side.
     const loadAll = rxMethod<void>(
@@ -109,6 +140,62 @@ export const ContentStore = signalStore(
         )
       )
     );
+
+    const fetchFailures = rxMethod<{ keepEnded: boolean }>(
+      pipe(
+        switchMap(({ keepEnded }) =>
+          contentService.getPublishFailures().pipe(
+            tapResponse({
+              next: (loaded) => {
+                const kept = store.failures().filter((f) => {
+                  const state = f.progress?.state;
+                  if (state === 'publishing') return true;
+                  if (!keepEnded) return false;
+                  const listed = loaded.find((l) => samePost(l, f));
+                  if (state === 'unconfirmed') return !!listed && !listed.publish.isPosting && sameAttempt(listed, f);
+                  // The server leaves out a post that is waiting, so if it lists one, that failure is newer.
+                  return state === 'published' || (state === 'waiting' && !listed);
+                });
+                const added = loaded.filter((f) => !kept.some((k) => samePost(k, f)));
+                const failures = [...kept, ...added].sort((a, b) =>
+                  (b.publish.publishedAt ?? '').localeCompare(a.publish.publishedAt ?? '')
+                );
+                patchState(store, { failures, failuresUnknown: false });
+
+                // Someone else is sending these: another tab, the publish window, or the schedule.
+                for (const f of added.filter((a) => a.publish.isPosting)) {
+                  setProgress(f, { state: 'publishing', message: 'PBA is posting it now.' });
+                  follow(f, publishProgress.watch(f.contentId, f.publish.platform, null));
+                }
+              },
+              error: () => patchState(store, { failuresUnknown: true }),
+            })
+          )
+        )
+      )
+    );
+
+    function setProgress(failure: FailedPost, progress: PublishProgress): void {
+      patchState(store, {
+        failures: store.failures().map((f) => (samePost(f, failure) ? { ...f, progress } : f)),
+      });
+    }
+
+    /** Runs on even if the page is left, so coming back shows how it ended. */
+    function follow(failure: FailedPost, progress$: Observable<PublishProgress>): void {
+      progress$.subscribe((progress) => {
+        setProgress(failure, progress);
+        if (progress.state === 'published') refreshWhenQuiet(failure.contentId);
+      });
+    }
+
+    /** Once a post is out PBA sends it to its other platforms, and one of those can fail. */
+    function refreshWhenQuiet(contentId: string): void {
+      publishProgress.whenQuiet(contentId).subscribe(() => {
+        loadAll();
+        fetchFailures({ keepEnded: true });
+      });
+    }
 
     /** Map a legal (current -> target) status move to its ContentService endpoint. */
     function endpointFor(
@@ -145,6 +232,9 @@ export const ContentStore = signalStore(
 
     return {
       loadAll,
+      loadFailures: (): void => void fetchFailures({ keepEnded: false }),
+      retryFailure: (failure: FailedPost): void =>
+        follow(failure, publishProgress.retry(failure.contentId, failure.publish.platform)),
 
       setActiveStatus(status: ContentStatus | null): void {
         patchState(store, { activeStatus: store.activeStatus() === status ? null : status });

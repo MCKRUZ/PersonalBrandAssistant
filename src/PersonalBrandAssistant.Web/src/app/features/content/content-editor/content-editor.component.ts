@@ -125,7 +125,8 @@ import { PublishModalComponent } from './publish-modal/publish-modal.component';
           [content]="store.content()!"
           [connectedPlatforms]="connectedPlatforms()"
           [mode]="publishMode()"
-          (confirm)="onPublishConfirm($event)"
+          (schedule)="onScheduleConfirm($event)"
+          (sent)="onPublishSent()"
           (cancel)="publishModalVisible.set(false)" />
       }
     </div>
@@ -311,25 +312,14 @@ export class ContentEditorComponent implements OnInit {
     this.publishModalVisible.set(true);
   }
 
-  onPublishConfirm(event: { platforms: Platform[]; scheduledAt?: string }): void {
+  // Both keep the modal open so it can show its result view; it closes via (cancel)/Done.
+  onScheduleConfirm(scheduledAt: string): void {
+    this.doStatusAction((id) => this.contentService.schedule(id, { scheduledAt }));
+  }
+
+  onPublishSent(): void {
     const id = this.store.content()?.id;
-    if (!id) return;
-    // Keep the modal open so it can show its post-confirm result view; it closes via (cancel)/Done.
-    if (event.scheduledAt) {
-      this.contentService
-        .schedule(id, { scheduledAt: event.scheduledAt })
-        .subscribe({
-          next: () => this.store.loadContent(id),
-          error: () => this.store.loadContent(id),
-        });
-    } else {
-      this.contentService
-        .publish(id, { targetPlatforms: event.platforms })
-        .subscribe({
-          next: () => this.store.loadContent(id),
-          error: () => this.store.loadContent(id),
-        });
-    }
+    if (id) this.store.loadContent(id);
   }
 
   onTargetPlatformsChange(platforms: Platform[]): void {
