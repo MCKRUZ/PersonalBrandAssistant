@@ -176,4 +176,20 @@ public class HighScoreAlertServiceTests
 
         Assert.Null(heard.AlertedAt);
     }
+
+    // Merging gives a story's primary the alert time of its copy; that is still one alert sent.
+    [Fact]
+    public async Task SweepAsync_AlertedStoryWithAlertedCopy_UsesOneOfTheDailyAlerts()
+    {
+        var (svc, db, _) = Build(new AlertDeliveryOptions { Enabled = true, ScoreThreshold = 9, MaxPerDay = 2 });
+        var now = DateTimeOffset.UtcNow;
+        var story = Idea(9, alertedAt: now);
+        var next = Idea(9);
+        db.Ideas.AddRange(story, Idea(9, alertedAt: now, dupOf: story.Id), next);
+        await db.SaveChangesAsync();
+
+        await svc.SweepAsync(now, CancellationToken.None);
+
+        Assert.NotNull(next.AlertedAt);
+    }
 }

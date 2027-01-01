@@ -330,6 +330,23 @@ public class DigestServiceTests
         Assert.Equal(passedOver.Id, Assert.Single(today.Items).IdeaId);
     }
 
+    [Fact]
+    public async Task GenerateDigestAsync_DismissedStoryGetsNewCoverage_StaysOut()
+    {
+        var (svc, db, writer, _) = Build(new DigestOptions());
+        var dismissed = Scored(8);
+        dismissed.Status = IdeaStatus.Dismissed;
+        var newCoverage = Scored(8);
+        newCoverage.DuplicateOfId = dismissed.Id;
+        db.Ideas.AddRange(dismissed, newCoverage);
+        await db.SaveChangesAsync();
+        SetupWriter(writer);
+
+        await svc.GenerateDigestAsync(DateTimeOffset.UtcNow, CancellationToken.None);
+
+        Assert.Empty(db.Digests);
+    }
+
     private static Digest PastBrief(DateTimeOffset createdAt, DigestKind kind, params Idea[] ideas) => new()
     {
         Date = DateOnly.FromDateTime(createdAt.UtcDateTime), Kind = kind, Title = "Past", Intro = "Past",

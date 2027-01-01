@@ -50,7 +50,7 @@ public sealed class HighScoreAlertService(
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
         var startOfDay = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero);
-        var usedToday = await db.Ideas.CountAsync(i => i.AlertedAt >= startOfDay, ct);
+        var usedToday = await db.Ideas.CountAsync(i => i.AlertedAt >= startOfDay && i.DuplicateOfId == null, ct);
         var remaining = _options.MaxPerDay - usedToday;
         if (remaining <= 0) return;
 

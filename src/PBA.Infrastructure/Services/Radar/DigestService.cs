@@ -89,6 +89,7 @@ public sealed class DigestService(
                 && (i.ScoredAt >= since || db.Ideas.Any(c => c.DuplicateOfId == i.Id && c.ScoredAt >= since))
                 && i.DetectedAt >= oldestPublished
                 && i.HeardAt == null
+                && i.Status != IdeaStatus.Dismissed
                 && !db.DigestItems.Any(d =>
                     (d.IdeaId == i.Id || d.Idea!.DuplicateOfId == i.Id) && d.Digest!.Kind == kind));
 
