@@ -308,6 +308,28 @@ public class DigestServiceTests
         Assert.Equal(primary.Id, Assert.Single(brief.Items).IdeaId);
     }
 
+    // New coverage is a reason to look again at a story that an earlier brief had no room for.
+    [Fact]
+    public async Task GenerateDigestAsync_PassedOverStoryGetsNewCoverage_IsConsideredAgain()
+    {
+        var (svc, db, writer, _) = Build(new DigestOptions());
+        var now = DateTimeOffset.UtcNow;
+        var briefed = Scored(9);
+        db.Digests.Add(PastBrief(now.AddDays(-1), DigestKind.Main, briefed));
+        var passedOver = Scored(6);
+        passedOver.ScoredAt = now.AddDays(-2);
+        var newCoverage = Scored(6);
+        newCoverage.DuplicateOfId = passedOver.Id;
+        db.Ideas.AddRange(briefed, passedOver, newCoverage);
+        await db.SaveChangesAsync();
+        SetupWriter(writer);
+
+        await svc.GenerateDigestAsync(now, CancellationToken.None);
+
+        var today = db.Digests.Include(d => d.Items).OrderByDescending(d => d.CreatedAt).First();
+        Assert.Equal(passedOver.Id, Assert.Single(today.Items).IdeaId);
+    }
+
     private static Digest PastBrief(DateTimeOffset createdAt, DigestKind kind, params Idea[] ideas) => new()
     {
         Date = DateOnly.FromDateTime(createdAt.UtcDateTime), Kind = kind, Title = "Past", Intro = "Past",

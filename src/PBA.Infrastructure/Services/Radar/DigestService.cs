@@ -62,7 +62,8 @@ public sealed class DigestService(
     }
 
     /// <summary>Picks up where the last brief of this kind stopped, so a late run or a scoring outage leaves no
-    /// gap. Goes by when a story was scored, because many arrive long after they were published.</summary>
+    /// gap. Goes by when a story was scored, because many arrive long after they were published. A newly scored
+    /// copy counts too: fresh coverage is a reason to reconsider a story an earlier brief had no room for.</summary>
     private async Task<DateTimeOffset> BriefStartAsync(
         ApplicationDbContext db, DateTimeOffset now, DigestKind kind, CancellationToken ct)
     {
@@ -85,7 +86,7 @@ public sealed class DigestService(
         var oldestPublished = now.AddDays(-_options.MaxStoryAgeDays);
         var query = db.Ideas
             .Where(i => i.Score != null && i.DuplicateOfId == null
-                && i.ScoredAt >= since
+                && (i.ScoredAt >= since || db.Ideas.Any(c => c.DuplicateOfId == i.Id && c.ScoredAt >= since))
                 && i.DetectedAt >= oldestPublished
                 && i.HeardAt == null
                 && !db.DigestItems.Any(d =>
