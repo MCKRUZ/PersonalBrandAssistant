@@ -200,7 +200,7 @@ public class IdeaDedupServiceTests
         Assert.Equal(knownSince, story.AlertedAt);
     }
 
-    // Alerts go out every few minutes, so top-scored copies are usually alerted before they are compared.
+    // Ideas alerted before they were compared still have to be merged.
     [Fact]
     public async Task DedupBatchAsync_CopiesAlertedBeforeTheSweep_AreStillMerged()
     {
@@ -231,6 +231,42 @@ public class IdeaDedupServiceTests
 
         Assert.Equal(saved.Id, db.Ideas.Single(i => i.Id == strong.Id).DuplicateOfId);
         Assert.Null(db.Ideas.Single(i => i.Id == saved.Id).DuplicateOfId);
+    }
+
+    // The story ages out before its later copies do, and a new copy can still match one of those.
+    [Fact]
+    public async Task DedupBatchAsync_StoryAgedOutButItsCopyDidNot_NewCopyStillJoinsTheStory()
+    {
+        var (svc, db) = Build(Opts(), Ranking());
+        var (story, _) = await ProcessedPairAsync(svc, db);
+        story.DetectedAt = DateTimeOffset.UtcNow.AddHours(-72);
+        var later = Embedded(new float[] { 1, 0 }, score: 4);
+        db.Ideas.Add(later);
+        await db.SaveChangesAsync();
+
+        await svc.DedupBatchAsync(CancellationToken.None);
+
+        Assert.Equal(story.Id, later.DuplicateOfId);
+    }
+
+    // Scoring is slower than embedding. A copy merged before it has a score is judged as a zero and hidden for good.
+    [Fact]
+    public async Task DedupBatchAsync_IdeaNotScoredYet_WaitsSoTheBestCopyCanWin()
+    {
+        var (svc, db) = Build(Opts(), Ranking());
+        var weak = Embedded(new float[] { 1, 0 }, score: 3);
+        var strong = Embedded(new float[] { 1, 0 });
+        strong.Score = null;
+        db.Ideas.AddRange(weak, strong);
+        await db.SaveChangesAsync();
+        await svc.DedupBatchAsync(CancellationToken.None);
+
+        strong.Score = 9;
+        await db.SaveChangesAsync();
+        await svc.DedupBatchAsync(CancellationToken.None);
+
+        Assert.Null(strong.DuplicateOfId);
+        Assert.Equal(strong.Id, weak.DuplicateOfId);
     }
 
     private static async Task<(Idea Primary, Idea Copy)> ProcessedPairAsync(IdeaDedupService svc, ApplicationDbContext db)

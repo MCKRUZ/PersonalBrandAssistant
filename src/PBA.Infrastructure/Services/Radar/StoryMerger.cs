@@ -11,8 +11,8 @@ namespace PBA.Infrastructure.Services.Radar;
 
 /// <summary>
 /// Recognises copies of one story by in-memory cosine similarity over embeddings and points them at a single
-/// primary idea. No LLM/sidecar use. An idea that is not embedded yet is left for a later batch, which can
-/// still join it to the story or make it the primary.
+/// primary idea. No LLM/sidecar use. An idea that is not embedded and scored yet is left for a later batch, which
+/// can still join it to the story or make it the primary.
 /// </summary>
 public sealed class StoryMerger(
     ApplicationDbContext db,
@@ -20,22 +20,42 @@ public sealed class StoryMerger(
     IOptionsMonitor<RankingOptions> rankingOptions,
     ILogger<StoryMerger> logger)
 {
+    // The regular sweep, the brief and the alerts all merge. Two overlapping runs could leave a copy pointing at
+    // another copy. One API process does all the merging, so a lock in this process is enough.
+    private static readonly SemaphoreSlim OneMergeAtATime = new(1, 1);
+
     private readonly ClusteringOptions _options = options.Value;
 
     /// <summary>Works through every waiting idea, so a caller about to pick stories never sees an unmerged copy.</summary>
-    public async Task MergePendingAsync(CancellationToken ct)
+    public Task MergePendingAsync(CancellationToken ct) => RunAloneAsync(async () =>
     {
-        while (await MergeBatchAsync(ct) > 0) { }
+        while (await MergeNextAsync(ct) > 0) { }
+    }, ct);
+
+    /// <summary>Handles one batch of ideas not compared before.</summary>
+    public Task MergeBatchAsync(CancellationToken ct) => RunAloneAsync(() => MergeNextAsync(ct), ct);
+
+    private static async Task RunAloneAsync(Func<Task> merge, CancellationToken ct)
+    {
+        await OneMergeAtATime.WaitAsync(ct);
+        try
+        {
+            await merge();
+        }
+        finally
+        {
+            OneMergeAtATime.Release();
+        }
     }
 
-    /// <summary>Handles one batch of ideas not compared before, and returns how many it took.</summary>
-    public async Task<int> MergeBatchAsync(CancellationToken ct)
+    private async Task<int> MergeNextAsync(CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
         var since = now.AddHours(-_options.LookbackHours);
 
         var candidates = await db.Ideas
             .Where(i => i.Embedding != null
+                && i.Score != null
                 && i.DetectedAt >= since
                 && i.DuplicateOfId == null
                 && i.ClusteredAt == null)
@@ -55,7 +75,8 @@ public sealed class StoryMerger(
     }
 
     /// <summary>Groups the new ideas with each other and with stories from earlier batches, because copies of one
-    /// story often arrive hours or days apart. Returns only groups of two or more.</summary>
+    /// story often arrive hours or days apart. Matching an earlier copy counts as matching its story, which may
+    /// itself be too old to compare. Returns only groups of two or more.</summary>
     private async Task<IReadOnlyList<IReadOnlyList<Idea>>> GroupCopiesAsync(
         IReadOnlyList<Idea> candidates, DateTimeOffset since, CancellationToken ct)
     {
@@ -63,16 +84,15 @@ public sealed class StoryMerger(
             .AsNoTracking()
             .Where(i => i.Embedding != null
                 && i.DetectedAt >= since
-                && i.DuplicateOfId == null
                 && i.ClusteredAt != null)
-            .Select(i => new { i.Id, i.Embedding })
+            .Select(i => new { StoryId = i.DuplicateOfId ?? i.Id, i.Embedding })
             .ToListAsync(ct);
 
-        var ids = candidates.Select(c => c.Id).Concat(earlier.Select(e => e.Id)).ToList();
+        var ids = candidates.Select(c => c.Id).Concat(earlier.Select(e => e.StoryId)).ToList();
         var vectors = candidates.Select(c => c.Embedding!).Concat(earlier.Select(e => e.Embedding!)).ToList();
 
         var groups = GroupSimilar(vectors, candidates.Count, rankingOptions.CurrentValue.DedupThreshold)
-            .Select(g => g.Select(i => ids[i]).ToList())
+            .Select(g => g.Select(i => ids[i]).Distinct().ToList())
             .ToList();
 
         var groupedIds = groups.SelectMany(g => g).ToList();

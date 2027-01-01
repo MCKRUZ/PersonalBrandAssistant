@@ -54,6 +54,9 @@ public sealed class HighScoreAlertService(
         var remaining = _options.MaxPerDay - usedToday;
         if (remaining <= 0) return;
 
+        // The regular merge runs less often than this; a copy it has not reached yet would be alerted again.
+        await scope.ServiceProvider.GetRequiredService<StoryMerger>().MergePendingAsync(ct);
+
         var candidates = await db.Ideas
             .Where(i => i.Score >= _options.ScoreThreshold && i.AlertedAt == null && i.HeardAt == null && i.DuplicateOfId == null)
             .OrderByDescending(i => i.Score)
