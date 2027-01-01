@@ -218,6 +218,7 @@ public sealed class EarlyPostFailureTests : IDisposable
     public async Task TwoRunsOfOneSlot_SendOnce()
     {
         var id = await SaveAsync(ContentType.Blog, "YouTube");
+        await EditAsync(c => c.HandoverAt = c.ScheduledAt = DateTimeOffset.UtcNow);
         var youTube = Holds(Platform.YouTube);
 
         var sweep = RunSlotJobAsync(id);
