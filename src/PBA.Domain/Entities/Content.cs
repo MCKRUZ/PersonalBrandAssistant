@@ -58,7 +58,8 @@ public class Content
     ///
     /// Recorded rather than inferred from the Hangfire job because the pacing decision needs to
     /// count what is already booked onto a given day, and reading that back out of a job store is
-    /// both awkward and a second source of truth.
+    /// both awkward and a second source of truth. It marks a booking, not an upload: uploads made
+    /// during the request leave it null and are counted from their publish records.
     /// </summary>
     public DateTimeOffset? HandoverAt { get; set; }
 
