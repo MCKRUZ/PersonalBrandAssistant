@@ -68,10 +68,11 @@ public sealed class PublishRetryHandler(
         // A held clip's content is still Scheduled. The publisher sees that its primary platform is out,
         // marks the content published, runs any other platforms and releases the held video. Without
         // this it would all wait for the sweep at the next restart. The publisher makes its own claim, so
-        // this one has to be released first.
+        // this one has to be released first. Ahead of the slot it would send the other platforms early.
         if (record.Status == PublishStatus.Published
             && record.Platform == record.Content.PrimaryPlatform
-            && record.Content is { ContentType: ContentType.SocialClip, Status: ContentStatus.Scheduled })
+            && record.Content is { ContentType: ContentType.SocialClip, Status: ContentStatus.Scheduled }
+            && !record.Content.SlotIsAhead(DateTimeOffset.UtcNow))
             await publisher.PublishAsync(record.ContentId);
 
         return outcome;
@@ -99,7 +100,7 @@ public sealed class PublishRetryHandler(
                 $"This post is in {content.Status}, so nothing was sent. Approve it before you post it.");
         }
 
-        if (content.IsWaitingForItsSlot(DateTimeOffset.UtcNow))
+        if (content.WillBeSentAgainAtItsSlot(record.Platform, DateTimeOffset.UtcNow))
         {
             record.ErrorMessage = $"Still scheduled for {content.ScheduledAt:u}. PBA will send it then, so nothing was sent now.";
             await db.SaveChangesAsync(ct);
