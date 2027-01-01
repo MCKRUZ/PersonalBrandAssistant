@@ -19,58 +19,46 @@ public sealed class ContentPublisher(
 {
     public async Task PublishAsync(Guid contentId)
     {
-        var content = await db.Contents.FindAsync(contentId);
-        if (content is null)
-        {
-            logger.LogWarning("Content {ContentId} not found for scheduled publish", contentId);
+        using var claim = await ScheduledSlot.ClaimAsync(db, contentId, logger);
+        if (claim is null || await db.Contents.FindAsync(contentId) is not { } content)
             return;
-        }
 
-        if (content.Status != ContentStatus.Scheduled)
-        {
-            logger.LogWarning("Content {ContentId} is {Status}, skipping scheduled publish", contentId, content.Status);
-            return;
-        }
-
-        await PublishAsync(contentId, targetPlatforms: null, media: null, unattended: true, CancellationToken.None);
+        await PublishAsync(content, content.PlannedPlatforms(), media: null, unattended: true, CancellationToken.None);
     }
 
-    public Task<PublishResult> PublishAsync(
+    public async Task<PublishResult> PublishAsync(
         Guid contentId,
         IReadOnlyList<Platform>? targetPlatforms,
         MediaAttachment? media,
-        CancellationToken ct) =>
-        PublishAsync(contentId, targetPlatforms, media, unattended: false, ct);
-
-    private async Task<PublishResult> PublishAsync(
-        Guid contentId,
-        IReadOnlyList<Platform>? targetPlatforms,
-        MediaAttachment? media,
-        bool unattended,
         CancellationToken ct)
     {
         var content = await db.Contents.FindAsync([contentId], ct);
-        if (content is null)
+        if (content is not { Status: ContentStatus.Scheduled or ContentStatus.Approved })
         {
-            logger.LogWarning("Content {ContentId} not found for publish", contentId);
-            return new PublishResult(false, null, []);
-        }
-
-        if (content.Status != ContentStatus.Scheduled && content.Status != ContentStatus.Approved)
-        {
-            logger.LogWarning("Content {ContentId} is {Status}, skipping publish", contentId, content.Status);
+            logger.LogWarning("Content {ContentId} is {Status}, skipping publish", contentId, content?.Status);
             return new PublishResult(false, null, []);
         }
 
         var platforms = targetPlatforms is { Count: > 0 } ? targetPlatforms : content.PlannedPlatforms();
-        var primaryPlatform = content.PrimaryPlatform;
-
         using var claim = PublishGate.TryEnter(contentId, platforms);
         if (claim is null)
         {
             logger.LogWarning("Content {ContentId} is already being posted, skipping publish", contentId);
             return new PublishResult(false, null, []);
         }
+
+        return await PublishAsync(content, platforms, media, unattended: false, ct);
+    }
+
+    private async Task<PublishResult> PublishAsync(
+        Content content,
+        IReadOnlyList<Platform> platforms,
+        MediaAttachment? media,
+        bool unattended,
+        CancellationToken ct)
+    {
+        var contentId = content.Id;
+        var primaryPlatform = content.PrimaryPlatform;
 
         var publishedPrimary = await db.ContentPlatformPublishes
             .AnyAsync(p => p.ContentId == contentId && p.Platform == primaryPlatform && p.Status == PublishStatus.Published, ct);

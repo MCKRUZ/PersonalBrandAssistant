@@ -82,6 +82,9 @@ public class Content
     public IReadOnlyList<Platform> PlannedPlatforms() =>
         TargetPlatforms is { Count: > 0 } ? TargetPlatforms.AsReadOnly() : [PrimaryPlatform];
 
+    /// <summary>The slot is when PBA's own job runs, which for some platforms is days before the post shows.</summary>
+    public bool SlotIsAhead(DateTimeOffset now) => (HandoverAt ?? ScheduledAt) > now;
+
     /// <summary>
     /// For a platform this has failed on: true while PBA's own hand-over is still ahead and will send it
     /// there again. Then nobody has to act, and sending it now could put it up early, or twice.
@@ -91,7 +94,7 @@ public class Content
     /// </summary>
     public bool WillBeSentAgainAtItsSlot(Platform failedOn, DateTimeOffset now) =>
         Status == ContentStatus.Scheduled
-        && (HandoverAt ?? ScheduledAt) > now
+        && SlotIsAhead(now)
         && PlannedPlatforms().Contains(failedOn)
         && (ContentType != ContentType.SocialClip || failedOn == PrimaryPlatform);
 

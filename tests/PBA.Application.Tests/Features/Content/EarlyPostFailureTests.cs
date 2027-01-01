@@ -116,76 +116,114 @@ public sealed class EarlyPostFailureTests : IDisposable
         Assert.Empty(_jobs.Invocations);
     }
 
-    // The slot's job claims every platform at once, so it gives up while the retry holds one of them, and
-    // it does not come back.
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task SlotThatArrivesDuringARetry_IsStillSent(bool retryWorks)
+    // YouTube is outside this clip's plan, so its retry does send. It must not take that as the moment to
+    // send the planned platforms too, days ahead.
+    [Fact]
+    public async Task RetryToAPrimaryOutsideThePlan_LeavesThePlanForTheSlot()
     {
-        var id = await SaveClipThatFailedEarlyOnInstagramAsync();
-        WhileInstagramIsSending(retryWorks, async () =>
-        {
-            await EditAsync(c => c.HandoverAt = DateTimeOffset.UtcNow);
-            await RunSlotJobAsync(id);
-            Sent(Platform.YouTube, times: 0);
-        });
+        var id = await SaveAsync(ContentType.SocialClip, "Instagram");
+        Answers(Platform.YouTube, success: false);
+        await PostEarlyAsync(id, Platform.YouTube);
+        Answers(Platform.YouTube, success: true);
 
-        await RetryAsync(id, Platform.Instagram);
+        var retry = await RetryAsync(id, Platform.YouTube);
+
+        Assert.Equal(RetryOutcome.Published, retry.Outcome);
+        Sent(Platform.Instagram, times: 0);
+
+        await RunSlotJobAsync(id);
+
+        Sent(Platform.Instagram, times: 1);
+    }
+
+    // The slot's job needs every platform to be free. If it gave up when one was not, nothing would send
+    // the clip before the next restart, and nothing would say so.
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task SlotThatArrivesWhileInstagramIsSending_WaitsItsTurn(bool isRetry, bool works)
+    {
+        var id = isRetry
+            ? await SaveClipThatFailedEarlyOnInstagramAsync()
+            : await SaveAsync(ContentType.SocialClip, "YouTube,Instagram");
+        var instagram = Holds(Platform.Instagram);
+
+        Task early = isRetry ? RetryAsync(id, Platform.Instagram) : PostEarlyAsync(id, Platform.Instagram);
+        await EditAsync(c => c.HandoverAt = DateTimeOffset.UtcNow);
+        var slot = RunSlotJobAsync(id);
+        Sent(Platform.YouTube, times: 0);
+        instagram.SetResult(Result(works));
+        await Task.WhenAll(early, slot);
 
         Sent(Platform.YouTube, times: 1);
         Sent(Platform.Instagram, times: 1);
     }
 
     [Fact]
-    public async Task ClipUnscheduledDuringARetry_IsNotSentToItsPrimary()
+    public async Task SlotThatArrivesDuringTwoRetries_WaitsForBoth()
+    {
+        var id = await SaveAsync(ContentType.SocialClip, "YouTube,Instagram,LinkedIn");
+        foreach (var platform in new[] { Platform.Instagram, Platform.LinkedIn })
+        {
+            Answers(platform, success: false);
+            await PostEarlyAsync(id, platform);
+            _connectors[platform].Invocations.Clear();
+        }
+        var instagram = Holds(Platform.Instagram);
+        var linkedIn = Holds(Platform.LinkedIn);
+
+        var first = RetryAsync(id, Platform.Instagram);
+        var second = RetryAsync(id, Platform.LinkedIn);
+        await EditAsync(c => c.HandoverAt = DateTimeOffset.UtcNow);
+        var slot = RunSlotJobAsync(id);
+        instagram.SetResult(Result(true));
+        await first;
+        Sent(Platform.YouTube, times: 0);
+        linkedIn.SetResult(Result(true));
+        await Task.WhenAll(second, slot);
+
+        Assert.All(_connectors.Keys, platform => Sent(platform, times: 1));
+    }
+
+    // Unscheduling keeps the hand-over time, as UnscheduleContent does.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SlotCancelledOrMovedWhileItsJobWaits_IsNotSent(bool cancelled)
     {
         var id = await SaveClipThatFailedEarlyOnInstagramAsync();
-        WhileInstagramIsSending(true, () => EditAsync(c =>
-        {
-            c.Status = ContentStatus.Approved;
-            c.HandoverAt = c.ScheduledAt = null;
-        }));
+        var instagram = Holds(Platform.Instagram);
 
-        await RetryAsync(id, Platform.Instagram);
+        var retry = RetryAsync(id, Platform.Instagram);
+        await EditAsync(c => c.HandoverAt = DateTimeOffset.UtcNow);
+        var slot = RunSlotJobAsync(id);
+        await EditAsync(c =>
+        {
+            if (cancelled)
+                (c.Status, c.ScheduledAt) = (ContentStatus.Approved, null);
+            else
+                c.HandoverAt = c.ScheduledAt = DateTimeOffset.UtcNow.AddDays(1);
+        });
+        instagram.SetResult(Result(true));
+        await Task.WhenAll(retry, slot);
 
         Sent(Platform.YouTube, times: 0);
     }
 
-    // An article has no rule against repeating a failure, so the retry must not set off a second try at
-    // a slot whose job already ran.
+    // After a restart the sweep and the slot's own job can both run. An article has no rule against
+    // repeating a failure, so the second must not wait and then try again.
     [Fact]
-    public async Task RetryAfterTheSlotFailed_DoesNotRunTheSlotAgain()
-    {
-        var id = await SaveAsync(ContentType.Blog, "YouTube,LinkedIn");
-        Answers(Platform.LinkedIn, success: false);
-        Answers(Platform.YouTube, success: false);
-        await PostEarlyAsync(id, Platform.LinkedIn);
-        await EditAsync(c => c.HandoverAt = c.ScheduledAt = DateTimeOffset.UtcNow);
-        await RunSlotJobAsync(id);
-        Sent(Platform.YouTube, times: 1);
-
-        await RetryAsync(id, Platform.LinkedIn);
-
-        Sent(Platform.YouTube, times: 1);
-    }
-
-    // Instagram is outside this article's plan, so the slot's job does not collide with the retry. It runs
-    // and fails while the retry is still sending.
-    [Fact]
-    public async Task SlotThatFailsDuringARetry_IsNotRunAgain()
+    public async Task TwoRunsOfOneSlot_SendOnce()
     {
         var id = await SaveAsync(ContentType.Blog, "YouTube");
-        Answers(Platform.Instagram, success: false);
-        Answers(Platform.YouTube, success: false);
-        await PostEarlyAsync(id, Platform.Instagram);
-        WhileInstagramIsSending(true, async () =>
-        {
-            await EditAsync(c => c.HandoverAt = c.ScheduledAt = DateTimeOffset.UtcNow);
-            await RunSlotJobAsync(id);
-        });
+        var youTube = Holds(Platform.YouTube);
 
-        await RetryAsync(id, Platform.Instagram);
+        var sweep = RunSlotJobAsync(id);
+        var job = RunSlotJobAsync(id);
+        youTube.SetResult(Result(false));
+        await Task.WhenAll(sweep, job);
 
         Sent(Platform.YouTube, times: 1);
     }
@@ -279,16 +317,19 @@ public sealed class EarlyPostFailureTests : IDisposable
     private void Answers(Platform platform, bool success) =>
         _connectors[platform]
             .Setup(c => c.PublishAsync(It.IsAny<PlatformPublishRequest>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new PlatformPublishResult(success, null, null, success ? null : "failed"));
+            .ReturnsAsync(Result(success));
 
-    private void WhileInstagramIsSending(bool success, Func<Task> meanwhile) =>
-        _connectors[Platform.Instagram]
+    /// <summary>The platform keeps sending until the test sets the result.</summary>
+    private TaskCompletionSource<PlatformPublishResult> Holds(Platform platform)
+    {
+        var sending = new TaskCompletionSource<PlatformPublishResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _connectors[platform]
             .Setup(c => c.PublishAsync(It.IsAny<PlatformPublishRequest>(), It.IsAny<CancellationToken>()))
-            .Returns(async () =>
-            {
-                await meanwhile();
-                return new PlatformPublishResult(success, null, null, success ? null : "failed");
-            });
+            .Returns(sending.Task);
+        return sending;
+    }
+
+    private static PlatformPublishResult Result(bool success) => new(success, null, null, success ? null : "failed");
 
     private void Sent(Platform platform, int times) =>
         _connectors[platform].Verify(

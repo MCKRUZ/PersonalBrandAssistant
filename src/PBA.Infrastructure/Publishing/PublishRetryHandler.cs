@@ -52,8 +52,6 @@ public sealed class PublishRetryHandler(
             return new PublishRetryResult(RetryOutcome.Failed, "PBA no longer has the content of this post.");
         }
 
-        var lastTried = record.PublishedAt;
-
         PublishRetryResult outcome;
         using (var claim = PublishGate.TryEnter(record.ContentId, record.Platform))
         {
@@ -67,43 +65,17 @@ public sealed class PublishRetryHandler(
             outcome = await RetryOnceAsync(record, record.Content, ct);
         }
 
-        // Without this, whatever the retry leaves to do would wait for the sweep at the next restart. The
-        // publisher makes its own claim, so this one has to be released first.
-        var publisherHasWork = record.Platform == record.Content.PrimaryPlatform
-            ? IsHeldClipThatJustWentOut(record, record.Content)
-            : await SlotWasMissedAsync(record, lastTried);
-        if (publisherHasWork)
+        // A held clip's content is still Scheduled. The publisher sees that its primary platform is out,
+        // marks the content published, runs any other platforms and releases the held video. Without
+        // this it would all wait for the sweep at the next restart. The publisher makes its own claim, so
+        // this one has to be released first. Ahead of the slot it would send the other platforms early.
+        if (record.Status == PublishStatus.Published
+            && record.Platform == record.Content.PrimaryPlatform
+            && record.Content is { ContentType: ContentType.SocialClip, Status: ContentStatus.Scheduled }
+            && !record.Content.SlotIsAhead(DateTimeOffset.UtcNow))
             await publisher.PublishAsync(record.ContentId);
 
         return outcome;
-    }
-
-    /// <summary>
-    /// A held clip's content is still Scheduled. The publisher sees that its primary platform is out, marks
-    /// the content published, runs any other platforms and releases the held video.
-    /// </summary>
-    private static bool IsHeldClipThatJustWentOut(ContentPlatformPublish record, Content content) =>
-        record.Status == PublishStatus.Published
-        && content is { ContentType: ContentType.SocialClip, Status: ContentStatus.Scheduled };
-
-    /// <summary>
-    /// The slot can arrive while a retry is sending to a second platform. Its job claims every platform at
-    /// once, so it gives up and does not come back, and the retry has to run it. Any other attempt since the
-    /// slot means the job did run. Read afresh, because the post can also be unscheduled or moved meanwhile.
-    /// </summary>
-    private async Task<bool> SlotWasMissedAsync(ContentPlatformPublish retried, DateTimeOffset? lastTried)
-    {
-        var slot = await db.Contents
-            .Where(c => c.Id == retried.ContentId && c.Status == ContentStatus.Scheduled)
-            .Select(c => c.HandoverAt ?? c.ScheduledAt)
-            .FirstOrDefaultAsync(CancellationToken.None);
-
-        if (slot is not { } due || due > DateTimeOffset.UtcNow || lastTried >= due)
-            return false;
-
-        return !await db.ContentPlatformPublishes.AnyAsync(p => p.ContentId == retried.ContentId
-            && p.Id != retried.Id
-            && p.PublishedAt >= due, CancellationToken.None);
     }
 
     private async Task<PublishRetryResult> RetryOnceAsync(
