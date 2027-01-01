@@ -54,7 +54,8 @@ public sealed class HandoverPlanner(
             if (slot is null)
                 return HandoverPlan.Refuse(
                     $"{platform} has no upload capacity left before {goLiveAt:u}: every day until then " +
-                    "is already fully booked. Move the date out or clear something already scheduled.");
+                    "is full, counting uploads already made today. Move the date out or clear something " +
+                    "already scheduled.");
 
             notBefore = Later(notBefore, slot.Value);
         }
